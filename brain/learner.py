@@ -505,7 +505,8 @@ class Learner:
                         "он изучается как действие, а не как сущность")
                 del unknowns[lemma]
                 rep.retracted_unknown.append(lemma)
-            self._store_action(entities, sf, lemma, source, rep)
+            self._store_action(entities, sf, lemma, source, rep, observations,
+                               document)
             if not resolve(lemma):
                 # Глагол пришёл незнакомым и закреплен узлом ACTION: он ВЫУЧЕН,
                 # но СПОСОБ другой, поэтому учитывается в своей строке отчёта.
@@ -605,7 +606,7 @@ class Learner:
                 _status(f"«{lemma}» получено: {(entity.get('hierarchy') or ['?'])[0]}, "
                         f"свойств {len(entity.get('properties') or [])}")
                 self._store_entity(entities, lemma, entity, source,
-                                   info["evidence"], rep)
+                                   info["evidence"], rep, observations, document)
                 info["canon"] = lemma
                 self._mark_learned(rep, lemma)
                 rep.seen_unknown_words += 1
@@ -1185,7 +1186,8 @@ class Learner:
             self._connect(hn, tn, rel, record_weight(observations[key]))
 
     def _store_action(self, entities: dict, sf, verb: str, source: str,
-                      rep: LearningReport) -> None:
+                      rep: LearningReport, observations: dict,
+                      document: str = "") -> None:
         """
         Закрепить глагол КАК ДЕЙСТВИЕ, а не как сущность.
 
@@ -1214,7 +1216,7 @@ class Learner:
         # (learned_actions), а не в списке выученных сущностей. Два списка —
         # чтобы «выучено 3» и «действия 1» не складывались в «выучено 4».
         self._store_entity(entities, verb, rec, source, sf.sentence, rep,
-                           mark_learned=False)
+                           observations, document, mark_learned=False)
         if not prof:
             # Формулировка обязана описывать НАСТОЯЩЕГО потребителя профиля.
             # Здесь было «предиктивный цикл это действие не оценит»; после
@@ -1248,6 +1250,7 @@ class Learner:
 
     def _store_entity(self, entities: dict, lemma: str, data: dict,
                       source: str, evidence: str, rep: LearningReport,
+                      observations: dict, document: str = "",
                       mark_learned: bool = True) -> None:
         """
         СЛИЯНИЕ БЕЗ СТИРАНИЯ (правило 1). Существующие непустые поля
@@ -1294,10 +1297,11 @@ class Learner:
             # (hierarchy, properties), иначе «экосистема ... на поверхности
             # Земли» дало бы экосистема OBJECT_OF земля.
             self._integrate_definition(lemma, merged.get("definition"),
-                                       source, evidence)
+                                       source, evidence, observations, document)
 
     def _integrate_definition(self, lemma: str, definition, source: str,
-                              evidence: str) -> None:
+                              evidence: str, observations: dict,
+                              document: str = "") -> None:
         """Разобрать определение учителя в рёбра графа (дыра 5).
 
         Определение — текстовый источник, а не второй набор готовых рёбер:
@@ -1306,6 +1310,12 @@ class Learner:
         родственное определение «невестка — жена сына» теряло бы RELATION_TO,
         а шумное «экосистема ... на поверхности Земли» замусоривало бы граф
         ребром OBJECT_OF земля (вердикт Жозефины).
+
+        Принятое ребро пишется В ДВА места: в ядро (как раньше, через
+        _connect) И в world["observations"] тем же способом, что _apply_fact,
+        — иначе StaticKnowledge.identity_path, читающий только observations,
+        определения не увидит и цепочка родства не соберётся. Происхождение —
+        отдельное (lineage от определения, не от рассказа).
         """
         if not definition or self.core is None or self.extractor is None:
             return
@@ -1321,6 +1331,25 @@ class Learner:
                         pass  # родственное отношение из определения
                     else:
                         continue  # шум: в граф не входит
+                    # Запись в observations — ровно та же форма, что у
+                    # _apply_fact (stamp_ground + lineage): определения и
+                    # наблюдения обязаны говорить на одном языке. Роль НЕ
+                    # выдумывается — берётся из extract_text как есть.
+                    try:
+                        key = f"{f.head}|{rel}|{f.tail}"
+                        if observations.get(key) is None:
+                            observations[key] = stamp_ground({
+                                "head": f.head, "relation": rel,
+                                "tail": f.tail,
+                                "confidence": f.confidence,
+                                "negated": False,
+                                "evidence": (f.evidence or sf.sentence)[:220],
+                                "source": source, "support": 1,
+                                "first_seen": int(time.time()),
+                                "lineage": lineage_of(source, document),
+                            })
+                    except Exception:
+                        pass
                     try:
                         hn = self.core.get_or_create_node(
                             f.head, NodeType.ENTITY, source=source,

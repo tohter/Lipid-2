@@ -57,7 +57,7 @@ class TestTeacherDefinitionContract(unittest.TestCase):
         from brain.learner import LearningReport
         rep = LearningReport()
         self.lr._store_entity({}, lemma, data, source, evidence=data.get("definition", ""),
-                              rep=rep)
+                              rep=rep, observations={}, document=source)
         return rep
 
     def _edges(self, node_name):

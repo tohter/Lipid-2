@@ -34,12 +34,16 @@ from core.morph import analyze, split_sentences
 # Типы вопросов.
 WHY = "why"        # «почему ...»
 WHAT = "what"      # «что такое ...» / «кто такой ...»
+KINSHIP = "kinship"  # «кем друг другу приходятся X и Y» — тождество лиц
 UNKNOWN = "unknown"
 
 # Маркеры типа по словам вопроса.
 WHY_MARKERS = ("почему", "отчего", "зачем", "из-за", "по какой причине")
 WHAT_MARKERS = ("что такое", "кто такой", "кто такая", "что значит")
-
+# Родственный вопрос: «кем ... приходятся/приходится». Ровно эти слова, без
+# подсказки ответа: сам по себе «кем приходятся» ничего не утверждает, он
+# только просит пройти цепочку родства между двумя лицами.
+KINSHIP_MARKERS = ("кем", "приходятся", "приходится")
 
 
 
@@ -51,12 +55,20 @@ class Question:
     subject: str = ""     # о ком/о чём: ИМ.п.
     action: str = ""      # что сделал: глагол-сказуемое
     obj: str = ""         # над кем/чем: ВИН.п. без предлога
+    # Два участника родственного вопроса («невестка Зинаиды и жена Егора»).
+    # Это ГОЛОВЫ именных групп (невестка, жена), а не владельцы: сравниваем,
+    # одно ли лицо две головы, а владельцы (Зинаида, Егор) приходят по
+    # RELATION_TO в графе. Пустые — вопрос не родственный.
+    k1: str = ""
+    k2: str = ""
     missing: List[str] = field(default_factory=list)
     ok: bool = False
 
     def as_text(self) -> str:
         if self.ok:
             parts = [f"тип={self.qtype}", f"субъект={self.subject}"]
+            if self.k1 and self.k2:
+                parts.append(f"родство: {self.k1} и {self.k2}")
             if self.action:
                 parts.append(f"действие={self.action}")
             if self.obj:
@@ -73,6 +85,11 @@ def _detect_type(text: str) -> str:
     for m in WHY_MARKERS:
         if m in low:
             return WHY
+    # Родство: «кем ... приходятся/приходится». Нужен «кем» И ЛЮБАЯ из двух
+    # форм глагола (в тексте одна, обе встретиться не могут), иначе причинный
+    # «почему приходится» по совпадению слова уедет в родство.
+    if "кем" in low and any(f in low for f in ("приходятся", "приходится")):
+        return KINSHIP
     return UNKNOWN
 
 
@@ -130,6 +147,20 @@ def parse_question(text: str) -> Question:
 
     # Для WHY нужен субъект; если есть глагол-прекращение — субъекта достаточно
     # (fire-симулятор сам ищет событие «subject прекратился»).
+    if q.qtype == KINSHIP:
+        # ДВА участника родства. В «невестка Зинаиды и жена Егора» участники —
+        # ГОЛОВЫ именных групп (невестка, жена), владельцы (зинаида, егор)
+        # в родственном падеже голов не заменяют: сравниваем одно ли лицо две
+        # головы, а владельцы приходят по RELATION_TO. «друг» в «друг другу»
+        # — взаимное местоимение («друг друга»), НЕ участник: его отбрасываем.
+        nouns = [(t["variants"][0]["lemma"], t["variants"][0]["case"],
+                  t["variants"][0]["pos"]) for t in content
+                 if t["variants"][0]["pos"] == "NOUN"]
+        heads = [l for (l, c, _p) in nouns if c == "nom" and l != "друг"]
+        if len(heads) >= 2:
+            q.k1, q.k2 = heads[0], heads[1]
+        else:
+            q.missing.append("не найдены ДВА лица-субъекта для вопроса о родстве")
     if not q.subject:
         q.missing.append("не найден субъект (ИМ.п.)")
     if q.qtype == WHY and not q.action:
@@ -180,6 +211,26 @@ def answer(text, sims):
     res = SimulationResult(q.text or text)
     if not q.ok:
         res.missing.extend(q.missing)
+        return res
+
+    # РОДСТВО — отдельный путь, НЕ через схемы мира. Причина: цепочка родства
+    # строится ОБЩИМ механизмом StaticKnowledge.identity_path (запрет прохода
+    # через события, звезда, честные коды), и она не требует, чтобы у свежего
+    # рассказа была секция schemes. Обработчик общий для любых X и Y — это НЕ
+    # специальное правило под загадку. Схемы мира решают «почему», а не «кем
+    # приходятся».
+    if q.qtype == KINSHIP:
+        for _key, sim in (sims or {}).items():
+            handler = getattr(sim, "who_to_whom", None)
+            if handler is None:
+                res.missing.append("симулятор не умеет вопрос о родстве "
+                                   "(нет метода who_to_whom)")
+                continue
+            r = handler(q.k1, q.k2)
+            if getattr(r, "ok", False):
+                return r
+            res.missing.extend(getattr(r, "missing", None)
+                               or ["вопрос о родстве не ответил"])
         return res
 
     roles = {"subject": q.subject, "action": q.action, "obj": q.obj,
