@@ -736,46 +736,93 @@ class Simulator:
         return res
 
     # ── родство: «кем приходятся X и Y» ────────────────────
-    def who_to_whom(self, x: str, y: str) -> SimulationResult:
-        """Одно ли лицо X и Y (вопрос о родстве/тождестве).
+    _ROLE_EDGES = ("IS_A", "IS_ROLE")
 
-        Не подсказывает ответ: путь строит StaticKnowledge.identity_path —
-        тот же честный обход, что для «почему»: статические связи, запрет
-        прохода сквозь события, запрет «звезды» (общего хвоста). Если путь
-        есть — предъявляем его как объяснение; если нет — называем код отказа.
-        Ничего в граф НЕ пишет (только чтение). Общий для любых X и Y, без
-        специальных правил про конкретные роли.
+    def who_to_whom(self, head1: str, anchor1: str,
+                    head2: str, anchor2: str) -> SimulationResult:
+        """Одно ли лицо ДВЕ ГОЛОВЫ вопроса (невестка и жена), у которых
+        якоря (зинаида, егор) — обоснование (вердикт босса).
+
+        Два описания (голова_i + якорь_i) называют ОДНОГО человека, если:
+          1) головы связаны ролевым ребром (IS_A/IS_ROLE) — одна роль;
+          2) голова_1 якорно привязана к якорю_2 (RELATION_TO/PART_OF);
+          3) якорь_1 якорно привязан к якорю_2 (через сына/родственника).
+        Оба якоря обязаны быть (босс: не упрощать до одной стороны).
+
+        Если головы связаны ТОЛЬКО ролевым путём без якорного обоснования —
+        отказ ROLE_ONLY_NOT_IDENTITY: совпадение категории, не тождество.
+        Если роль на пути к якорю_2 разделяют НЕСКОЛЬКО лиц — отсылка
+        неоднозначна, честный отказ. Ничего в граф не пишет (только чтение).
+        Общий для любых голов и якорей, без имён конкретных ролей.
         """
-        q = f"Кем друг другу приходятся {x} и {y}?"
+        q = f"Кем друг другу приходятся {head1} {anchor1} и {head2} {anchor2}?"
         res = SimulationResult(q)
-        pr = self.knowledge.identity_path(x, y)
-        if pr.code == "OK":
-            # ПРАВИЛО ТОЖДЕСТВА (вердикт босса): «одно лицо» только если в
-            # пути есть ХОТЯ БЫ ОДНО реляционное ребро-якорь (RELATION_TO,
-            # PART_OF ...), привязывающее роль к конкретному человеку.
-            # Путь из ОДНИХ IS_A/IS_ROLE — совпадение категории, а не
-            # тождество; длина не критерий. Код отказа — свой, НЕ NO_PATH:
-            # связь-то найдена, но тождества не доказывает.
-            role_only = all(rel in ("IS_A", "IS_ROLE") for _h, rel, _t in pr.path)
-            if role_only:
-                res.missing.append(
-                    "совпадение роли/категории, но нет реляционного якоря "
-                    "на одно лицо (ROLE_ONLY_NOT_IDENTITY)")
-                return res
-            for h, rel, t in pr.path:
-                res.chain.append(f"{h} --{rel}--> {t}")
-            res.answer = f"«{x}» и «{y}» — одно лицо."
-            res.ok = True
+        k = self.knowledge
+
+        # 1) ГОЛОВЫ — одна роль (IS_A/IS_ROLE)
+        hr = k.identity_path(head1, head2)
+        if hr.code != "OK":
+            res.missing.append(self._path_reason(hr.code, head1, head2))
             return res
+        if not all(rel in self._ROLE_EDGES for _h, rel, _t in hr.path):
+            res.missing.append(
+                "головы связаны НЕ ролевым отношением — это не тождество")
+            return res
+
+        # 2) ОБОСНОВАНИЕ ОБОИМИ ЯКОРЯМИ
+        ja = k.identity_path(head1, anchor2)   # голова_1 -> якорь_2
+        if ja.code != "OK" or not self._has_anchor(ja.path):
+            res.missing.append(
+                f"голова «{head1}» не заякорена на «{anchor2}» — "
+                "нет реляционной связи на второго владельца")
+            return res
+        jb = k.identity_path(anchor1, anchor2)  # якорь_1 -> якорь_2
+        if jb.code != "OK" or not self._has_anchor(jb.path):
+            res.missing.append(
+                f"якорь «{anchor1}» не связан с якорем «{anchor2}» "
+                "через родственника — нет обоснования")
+            return res
+
+        # 3) НЕОДНОЗНАЧНОСТЬ: роль на пути к якорю_2 разделяют несколько лиц
+        for node in {n for _h, _r, t in jb.path for n in (t,)}:
+            if self._role_shared(node):
+                res.missing.append(
+                    f"роль «{node}» разделяют несколько лиц — "
+                    "отсылка неоднозначна (BLOCKED_BY_HUB)")
+                return res
+
+        for h, rel, t in ja.path + jb.path:
+            edge = f"{h} --{rel}--> {t}"
+            if edge not in res.chain:
+                res.chain.append(edge)
+        res.answer = f"«{head1}» и «{head2}» — одно лицо."
+        res.ok = True
+        return res
+
+    def _has_anchor(self, path) -> bool:
+        """Есть ли в пути ХОТЯ БЫ ОДНО реляционное ребро-якорь, привязывающее
+        роль к конкретному человеку (RELATION_TO/PART_OF ...).
+        """
+        return any(rel not in self._ROLE_EDGES for _h, rel, _t in path)
+
+    def _role_shared(self, role_node: str) -> bool:
+        """Роль разделяют несколько лиц: на роль_node указывает >1 РАЗНЫХ
+        голова по IS_ROLE. Тогда «сын» неоднозначен, якорь_2 не доказан.
+        """
+        by_tail = getattr(self.knowledge, "_by_tail", {})
+        sources = {h for h, rel in by_tail.get(role_node, [])
+                   if rel == "IS_ROLE"}
+        return len(sources) > 1
+
+    def _path_reason(self, code, a, b):
         reasons = {
-            "UNKNOWN_NODE": f"слова «{x}» или «{y}» нет в мире",
+            "UNKNOWN_NODE": f"слова «{a}» или «{b}» нет в мире",
             "NO_PATH": "связей между ними в графе нет",
             "BLOCKED_BY_EVENT": "единственный путь идёт сквозь событие — "
                                 "это не родство, а происшествие",
             "BLOCKED_BY_HUB": "связь — общий хвост, а не тождество лиц",
         }
-        res.missing.append(reasons.get(pr.code, f"путь не найден ({pr.code})"))
-        return res
+        return reasons.get(code, f"путь не найден ({code})")
 
 
 # ─────────────────────────────────────────────────────────────

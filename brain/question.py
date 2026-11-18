@@ -57,10 +57,13 @@ class Question:
     obj: str = ""         # над кем/чем: ВИН.п. без предлога
     # Два участника родственного вопроса («невестка Зинаиды и жена Егора»).
     # Это ГОЛОВЫ именных групп (невестка, жена), а не владельцы: сравниваем,
-    # одно ли лицо две головы, а владельцы (Зинаида, Егор) приходят по
-    # RELATION_TO в графе. Пустые — вопрос не родственный.
+    # одно ли лицо две головы, а владельцы (Зинаида, Егор) — ЯКОРЯ
+    # обоснования (k3, k4). Вердикт босса: тождество между головами,
+    # якоря — доказательство. Пустые — вопрос не родственный.
     k1: str = ""
     k2: str = ""
+    k3: str = ""
+    k4: str = ""
     missing: List[str] = field(default_factory=list)
     ok: bool = False
 
@@ -69,6 +72,8 @@ class Question:
             parts = [f"тип={self.qtype}", f"субъект={self.subject}"]
             if self.k1 and self.k2:
                 parts.append(f"родство: {self.k1} и {self.k2}")
+                if self.k3 and self.k4:
+                    parts.append(f"якоря: {self.k3}, {self.k4}")
             if self.action:
                 parts.append(f"действие={self.action}")
             if self.obj:
@@ -149,22 +154,42 @@ def parse_question(text: str) -> Question:
     # (fire-симулятор сам ищет событие «subject прекратился»).
     if q.qtype == KINSHIP:
         # ДВА участника родства. В «невестка Зинаиды и жена Егора» извлекаем
-        # из каждой именной группы и ГОЛОВУ, и названное лицо (владельца):
-        #   гр.1 «невестка Зинаиды» -> голова невестка, владелец зинаида
-        #   гр.2 «жена Егора»      -> голова жена, владелец егор
-        # Пара для identity_path по вердикту босса (Шаг 3): (голова_1, владелец_2)
-        # = (невестка, егор) — направление якорной цепочки. «друг» в «друг
-        # другу» — взаимное местоимение, НЕ участник: его отбрасываем.
+        # из каждой именной группы и ГОЛОВУ (к1/к2), и названное лицо-якорь
+        # (к3/к4):
+        #   гр.1 «невестка Зинаиды» -> голова невестка, якорь зинаида
+        #   гр.2 «жена Егора»      -> голова жена, якорь егор
+        # Тождество — между ГОЛОВАМИ (к1 и к2); якоря (к3, к4) — обоснование
+        # (вердикт босса). Идём по именным группам В ПОРЯДКЕ текста: голова
+        # в ИМ.п., за ней её владелец в род.п. «друг» в «друг другу» —
+        # взаимное местоимение, НЕ участник: его отбрасываем.
         nouns = [(t["variants"][0]["lemma"], t["variants"][0]["case"],
                   t["variants"][0]["pos"]) for t in content
                  if t["variants"][0]["pos"] == "NOUN"]
-        heads = [l for (l, c, _p) in nouns if c == "nom" and l != "друг"]
-        possessors = [l for (l, c, _p) in nouns
-                      if c == "gen" and l not in ("друг", "друга", "другу")]
-        if len(heads) >= 1 and len(possessors) >= 1:
-            q.k1, q.k2 = heads[0], possessors[-1]
-        elif len(heads) >= 2:
-            q.k1, q.k2 = heads[0], heads[1]
+        group_heads: list = []
+        group_anchors: list = []
+        pending_head = None
+        for l, c, _p in nouns:
+            if c == "nom" and l != "друг":
+                pending_head = l
+            elif c == "gen" and l not in ("друг", "друга", "другу"):
+                if pending_head is not None:
+                    group_heads.append(pending_head)
+                    group_anchors.append(l)
+                    pending_head = None
+                else:
+                    group_anchors.append(l)
+            elif pending_head is not None:
+                group_heads.append(pending_head)
+                pending_head = None
+        if pending_head is not None:
+            group_heads.append(pending_head)
+        if len(group_heads) >= 2:
+            q.k1, q.k2 = group_heads[0], group_heads[1]
+            if len(group_anchors) >= 2:
+                q.k3, q.k4 = group_anchors[0], group_anchors[1]
+            elif len(group_anchors) == 1:
+                # один якорь: приписываем ко второй группе (как в пилоте)
+                q.k3, q.k4 = "", group_anchors[0]
         else:
             q.missing.append("не найдены ДВА лица для вопроса о родстве")
     if not q.subject:
@@ -232,7 +257,7 @@ def answer(text, sims):
                 res.missing.append("симулятор не умеет вопрос о родстве "
                                    "(нет метода who_to_whom)")
                 continue
-            r = handler(q.k1, q.k2)
+            r = handler(q.k1, q.k3, q.k2, q.k4)
             if getattr(r, "ok", False):
                 return r
             res.missing.extend(getattr(r, "missing", None)
