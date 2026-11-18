@@ -165,7 +165,7 @@ class TestLearnerPassesSource(unittest.TestCase):
         lr._store_entity(entities, "невестка",
                          {"definition": "жена сына"},
                          source="llm", evidence="урок от модели",
-                         rep=LearningReport())
+                         rep=LearningReport(), observations={})
         self.assertEqual(len(sent), 1, "ядро не вызвано")
         self.assertIn("source", sent[0],
                       "learner не передаёт источник в ядро: поле в графе есть, "
