@@ -51,6 +51,14 @@
   ]
  },
  "lang_consumers": {
+  "brain/cast.py": [
+   {
+    "module": "lang.ru.pronouns",
+    "line": 36,
+    "nested": false,
+    "demo": false
+   }
+  ],
   "brain/curiosity.py": [
    {
     "module": "lang.ru.lemma",
@@ -170,7 +178,7 @@
    {
     "cls": "Question",
     "method": "as_text",
-    "line": 65
+    "line": 82
    }
   ]
  },
@@ -223,6 +231,7 @@
   "lang/ru/ability.py",
   "lang/ru/lemma.py",
   "lang/ru/parser.py",
+  "lang/ru/pronouns.py",
   "lang/ru/questions.py",
   "lang/ru/speaker.py",
   "lang/ru/text.py",
@@ -285,14 +294,14 @@
   ]
  },
  "tests_touching_russian": {
-  "checks_comparing_russian": 994,
-  "files": 83,
-  "checks_with_russian_message_only": 979
+  "checks_comparing_russian": 1006,
+  "files": 86,
+  "checks_with_russian_message_only": 983
  },
  "totals": {
   "D_debt_files": 3,
   "C_core_reaches_lang": 0,
-  "L_lang_files": 9,
+  "L_lang_files": 10,
   "S_seam_sites": 6,
   "S_demo_seam_sites": 0,
   "S_seam_files": 4,
@@ -304,12 +313,12 @@
   "X_core_demo": 98,
   "R_neutral_files": 9,
   "Z_language_ruslits": 728,
-  "P_ir_output_price": 994,
-  "P_ir_output_files": 83,
-  "P_msg_only_checks": 979,
+  "P_ir_output_price": 1006,
+  "P_ir_output_files": 86,
+  "P_msg_only_checks": 983,
   "U_outer_seam_sites": 7,
   "U_outer_seam_files": 6,
-  "G_lang_import_sites": 11,
-  "G_lang_import_files": 8
+  "G_lang_import_sites": 12,
+  "G_lang_import_files": 9
  }
 }
