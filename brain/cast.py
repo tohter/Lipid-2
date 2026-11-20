@@ -38,6 +38,8 @@ from lang.ru.pronouns import (
     lemma_of as _lem,
     named_in_text as _named_in_text,
     gender_of_word as _gender_of_word,
+    match_named_name as _match_named_name,
+    collapse_names as _collapse_names,
 )
 
 
@@ -163,13 +165,43 @@ def _direct_genitive(text: str) -> List[Tuple[str, str]]:
     """Прямое «роль + имя в родительном» из текста: «жена Егора», «сына Егора».
     Возвращает (роль_лемма, имя_лемма)."""
     out = []
-    named = set(_named_in_text(text))
+    named = set(_collapse_names(_named_in_text(text)))
     # роли + имена: «жена Егора» — роль в им., имя в род. (с заглавной)
     for m in re.finditer(r"([А-Яа-яЁё]+)\s+([А-ЯЁ][а-яё]+)[а-яё]*", text):
         role = _lem(m.group(1))
         name = _lem(m.group(2))
         if role in _ROLE_KIN and name in named:
             out.append((role, name))
+    return out
+
+
+def _kinship_facts(text: str) -> List[Tuple[str, str, str]]:
+    """Из фраз «X — роль Y» (X — имя, роль, Y — имя в родительном) вытащить
+    тройки (holder, role, owner): X является роль для Y.
+
+    «Аня — дочь Бориса» -> (аня, дочь, борис)
+    «Гриша — муж Ани»  -> (гриша, муж, аня)   (Ани -> аня лемматизацией)
+    «Егор — сын Зинаиды» -> (егор, сын, зинаида)
+
+    Это проще и надёжнее парсера для чистых предложений родства (парсер
+    на «муж Ани» даёт гриша IS_ROLE ани — ложно). Держим в lang (не в core),
+    чтобы не растить S_seam_sites.
+    """
+    out: List[Tuple[str, str, str]] = []
+    named = _collapse_names(_named_in_text(text))
+    # X — роль Y   (тире, роль, имя в род. с заглавной)
+    pat = re.compile(
+        r"([А-ЯЁ][а-яё]+)\s*—\s*([а-яё]+)\s+([А-ЯЁ][а-яё]+)")
+    for m in pat.finditer(text):
+        holder = _lem(m.group(1))
+        role = _lem(m.group(2))
+        owner_raw = _lem(m.group(3))
+        # Генитив имени свести к известному номинативу («Ани» -> «Аня»).
+        owner = _match_named_name(owner_raw, named)
+        if owner is None:
+            continue
+        if role in _ROLE_KIN and holder in named and owner in named:
+            out.append((holder, role, owner))
     return out
 
 
@@ -182,7 +214,7 @@ def initial_build(text: str, world: Optional[Dict[str, Any]] = None,
     Персонажи = имена собственные + анонимные роли (жена/невестка), не
     совпавшие с именем. Связи — UNKNOWN, устанавливает refresh.
     """
-    named = _named_in_text(text)
+    named = _collapse_names(_named_in_text(text))
     roles = _roles_in_text(text)
     direct = _direct_genitive(text)
     poss = _resolve_possessions(text)
@@ -334,7 +366,30 @@ def refresh(cast: CastState, world: Optional[Dict[str, Any]], text: str) -> Cast
                 _closeness_for("свекровь"),
                 "вывод по правилу: мать сына = свекровь для его жены")
 
-    # 3. Роли из текста без якоря — оставить UNSURE, не выдумывать.
+    # 3. ПРЯМЫЕ ФАКТЫ РОДСТВА из текста «X — роль Y» (обобщённо, для любой
+    #    роли, не только невестки): Аня — дочь Бориса, Гриша — муж Ани и т.п.
+    #    Строим простые связи, на которые затем наложит композицию Умный поиск.
+    for (holder, role, owner) in _kinship_facts(text):
+        h = by_lemma.get(holder)
+        o = by_lemma.get(owner)
+        if h and o:
+            add_rel(h, o, role, KIN, SURE, _CONF_SURE,
+                    _closeness_for(role),
+                    "факт из текста: %s — %s %s" % (holder, role, owner))
+
+    # 4. УМНЫЙ ПОИСК (brain/smart_search): вывести НЕЯВНЫЕ связи из определений
+    #    базы для ЛЮБОЙ композиции, не только захардкоженных (зять/тёща/тесть
+    #    и т.п.). Строит таблицу композиции из определений базы «X = A B» и
+    #    применяет к установленным фактам. Не дублирует: apply() пропускает
+    #    уже существующие (a,b)-пары.
+    if defs:
+        from brain.smart_search import apply as _smart_apply
+        for _rel in _smart_apply(relations, defs):
+            key = (_rel.a, _rel.b)
+            if key not in seen_keys and _rel.a != _rel.b:
+                seen_keys.add(key)
+                relations.append(_rel)
+
     cast.relations = relations
     _merge_synonyms(cast)
     return cast

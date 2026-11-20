@@ -101,6 +101,14 @@
     "demo": false
    }
   ],
+  "brain/smart_search.py": [
+   {
+    "module": "lang.ru.pronouns",
+    "line": 46,
+    "nested": false,
+    "demo": false
+   }
+  ],
   "brain/thinker.py": [
    {
     "module": "lang.ru.ability",
@@ -294,8 +302,8 @@
   ]
  },
  "tests_touching_russian": {
-  "checks_comparing_russian": 1006,
-  "files": 86,
+  "checks_comparing_russian": 1016,
+  "files": 87,
   "checks_with_russian_message_only": 983
  },
  "totals": {
@@ -313,12 +321,12 @@
   "X_core_demo": 98,
   "R_neutral_files": 9,
   "Z_language_ruslits": 728,
-  "P_ir_output_price": 1006,
-  "P_ir_output_files": 86,
+  "P_ir_output_price": 1016,
+  "P_ir_output_files": 87,
   "P_msg_only_checks": 983,
   "U_outer_seam_sites": 7,
   "U_outer_seam_files": 6,
-  "G_lang_import_sites": 12,
-  "G_lang_import_files": 9
+  "G_lang_import_sites": 13,
+  "G_lang_import_files": 10
  }
 }

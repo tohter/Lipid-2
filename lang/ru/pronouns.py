@@ -162,6 +162,63 @@ def gender_of_word(w: str) -> str:
     return p.get("gender") or ""
 
 
+def match_named_name(declined: str, known: List[str]) -> Optional[str]:
+    """Сопоставить склонённое имя (обычно генитив) с известным номинативом.
+
+    Русское склонение имён собственных не покрывается лемматизатором (Аня ->
+    Ани, Валя -> Вали). Здесь — прагматичное сопоставление по суффиксам на
+    множестве имён, известных из текста (их в рассказе немного):
+      * уже есть точная лемма -> она;
+      * женское на -я -> -и/ы: Аня -> Ани, Оля -> Оли;
+      * мужское на согласный -> -а/-я: Егор -> Егора, Иван -> Ивана;
+      * женское на -а -> -ы/-и: Наташа -> Наташи.
+    Возвращает None, если сопоставить не удалось (ложную связь не строим).
+    """
+    decl = declined.lower()
+    if decl in known:
+        return decl
+    for k in known:
+        if k == decl:
+            return k
+        # женское на -я: Аня -> Ани
+        if k.endswith("я") and decl == k[:-1] + "и":
+            return k
+        if k.endswith("я") and decl == k[:-1] + "е":
+            return k
+        # женское на -а: Наташа -> Наташи/-ы
+        if k.endswith("а") and (decl == k[:-1] + "ы" or decl == k[:-1] + "и"):
+            return k
+        # мужское на согласный: Егор -> Егора
+        if k.endswith(('б', 'в', 'г', 'д', 'ж', 'з', 'к', 'л', 'м', 'н',
+                       'п', 'р', 'с', 'т', 'ф', 'х', 'ц', 'ч', 'ш', 'щ',
+                       'й')) and decl == k + "а":
+            return k
+        # мужское на -й/-ь: Игорь -> Игоря, Сергей -> Сергея
+        if k.endswith(('й', 'ь')) and decl == k[:-1] + "я":
+            return k
+    return None
+
+
+def collapse_names(names: List[str]) -> List[str]:
+    """Свести склонённые формы имён к номинативу (Ани -> Аня).
+
+    named_in_text собирает все слова-имена, в т.ч. генитивы (Ани из Ани,
+    Бориса из Борис). Здесь две формы одного имени схлопываются в номинатив,
+    чтобы не плодить фантомных персонажей. Возвращает канонический список в
+    порядке появления.
+    """
+    out: List[str] = []
+    for name in names:
+        canonical = name
+        for base in names:
+            if base != name and match_named_name(name, [base]) == base:
+                canonical = base
+                break
+        if canonical not in out:
+            out.append(canonical)
+    return out
+
+
 # ── ОСНОВНОЙ ВХОД ──
 
 def resolve(text: str) -> List[Possession]:
