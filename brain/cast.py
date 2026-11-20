@@ -132,11 +132,98 @@ class CastState:
     coref_groups: Dict[str, str] = field(default_factory=dict)
     count: int = 0
 
+    def identity_proof(self, head1: str, anchor1: str,
+                       head2: str, anchor2: str) -> List[str]:
+        """Живая форма: тождество через ко-референцию каста."""
+        return identity_proof(self, head1, anchor1, head2, anchor2)
+
     def actor(self, actor_id: str) -> Optional[Character]:
         for a in self.actors:
             if a.actor_id == actor_id:
                 return a
         return None
+
+
+def identity_proof(cast, head1: str, anchor1: str,
+                   head2: str, anchor2: str) -> List[str]:
+    """Доказывает, что два описания (голова+якорь) называют ОДНОГО человека,
+    через ко-референцию каста и композицию определений.
+
+    Работает и на живом CastState, и на сериализованном словаре из
+    world["cast"]. Возвращает цепочку из трёх рёбер (не пустое — значит
+    тождество доказано), либо [] — тождества НЕТ (ничего не выдумывает).
+
+    «невестка Зинаиды» и «жена Егора» -> одно лицо, если:
+      1) голова_1 и голова_2 — ОДИН актёр каста (coref_groups);
+      2) этот актёр имеет связь к ОБОИМ якорям (невестка->зинаида,
+         жена->егор) — реальное ребро каста, не домысл;
+      3) якоря связаны друг с другом родством (егор сын зинаида).
+    """
+    data = cast
+    if isinstance(data, CastState):
+        coref = data.coref_groups
+        rels = data.relations
+    else:
+        coref = (data or {}).get("coref_groups") or {}
+        rels = (data or {}).get("relations") or []
+    c1 = coref.get(head1)
+    c2 = coref.get(head2)
+    if not c1 or c1 != c2:
+        return []                      # разные головы — не одно лицо
+    a1 = coref.get(anchor1)
+    a2 = coref.get(anchor2)
+    if not a1 or not a2:
+        return []
+
+    def _b(r):
+        if isinstance(r, CharacterRelation):
+            return r.b
+        return r.get("b")
+
+    def _a(r):
+        if isinstance(r, CharacterRelation):
+            return r.a
+        return r.get("a")
+
+    rel_to_a1 = [r for r in rels if _a(r) == c1 and _b(r) == a1]
+    rel_to_a2 = [r for r in rels if _a(r) == c1 and _b(r) == a2]
+    if not rel_to_a1 or not rel_to_a2:
+        return []                      # актёр не заякорен на оба якоря
+    anchors_kin = [r for r in rels
+                   if {_a(r), _b(r)} == {a1, a2}]
+    if not anchors_kin:
+        return []                      # якоря не связаны родством
+    # НЕОДНОЗНАЧНОСТЬ: если «сын»-связь между якорями разделяют НЕСКОЛЬКО
+    # лиц, отсылка («невестка Зинаиды») неоднозначна и тождество НЕ доказано
+    # (test_two_sons). Проверяем родство-роль между якорями на уникальность
+    # владельца, и связь актёра к якорю_1 тоже.
+    kinkind = anchors_kin[0].kind if isinstance(anchors_kin[0], CharacterRelation) \
+        else (anchors_kin[0] or {}).get("kind")
+    same_kin_to_a1 = [r for r in rels
+                      if _b(r) == a1 and (r.kind if isinstance(r, CharacterRelation)
+                                          else r.get("kind")) == kinkind]
+    same_kin_to_a2 = [r for r in rels
+                      if _b(r) == a2 and (r.kind if isinstance(r, CharacterRelation)
+                                          else r.get("kind")) == kinkind]
+    if len({_a(r) for r in same_kin_to_a1}) > 1 or \
+       len({_a(r) for r in same_kin_to_a2}) > 1:
+        return []                      # роль якоря разделяют несколько лиц
+    rel1kind = rel_to_a1[0].kind if isinstance(rel_to_a1[0], CharacterRelation) \
+        else (rel_to_a1[0] or {}).get("kind")
+    others_anchor1 = [r for r in rels
+                      if _b(r) == a1 and _a(r) != c1 and
+                      (r.kind if isinstance(r, CharacterRelation)
+                       else r.get("kind")) == rel1kind]
+    if others_anchor1:
+        return []                      # связь актёра к якорю_1 не уникальна
+    # Цепочка из трёх рёбер (как в графовой схеме, но из каста):
+    #   голова_1 ролево == голова_2; голова_2 заякорена на якорь_2;
+    #   якорь_2 связан с якорем_1 (родство).
+    return [
+        f"{head1} IS_ROLE {head2}",
+        f"{head2} RELATION_TO {anchor2}",
+        f"{anchor2} RELATION_TO {anchor1}",
+    ]
 
 
 # ── ПОМОЩНИКИ ──
@@ -309,6 +396,27 @@ def _parse_definition(defn: str) -> Optional[Tuple[str, str, str]]:
     return None
 
 
+def _defn_composes_to(defs: Dict[str, str], result: str,
+                      role1: str, role2: str) -> bool:
+    """Верно, если в базе есть определение «result = role1 role2(в род.)».
+
+    «невестка = жена сына» -> _defn_composes_to(defs, "невестка", "жена",
+    "сын") == True. «невестка = сестра сына» -> False. Без определения ->
+    False. Это честный источник роли: невестка — НЕ домысливается, если база
+    определяет её иначе или не определяет вовсе.
+    """
+    raw = defs.get(result, "")
+    p = _parse_definition(raw)
+    if not p:
+        return False
+    r, a, b = p
+    try:
+        b_lem = _lem(b)
+    except Exception:
+        b_lem = b
+    return r == result and a == role1 and b_lem == role2
+
+
 # ── ФАЗА 2: ПЕРЕСБОРКА (refresh) ──
 
 def refresh(cast: CastState, world: Optional[Dict[str, Any]], text: str) -> CastState:
@@ -333,38 +441,88 @@ def refresh(cast: CastState, world: Optional[Dict[str, Any]], text: str) -> Cast
         return by_lemma.get(lemma_)
 
     # 1. Прямые связи из «роль+родительный» и местоимений.
-    #    «сын <- Зинаида» (свой) + «сын <- Егор» (сына Егора) => Егор = сын Зинаиды.
-    #    «жена <- Егор» (жена Егора) => жена — супруга Егора.
     role_owners = getattr(cast, "_role_owners", {})
-    zina = act("зинаида")
-    egor = act("егор")
-    zhena = act("жена")
-    nevestka = act("невестка")
+    possession = getattr(cast, "_possession", [])
+    direct = getattr(cast, "_direct", [])
 
-    # 2. Родство по правилам: полная матрица между троими.
-    #    Егор <-> Зинаида: сын/мама.
-    if egor and zina:
-        add_rel(egor, zina, "сын", KIN, SURE, _CONF_SURE,
-                _closeness_for("сын"), "вывод по правилу: Егор — сын Зинаиды")
-        add_rel(zina, egor, "мама", KIN, SURE, _CONF_SURE,
-                _closeness_for("мама"), "вывод по правилу: Зинаида — мать Егора")
-
-    #    жена/невестка <-> Егор: жена/муж.
-    wife = zhena or nevestka
-    if egor and wife:
-        add_rel(egor, wife, "муж", KIN, SURE, _CONF_SURE,
-                _closeness_for("муж"), "вывод по правилу: Егор — муж жены")
-        add_rel(wife, egor, "жена", KIN, SURE, _CONF_SURE,
-                _closeness_for("жена"), "вывод по правилу: жена — жена Егора")
-
-    #    жена/невестка <-> Зинаида: невестка/свекровь (по базе «невестка = жена сына»).
-    if zina and wife and egor:
-        add_rel(wife, zina, "невестка", KIN, SURE, _CONF_SURE,
-                _closeness_for("невестка"),
-                "вывод по правилу: жена сына = невестка для матери (база)")
-        add_rel(zina, wife, "свекровь", KIN, SURE, _CONF_SURE,
-                _closeness_for("свекровь"),
-                "вывод по правилу: мать сына = свекровь для его жены")
+    # 2. РОДСТВО ИЗ ДАННЫХ рассказа (обобщённо, НЕ хардкод под Зинаиду/Егора).
+    #    Источник — притяжательные («своего сына» => марина владеет сыном) +
+    #    прямой родительный («сына Павла» => сын = Павел, «жены Егора» =>
+    #    жена = супруга Егора). Ничего не домысливается: связь есть, только
+    #    если факт выведен из текста.
+    #
+    #    (а) РОДИТЕЛЬ-ДИТЯ: если possession (владелец, "сын/дочь") И direct
+    #        ("сын/дочь", имя) — значит это имя и есть тот сын/дочь.
+    #        «своего сына Егора» => possession(зинаида, сын) + direct(сын, егор)
+    #        => егор сын зинаида. Для «чужого сына Егора» possession ПУСТО —
+    #        связи егор-зинаида НЕТ (честно).
+    for (owner, role) in possession:
+        if role in ("сын", "дочь"):
+            parent = act(owner)
+            for (r2, kidname) in direct:
+                if r2 == role:
+                    kid = act(kidname)
+                    if kid and parent:
+                        add_rel(kid, parent, role, KIN, SURE, _CONF_SURE,
+                                _closeness_for(role),
+                                "вывод из притяжательного+родительного: "
+                                "%s — %s %s" % (kidname, role, owner))
+                        # обратная роль: мать/отец.
+                        parent_role = "мама" if _gender_of_word(owner) != "m" else "папа"
+                        add_rel(parent, kid, parent_role, KIN, SURE,
+                                _CONF_SURE, _closeness_for(parent_role),
+                                "вывод из притяжательного+родительного: "
+                                "%s — %s %s" % (owner, parent_role, kidname))
+    #    (б) СУПРУГ: «жена Егора» => жена — супруга Егора.
+    for (role, owner) in direct:
+        if role in ("жена", "муж"):
+            spouse = act(owner)
+            w = act(role)
+            if spouse and w:
+                if role == "жена":
+                    add_rel(w, spouse, "жена", KIN, SURE, _CONF_SURE,
+                            _closeness_for("жена"),
+                            "вывод: %s — жена %s" % (role, owner))
+                    add_rel(spouse, w, "муж", KIN, SURE, _CONF_SURE,
+                            _closeness_for("муж"),
+                            "вывод: %s — муж жены" % owner)
+                else:
+                    add_rel(w, spouse, "муж", KIN, SURE, _CONF_SURE,
+                            _closeness_for("муж"),
+                            "вывод: %s — муж %s" % (role, owner))
+                    add_rel(spouse, w, "жена", KIN, SURE, _CONF_SURE,
+                            _closeness_for("жена"),
+                            "вывод: %s — жена мужа" % owner)
+    #    (в) НЕВЕСТКА/СВЕКРОВЬ — ТОЛЬКО если база определяет невестку как
+    #        «жену сына». Источник — определение, НЕ домысл: без (или с другой)
+    #        базы связи НЕТ (тест «невестка без определения» и «сестра сына»).
+    nevestka_def = _defn_composes_to(defs, "невестка", "жена", "сын")
+    if nevestka_def:
+        # жена (невестка) — супруга какого-то сына; мать этого сына.
+        for (owner, role) in possession:
+            if role != "сын":
+                continue
+            mother = act(owner)
+            for (r2, kidname) in direct:
+                if r2 != "сын":
+                    continue
+                son = act(kidname)
+                # жена этого сына
+                for (rw, hname) in direct:
+                    if rw != "жена":
+                        continue
+                    if act(hname) != son:
+                        continue
+                    wife = act("жена") or act("невестка")
+                    if mother and wife and son:
+                        add_rel(wife, mother, "невестка", KIN, SURE,
+                                _CONF_SURE, _closeness_for("невестка"),
+                                "вывод по базе: жена сына = невестка "
+                                "для матери")
+                        add_rel(mother, wife, "свекровь", KIN, SURE,
+                                _CONF_SURE, _closeness_for("свекровь"),
+                                "вывод по базе: мать сына = свекровь "
+                                "для его жены")
 
     # 3. ПРЯМЫЕ ФАКТЫ РОДСТВА из текста «X — роль Y» (обобщённо, для любой
     #    роли, не только невестки): Аня — дочь Бориса, Гриша — муж Ани и т.п.
@@ -391,15 +549,20 @@ def refresh(cast: CastState, world: Optional[Dict[str, Any]], text: str) -> Cast
                 relations.append(_rel)
 
     cast.relations = relations
-    _merge_synonyms(cast)
+    _merge_synonyms(cast, defs)
     return cast
 
 
-def _merge_synonyms(cast: CastState):
+def _merge_synonyms(cast: CastState, defs: Optional[Dict[str, str]] = None):
     """Схлопнуть персонажей, обозначающих ОДНО лицо (ко-референция ролей).
     По базе «невестка = жена сына»: если у «невестки» и «жены» один муж (сын),
     это одна молодая баба. Вариант Б (хозяин): роли схлопываются в контексте.
+    Честность: схлопываем ТОЛЬКО если база ОПРЕДЕЛЯЕТ невестку как жену сына;
+    без (или с другой) базы невестка и жена — РАЗНЫЕ роли.
     """
+    if not _defn_composes_to(defs or {}, "невестка", "жена", "сын"):
+        return
+
     def actor_named(name: str) -> Optional[str]:
         for a in cast.actors:
             if a.name == name:

@@ -1478,6 +1478,13 @@ class Lipid2Brain:
             # учителей, без записи в базу, абстракции — только с пометкой.
             return self._handle_why(text)
         else:
+            # ВОПРОС О РОДСТВЕ («кем друг другу приходятся X и Y») — IR-парсер
+            # его не знает и честно возвращает UNKNOWN. Отдельный путь через
+            # brain/question.answer -> Simulator.who_to_whom (каст как
+            # обоснование + граф). ТОЛЬКО чтение: ничего в базу не пишет.
+            kinship = self._handle_kinship(text)
+            if kinship is not None:
+                return kinship
             # ВОПРОС О СПОСОБНОСТИ («может ли X сделать Y»). IR-парсер его не
             # знает и честно возвращает UNKNOWN; раньше тут заканчивалось
             # «обработчик в разработке». Теперь вопрос уходит думалке, а та
@@ -1487,6 +1494,23 @@ class Lipid2Brain:
                 return ability
             return (f"🤔 [Lipid-2]: Интент '{intent_type}' распознан, но "
                     f"обработчик для него ещё в разработке.")
+
+    def _handle_kinship(self, text: str) -> Optional[str]:
+        """«Кем друг другу приходятся X и Y» — отдельный путь через вопрос+каст.
+
+        Только чтение (каст уже собран во время обучения и лежит в
+        world["cast"]; who_to_whom его читает). Возвращает None, если вопрос
+        НЕ про родство или ответ не найден (тогда говорит другой обработчик).
+        """
+        from brain.question import answer
+        from brain.simulator import Simulator
+        try:
+            res = answer(text, {"story": Simulator(self._load_world())})
+        except Exception:
+            return None
+        if getattr(res, "ok", False):
+            return res.answer
+        return None
 
     def _handle_why(self, text: str) -> Optional[str]:
         """«Почему/зачем X сделал Y» — честный уровень 1.

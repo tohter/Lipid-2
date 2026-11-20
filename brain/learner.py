@@ -398,6 +398,9 @@ class Learner:
     def learn_from_text(self, text: str, source: str = "text",
                         allow_teacher: bool = True,
                         document: str = "") -> LearningReport:
+        # Оригинал текста сохраняется: ниже text может быть перезаписан
+        # заметкой учителя/резолвера, а для каста нужен ИМЕННО рассказ.
+        story_text = text
         rep = LearningReport(text_len=len(text or ""),
                              quality={"morph": Morph.available,
                                       "teacher": self.teacher is not None})
@@ -684,6 +687,16 @@ class Learner:
 
         self._commit(world, resolved=list(rep.learned_concepts)
                      + list(rep.learned_actions) + list(rep.retracted_unknown))
+        # КАСТ ДЕЙСТВУЮЩИХ ЛИЦ (двухфазность, одобрена хозяином): после
+        # обучения строим каст рассказа из текста+мира и храним в
+        # world["cast"] — это СОСТОЯНИЕ СИМУЛЯЦИИ (персонажи и их связи
+        # внутри истории), а НЕ глобальная база определений. Симулятор читает
+        # каст (who_to_whom), но НЕ пишет в него («яйца курицу не учат»).
+        # Каст хранится в мире, чтобы пережить перезагрузку (reload в тесте).
+        try:
+            self._store_cast(world, story_text, source, document)
+        except Exception:
+            pass
         rep.facts = sum(len(sf.facts) for sf in sentences)
         _status(f"записано: фактов {rep.observations_new}, подтверждено "
                 f"{rep.observations_seen}, пропущено {rep.skipped}")
@@ -879,6 +892,34 @@ class Learner:
         for key in resolved:
             if key in fu and key not in (world.get("unknown_words") or {}):
                 del fu[key]
+        self.save_world(fresh)
+
+    def _store_cast(self, world: dict, text: str, source: str,
+                    document: str) -> None:
+        """Двухфазная сборка каста и хранение в world["cast"].
+
+        ФАЗА 1 (initial_build): кто в комнате — по тексту (имена + анонимные
+        роли). ФАЗА 2 (refresh): кто кому кем приходится — по тексту + базе
+        определений (включая Умный поиск: композиция из определений базы).
+
+        Это СОСТОЯНИЕ СИМУЛЯЦИИ (персонажи и их связи внутри истории), а НЕ
+        глобальная база. Симулятор (who_to_whom) только ЧИТАЕТ каст. Каст
+        переживает перезагрузку, т.к. лежит в world["cast"].
+        """
+        from brain.cast import initial_build, refresh
+        fresh = self.load_world()
+        cast = initial_build(text, fresh)
+        refresh(cast, fresh, text)
+        # Сериализуем в ОБЫЧНЫЙ словарь (world["cast"] лежит в JSON):
+        # coref_groups (лемма -> актёр) и relations (нужны только a/b/kind
+        # для who_to_whom.identity_proof). Каст — состояние симуляции.
+        fresh["cast"] = {
+            "scope": cast.scope,
+            "count": cast.count,
+            "coref_groups": dict(cast.coref_groups),
+            "relations": [{"a": r.a, "b": r.b, "kind": r.kind}
+                           for r in cast.relations],
+        }
         self.save_world(fresh)
 
     # ── ВНУТРЕННЕЕ ─────────────────────────────────────────

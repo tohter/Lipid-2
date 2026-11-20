@@ -759,6 +759,21 @@ class Simulator:
         res = SimulationResult(q)
         k = self.knowledge
 
+        # 0) КАСТ КАК ОБОСНОВАНИЕ (когда граф не даёт рёбер Шага 3). Каст —
+        #    отдельный слой: ко-референция «невестка = жена» (один актёр) +
+        #    композиция определений базы (невестка = жена сына). Симулятор
+        #    ТОЛЬКО ЧИТАЕТ каст, не пишет. Если каст доказывает тождество —
+        #    используем его; иначе падаем в графовый путь ниже (честно).
+        cast = k.world.get("cast") if isinstance(k.world, dict) else None
+        if cast is not None:
+            from brain.cast import identity_proof
+            chain = identity_proof(cast, head1, anchor1, head2, anchor2)
+            if chain:
+                res.chain = list(chain)
+                res.answer = f"«{head1}» и «{head2}» — одно лицо."
+                res.ok = True
+                return res
+
         # 1) ГОЛОВЫ — одна роль (IS_A/IS_ROLE)
         hr = k.identity_path(head1, head2)
         if hr.code != "OK":
