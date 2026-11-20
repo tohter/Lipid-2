@@ -1545,6 +1545,21 @@ class Lipid2Brain:
             return f"[Lipid-2]: {render_why(subject, action, obj, [], found=False)}"
 
         e = matched[0]
+        # ── СОЦИАЛЬНЫЙ СЛОЙ (модель хозяина: три факта) ─────────────
+        # Если в рассказе есть цепочка доверия: живут вместе + играют
+        # (близость), поделилась секретом с просьбой не рассказывать
+        # (доверие), разглашение (предательство) -> обида x близость -> гнев
+        # -> агрессия, — объясняем ЕЮ, а не коротким «разозлиться -> сожрать».
+        # Честность: если социальной цепочки нет, None -> уходит в уровень 1.
+        try:
+            from brain.social_sim import social_explain_why as _sew
+            _social = _sew(world, subject, action)
+            if _social:
+                self._say(f"почему(социально): {action} -> доверие/предательство")
+                return "[Lipid-2]:\n" + _social
+        except Exception as _soc_err:
+            # Не роняем «почему» из-за сбоя социального слоя: честный уровень 1.
+            self._say(f"почему(соц-слой недоступен): {_soc_err}")
         try:
             ei = events.index(e)
         except ValueError:

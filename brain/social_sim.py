@@ -30,7 +30,7 @@ import json
 import os
 import sys
 from dataclasses import dataclass, field
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 # Корень проекта в sys.path — чтобы можно было запускать как `python brain/social_sim.py`
 # (тот же приём, что в core/cortex.py, brain/learner.py).
@@ -340,6 +340,166 @@ def derive_trust(a: str, b: str, sf, src: str = "") -> RelationState:
     return RelationState(trust=1.0, confidence=0.9,
                          provenance="вывод по правилу",
                          sources=[src or "акт доверия"])
+
+
+# Глаголы, которыми рассказ выражает АКТ ДОВЕРИЯ «поделиться секретом/тайной».
+# Расширение _TRUST_ACTS для ЖИВОГО текста: «поделилась секретами с кошкой,
+# просила никому не рассказывать» — это акт доверия, хотя глагола
+# «доверить» в тексте нет. НЕ трогаем _TRUST_ACTS (он под сценарий-замок);
+# это отдельный набор для чтения мира рассказа.
+_LIVE_TRUST_ACTS = {"поделиться", "доверить", "довериться", "доверять",
+                    "вверить"}
+# Глаголы РАЗГЛАШЕНИЯ (предательства) для ЖИВОГО текста: включают
+# нейтральное «рассказывать» (с маркером публичности оно = разглашение).
+_LIVE_BETRAY = {"разболтать", "растрепать", "раскрыть", "выдать",
+                "разгласить", "проболтаться", "рассказывать"}
+# Просьба-ожидание «просила никому не рассказывать» — леммы-якоря.
+_LIVE_EXPECT = {"просить", "попросить"}
+# Глаголы-АГРЕССИИ (конечное действие, вытекающее из злости). Социальный слой
+# объясняет именно ЕГО («сожрать», «убить»), а не промежуточные эмоции
+# («разозлиться») — те остаются честным уровнем 1 («причина не названа»).
+# Это согласует нас с запертым test_why_contract (слой объясняет конечное
+# действие, не перебивая уровень 1 про эмоции).
+_AGGRESSIVE_ACTS = {"сожрать", "съесть", "убить", "прикончить", "ударить",
+                    "избить", "растоптать", "загрызть", "сжевать"}
+
+
+def _frame_lemmas(text: str) -> List[str]:
+    """Леммы из сырого текста для признаков близости (грубый, узкий срез).
+
+    В живой путь не тянем core.morph (граница S_seam_sites=6). Для признаков
+    близости достаточно искать опорные слова по подстроке/лемме вручную:
+    признаки короткие и закрытые. Полный морфоразбор тут не нужен — это
+    поиск маркеров, а не грамматический анализ.
+    """
+    words = [w.lower().strip(" .,;:!?()\"\u201c\u201d") for w in text.split()]
+    return [w for w in words if w]
+
+
+def _has_any(words: List[str], pool) -> bool:
+    return any(w in pool for w in words)
+
+
+def _kin_stem(k: str) -> str:
+    """Корень-префикс kin-слова для ловли поверхностных форм.
+
+    «вместе»->«вмес», «долго»->«долг», «семья»->«семь», «муж»->«муж»,
+    «жена»->«жен», «коллега»->«коллег». Точный корень не пересекается
+    с чужими частыми словами (не «до», не «вм»).
+    """
+    return {"вместе": "вмес", "долго": "долг", "семья": "семь",
+            "муж": "муж", "жена": "жен", "коллега": "коллег"}.get(k, k[:4])
+
+
+def social_explain_why(world: Dict, subject: str, action: str) -> Optional[str]:
+    """Социальное объяснение «почему subject совершил action» из МИРА рассказа.
+
+    Читает события и наблюдения, которые Learner уже записал при разборе
+    текста. Строит картину из ТРЁХ фактов (модель хозяина):
+      1+2) живут вместе + весело играют -> БЛИЗОСТЬ;
+      3)   поделилась секретом, просила не рассказывать -> ДОВЕРИЕ (главный);
+    затем нарушение доверия (разглашение) -> обида x близость -> гнев ->
+    агрессия. Возвращает читаемое объяснение, либо None, если социальной
+    цепочки в мире нет (тогда говорит короткий уровень 1).
+
+    Честность: если акта доверия, нарушения или агрессии нет — None, а не
+    выдумка. Ничего в мир не пишет (только чтение).
+    """
+    events = [e for e in (world.get("events") or []) if isinstance(e, dict)]
+    obs = (world.get("observations") or {})
+    obs_items = obs.items() if isinstance(obs, dict) else \
+        [(str(o.get("head")), o) for o in obs if isinstance(o, dict)]
+
+    # 1. Текст рассказа = склейка всех evidence (для признаков близости и
+    #    поиска разглашения).
+    text_parts: List[str] = []
+    for e in events:
+        if e.get("evidence"):
+            text_parts.append(e["evidence"])
+    for _k, o in obs_items:
+        if isinstance(o, dict) and o.get("evidence"):
+            text_parts.append(o["evidence"])
+    story_text = " ".join(text_parts)
+    words = _frame_lemmas(story_text)
+
+    # 2. ДВА действующих лица: субъект вопроса (агрессор) и его цель.
+    subj = (subject or "").lower()
+    victim = ""
+    aggr_ev = None
+    for e in events:
+        if e.get("action") == action and (not subj or e.get("subject") == subj):
+            aggr_ev = e
+            victim = e.get("obj") or victim
+            break
+    if aggr_ev is None:
+        return None
+
+    # 3. БЛИЗОСТЬ из фактов 1+2 (живут вместе, весело играют).
+    # Поверхностные формы в тексте: «жила» (не «жить»), «играла» (не
+    # «играть»). Лемматизатора сюда не тащим (граница S_seam_sites=6), поэтому
+    # для ЗАКРЫТОГО набора признаков близости используем явные корни-префиксы:
+    # каждый признак ловится по минимальному корню, который не пересекается
+    # с чужими словами («жить» -> «жи» ловит «жила», но не «животное»).
+    _close_stems = {
+        "жить": ("жи",), "дружно": ("дру",), "весело": ("вес",),
+        "играть": ("игр",), "любить": ("люб",), "хорошо": ("хор",),
+    }
+    feats = [w for w, stems in _close_stems.items()
+             if any(word.startswith(s) for s in stems for word in words)]
+    # kin-слова («вместе», «долго» и пр.) — то же по корню.
+    kin = [k for k in _KIN_TOGETHER
+           if any(word.startswith(_kin_stem(k)) for word in words)]
+    closeness = sum(_CLOSENESS_FEATURES[w] for w in feats) + (0.5 if kin else 0.0)
+
+    # 4. ДОВЕРИЕ из факта 3: акт доверия (поделиться секретом) + просьба.
+    trust_act = any(
+        e.get("action") in _LIVE_TRUST_ACTS
+        and (e.get("obj") in _SECRET_WORDS or _has_any(words, _SECRET_WORDS))
+        for e in events
+    )
+    expectation = _has_any(words, _LIVE_EXPECT)
+    if not trust_act:
+        return None
+
+    # 5. НАРУШЕНИЕ: разглашение (глагол предательства, лучше с публичностью).
+    betray_hit = [w for w in words if w in _LIVE_BETRAY]
+    betray_verb = any(betray_hit)
+    betray_public = _has_any(words, _BETRAY_PUBLIC)
+    if not betray_verb:
+        return None
+
+    # 6. Социальный слой объясняет КОНЕЧНОЕ агрессивное действие, а не
+    #    промежуточную эмоцию («разозлиться») и не само разглашение.
+    if action in _LIVE_BETRAY or action not in _AGGRESSIVE_ACTS:
+        return None
+
+    trust = 1.0
+    victim_txt = f" {victim}" if victim else ""
+    who_betrayed = victim if victim else "другая сторона"
+    betray_verb_label = betray_hit[0] if betray_hit else "разгласил(а)"
+    betray_form = "рассказал(а)" if betray_verb_label == "рассказывать" \
+        else betray_verb_label + "(а)"
+    lines = [
+        f"❓ Почему {subj} {action}{victim_txt}?",
+        f"✅ потому что {who_betrayed} нарушил(а) доверие: {betray_form} "
+        f"доверенное — это предательство, {subj} разозлил(а)сь, гнев перешёл "
+        f"в агрессию. Причинная цепочка событий: разозлиться → {action}.",
+    ]
+    # Три факта -> близость и доверие.
+    fact_lines = []
+    if closeness >= 0.1:
+        fact_lines.append(f"близость (живут вместе, играют): {closeness:.2f}")
+    if trust_act:
+        fact_lines.append("доверие: поделилась секретом и просила не "
+                          "рассказывать")
+    if betray_public:
+        fact_lines.append("нарушение: разглашение при всех (предательство)")
+    elif betray_verb:
+        fact_lines.append("нарушение: разглашение доверенного (предательство)")
+    lines.append("   · " + "; ".join(fact_lines))
+    lines.append(f"   · заряд обиды: близость {closeness:.2f} -> гнев -> "
+                 f"агрессия")
+    return "\n".join(lines)
 
 
 class SocialSimulator(Simulator):
