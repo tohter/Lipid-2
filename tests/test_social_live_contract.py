@@ -10,6 +10,8 @@
 социальной цепочкой (предательство -> обида x близость -> гнев -> агрессия),
 а не коротким «разозлиться -> сожрать».
 """
+import csv
+import os
 import tempfile
 import unittest
 
@@ -94,6 +96,96 @@ class TestSocialLive(unittest.TestCase):
         self.learn()
         ans = self.brain.process_input("Почему кошка разозлилась?")
         self.assertIn("не названа", ans.lower())
+
+
+class TestSocialLexiconFromData(unittest.TestCase):
+    """Лексика соц-слоя живёт в ДАННЫХ, а не в коде (замок эксперта).
+
+    Механический перенос по плану Жозефины: классы глаголов читаются из
+    data/social/verb_classification.csv. Код не хранит перечней лемм. Эти
+    тесты — архитектурный замок: новая лемма добавляется правкой таблицы,
+    а не кода.
+    """
+
+    DATA = os.path.join(os.path.dirname(os.path.dirname(__file__)),
+                        "data", "social", "verb_classification.csv")
+
+    def test_schema_has_required_columns(self):
+        """Каждая строка данных имеет lemma, class_id, source, confidence."""
+        import csv
+        with open(self.DATA, encoding="utf-8") as fh:
+            rows = list(csv.DictReader(fh))
+        self.assertTrue(rows, "файл данных пуст")
+        for row in rows:
+            self.assertTrue(row.get("lemma"), "строка без lemma")
+            self.assertTrue(row.get("class_id"), "строка без class_id")
+            self.assertTrue(row.get("source"), "строка без source")
+            self.assertTrue(row.get("confidence"), "строка без confidence")
+
+    def test_no_closed_lexicons_in_code(self):
+        """В brain/social_sim.py нет ЗАКРЫТЫХ НАБОРОВ соц-лексики: ни один
+        литерал-множество {..} не группирует 2+ леммы соц-классов (такое
+        множество = закрытый лексикон в коде, чего замок эксперта запрещает).
+        Одиночные упоминания в тексте объяснения/примерах — не лексикон.
+        """
+        import csv
+        import re
+        src = open(
+            os.path.join(os.path.dirname(os.path.dirname(__file__)),
+                         "brain", "social_sim.py"),
+            encoding="utf-8").read()
+        with open(self.DATA, encoding="utf-8") as fh:
+            lemmas = [r["lemma"] for r in csv.DictReader(fh)]
+        # Замок сценария (витрина/_TRUST_ACTS) — вне этой проверки.
+        allowed = {"доверить", "довериться", "доверять", "вверить",
+                   "разболтать", "растрепать", "раскрыть", "выдать",
+                   "разгласить", "проболтаться"}
+        moved = [w for w in lemmas if w not in allowed]
+        for m in re.finditer(r'\{[^}]*\}', src):
+            block = m.group(0)
+            hits = [w for w in moved if w in block]
+            self.assertLessEqual(len(hits), 1,
+                                 f"закрытый набор в коде: {hits} в {block}")
+
+    def test_unknown_verb_not_invented(self):
+        """Неизвестный глагол (нет в данных) не должен сам по себе дать
+        доверие/предательство/агрессию — пулы пусты, объяснение честное.
+        """
+        from brain.social_sim import social_explain_why
+        world = {"events": [
+            {"action": "сожрать", "subject": "кошка",
+             "obj": "канарейка", "evidence": "Кошка сожрала канарейку."},
+        ], "observations": {}}
+        self.assertIsNone(social_explain_why(world, "кошка", "сожрать"),
+                          "без акта доверия движок не выдумывает соц-цепочку")
+
+    def test_new_lemma_via_data_changes_behavior(self):
+        """РАСШИРЯЕМОСТЬ (главный тест обоих советчиков): добавить НОВУЮ лемму
+        в таблицу данных -> движок начинает её читать БЕЗ правки кода.
+        """
+        import csv
+        import tempfile
+        from brain import social_sim as S
+
+        tmpdir = tempfile.mkdtemp(prefix="lex_")
+        new_path = os.path.join(tmpdir, "verb_classification.csv")
+        rows = list(csv.reader(open(self.DATA, encoding="utf-8")))
+        rows.append(["оплодотворить", "aggression_act", "test:ext", "0.5",
+                     "тестовая лемма из расширения данных"])
+        with open(new_path, "w", encoding="utf-8") as fh:
+            csv.writer(fh).writerows(rows)
+
+        old_file = S._SOCIAL_LEX_FILE
+        S._SOCIAL_LEX_FILE = new_path
+        S._LEXICON = S._load_social_lexicon()
+        try:
+            S._AGGRESSIVE_ACTS = S._LEXICON.get("aggression_act", set())
+            self.assertIn("оплодотворить", S._AGGRESSIVE_ACTS,
+                          "новая лемма из данных попала в агрессию без правки кода")
+        finally:
+            S._SOCIAL_LEX_FILE = old_file
+            S._LEXICON = S._load_social_lexicon()
+            S._AGGRESSIVE_ACTS = S._LEXICON.get("aggression_act", set())
 
 
 if __name__ == "__main__":

@@ -1,0 +1,38 @@
+lemma,class_id,source,confidence,sense
+поделиться,trust_act,seed:expert,0.7,Акт передачи приватной информации/ценности (доверие если секрет)
+доверить,trust_act,seed:expert,0.8,Доверить тайну/ответственность
+довериться,trust_act,seed:expert,0.8,Положиться на другого (акт доверия)
+доверять,trust_act,seed:expert,0.8,Полагаться на другого
+вверить,trust_act,seed:expert,0.8,Вверить секрет/тайну
+разболтать,betrayal_act,seed:expert,0.7,Разгласить секрет болтовнёй
+растрепать,betrayal_act,seed:expert,0.7,Разгласить по неосторожности
+раскрыть,betrayal_act,seed:expert,0.7,Раскрыть секрет/тайну
+выдать,betrayal_act,seed:expert,0.7,Выдать секрет третьим лицам
+разгласить,betrayal_act,seed:expert,0.7,Разгласить доверенное
+проболтаться,betrayal_act,seed:expert,0.7,Проговориться/разгласить нечаянно
+рассказывать,betrayal_act,seed:expert,0.35,Не всякое рассказывание предательство (нужна публичность/секрет)
+просить,request_act,seed:expert,0.5,Просьба-ожидание (если просьба о неразглашении)
+попросить,request_act,seed:expert,0.5,Просьба-ожидание (если просьба о неразглашении)
+сожрать,aggression_act,seed:expert,0.8,Поглощение объекта (соц.агрессия если объект персонаж)
+съесть,aggression_act,seed:expert,0.5,Бытовое поедание (соц.агрессия только если объект персонаж)
+убить,aggression_act,seed:expert,0.9,Лишение жизни объекта
+прикончить,aggression_act,seed:expert,0.9,Лишить жизни/добить
+ударить,aggression_act,seed:expert,0.7,Физическое воздействие на объект
+избить,aggression_act,seed:expert,0.8,Физическое насилие над объектом
+растоптать,aggression_act,seed:expert,0.8,Уничтожить/растоптать объект
+загрызть,aggression_act,seed:expert,0.8,Убить укусами (хищник)
+сжевать,aggression_act,seed:expert,0.5,Сжевать/поглотить
+тайна,secret_word,seed:expert,0.8,Слово-носитель тайны
+секрет,secret_word,seed:expert,0.8,Слово-носитель тайны
+план,secret_word,seed:expert,0.6,Слово-носитель тайны
+новость,secret_word,seed:expert,0.5,Слово-носитель тайны
+событие,secret_word,seed:expert,0.5,Слово-носитель тайны
+улица,betray_public,seed:expert,0.8,Маркер публичности разглашения
+всем,betray_public,seed:expert,0.8,Маркер публичности разглашения
+весь,betray_public,seed:expert,0.7,Маркер публичности разглашения
+все,betray_public,seed:expert,0.7,Маркер публичности разглашения
+двор,betray_public,seed:expert,0.7,Маркер публичности разглашения
+толпа,betray_public,seed:expert,0.8,Маркер публичности разглашения
+знакомый,betray_public,seed:expert,0.6,Маркер публичности разглашения
+сосед,betray_public,seed:expert,0.6,Маркер публичности разглашения
+публика,betray_public,seed:expert,0.8,Маркер публичности разглашения
