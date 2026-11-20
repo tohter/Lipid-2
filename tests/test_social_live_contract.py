@@ -111,7 +111,8 @@ class TestSocialLexiconFromData(unittest.TestCase):
                         "data", "social", "verb_classification.csv")
 
     def test_schema_has_required_columns(self):
-        """Каждая строка данных имеет lemma, class_id, source, confidence."""
+        """Каждая строка данных имеет lemma, class_id, source, confidence, conditions.
+        """
         import csv
         with open(self.DATA, encoding="utf-8") as fh:
             rows = list(csv.DictReader(fh))
@@ -121,6 +122,7 @@ class TestSocialLexiconFromData(unittest.TestCase):
             self.assertTrue(row.get("class_id"), "строка без class_id")
             self.assertTrue(row.get("source"), "строка без source")
             self.assertTrue(row.get("confidence"), "строка без confidence")
+            self.assertTrue(row.get("conditions"), "строка без conditions")
 
     def test_no_closed_lexicons_in_code(self):
         """В brain/social_sim.py нет ЗАКРЫТЫХ НАБОРОВ соц-лексики: ни один
