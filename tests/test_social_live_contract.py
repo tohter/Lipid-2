@@ -111,7 +111,9 @@ class TestSocialLexiconFromData(unittest.TestCase):
                         "data", "social", "verb_classification.csv")
 
     def test_schema_has_required_columns(self):
-        """Каждая строка данных имеет lemma, class_id, source, confidence, conditions.
+        """Каждая строка имеет lemma, class_id, source, confidence, conditions.
+        Пустой conditions = безусловный триггер (узкий глагол/маркер).
+        Непустой conditions обязан быть машиночитаемым key=value;key=value.
         """
         import csv
         with open(self.DATA, encoding="utf-8") as fh:
@@ -122,7 +124,13 @@ class TestSocialLexiconFromData(unittest.TestCase):
             self.assertTrue(row.get("class_id"), "строка без class_id")
             self.assertTrue(row.get("source"), "строка без source")
             self.assertTrue(row.get("confidence"), "строка без confidence")
-            self.assertTrue(row.get("conditions"), "строка без conditions")
+            # колонка обязана существовать (может быть пустой = безусловный)
+            self.assertIn("conditions", row, "строка без колонки conditions")
+            c = (row.get("conditions") or "").strip()
+            if c:
+                for pair in c.split(";"):
+                    self.assertIn("=", pair,
+                                  f"conditions '{c}' не в key=value-формате")
 
     def test_no_closed_lexicons_in_code(self):
         """В brain/social_sim.py нет ЗАКРЫТЫХ НАБОРОВ соц-лексики: ни один
