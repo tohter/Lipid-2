@@ -1695,3 +1695,37 @@ experiments/IR_BOUNDARY.md). На HEAD (без моих правок) те же 
   «канарейка нарушил(а) доверие... разглашение при всех (предательство)... близость
   1.70 -> гнев -> агрессия». 9 соц-тестов OK, полный прогон 1363 FAILED=4 - те же
   пре-существующие. Коммит см. git log.
+## СЕССИЯ: СЛОЙ ВОПРОСОВ Q1-Q3 (brain/inquiry.py) — новая автономная прослойка
+
+ЭКСПЕРТНАЯ ИНСТРУКЦИЯ (Q1-Q3): автономный слой, отвечающий на три вопроса о
+рассказе, НЕ переделывая ядро (core/*) и НЕ спрашивая Учителя/LLM.
+- Q1 одушевлённые субъекты; >=2 -> «social mode possible».
+- Q2 класс изменения по предложениям из файла-таблицы (source/confidence).
+- Q3 кандидат «почему?» {тип,текст,доказательство,статус}, когда причина не названа.
+Запреты: код не хранит перечней лемм (всё из CSV); не правим extract/morph/schemas;
+местоимения и рамки/ожидания не трогаем (это cast/social_sim).
+
+ЧТО СДЕЛАНО (brain/inquiry.py, тонкая прослойка, НЕ дублирование):
+- Q1: animated_subjects(world, story_text) — одушевлённые из БАЗЫ (маркер Animated
+  в properties) + ТЕКСТ-ПЕРЕОПРЕДЕЛЕНИЕ (решение хозяина): неодушевлённый предмет,
+  который говорит/думает/злится (говорящее дерево/зеркало), становится одушевлённым
+  сам. social_mode_possible = len>=2.
+- Q2: classify_sentence/classify_text — глагол предложения -> класс из
+  data/social/verb_classification.csv с полями source/confidence. Лемматизация
+  через core.morph (сожрала->сожрать), честно.
+- Q3: why_candidate(action,subject,evidence) -> {тип,текст,доказательство,статус}.
+  enqueue_why_candidates пишет в world["why_queue"] (отдельная подочередь от
+  unknown_words), НЕ дублирует по (текст,статус). inquiry сам в мир НЕ пишет.
+- tests/test_inquiry_contract.py: 10 контрактов (Q1x5, Q2x3, Q3x2), все зелёные.
+- «НЕ ДЕЛАТЬ» соблюдено: местоимения/рамки/ожидания не затронуты.
+
+РОСТ ГРАНИЦЫ (решение хозяина, вариант A, тот же прецедент social_sim 6->7):
+brain/inquiry.py импортирует core.morph (для честной лемматизации Q2) -> S_seam_sites
+7->8. Потолок CEILINGS test_langborder_contract.py 7->8 + снимок IR_BASELINE.json
+(totals.S_seam_sites=8, S_seam_files=5, шов core.morph стр38 в brain/inquiry.py).
+Это САНКЦИОНИРОВАННЫЙ импорт core.morph в brain/ (как у social_sim).
+
+ПОЛНЫЙ ПРОГОН: 1373 теста, FAILED=4 - те же пре-существующие красные
+(test_block_is_generated_not_handwritten, test_no_stale_numbers_in_doc,
+test_price_of_ir_output_is_measured_not_recalled, test_reference_numbers_are_pinned_too
+- протухшие числа в снимке/доках, НЕ трогать). Новых красных нет. Коммит см. git log.
