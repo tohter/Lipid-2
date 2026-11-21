@@ -1774,3 +1774,44 @@ if action== в коде.
 проектировать brain/impact.py (читать спецификации из данных, возвращать
 ImpactVerdict) + данные в fire_rain_world.json + контрактные тесты. Это правка
 мозга — смена поведения, по правилам выносить хозяину/советчикам.
+
+## СЕССИЯ: «СИЛА ВОЗДЕЙСТВИЯ» — РЕАЛИЗАЦИЯ brain/impact.py (владелец: «проектируй
+## и испытывай сама, консультантов вызовем только при необходимости»)
+
+ВЛАДЕЛЕЦ ДАЛ ДОБРО на автономное проектирование+испытание (по плану Жозефины,
+шаг 6: после доказанной универсальности прототипа-2). Советчиков НЕ дёргал.
+
+СДЕЛАНО:
+- brain/impact.py — новый изолированный слой «силы воздействия» (шовно-нейтрален:
+  импортирует только stdlib, НЕ core.* и НЕ lang.*, поэтому S_seam_sites=8 и
+  G_lang_import_files=10 НЕ выросли; ядро brain/emotions.py и core/schemes.py
+  НЕ тронуты). Классы: ImpactVerdict (status/reason_code/action/subject/obj/
+  capacity/intensity/resistance/effect/evidence), Intensity (кинетика, СЛЕДИТ за
+  стимулом, НЕ интегратор), HysteresisTrigger (hi/lo с памятью), ImpactEngine
+  (читает impact-спецификацию из ДАННЫХ: scales/entities/rules; код не знает
+  сущностей/глаголов/чисел).
+- Два типа воздействия (архитектурный тест Жозефины): type=process (тушение,
+  гистерезис) и type=event (удар, накопление повреждения) — один движок.
+- Шкалы из данных: метка («сильный»)->ранг(3) через impact.scales, не хардкод.
+- Отказ честный: нет правила->not_applicable(no_impact_spec); нет силы->
+  unknown(missing_force); нет сопротивления->unknown(missing_resistance).
+- tests/test_impact_contract.py — 12 контрактных тестов ВСЕ ЗЕЛЁНЫЕ:
+  успех/неудача дождь-пожар; меч-щит (2 тип); no_rule/missing_force/
+  missing_resistance; ordinal_rank_from_data; behavior_in_data_no_code_change
+  (главный тест босса: данные меняют ответ без правки кода); гистерезис
+  (вкл на hi, держится до lo, дребезг не мигает); СЦЕНАРИЙ ВЛАДЕЛЬЦА
+  «сервер: вырубился вентилятор, процессор принудительно ушёл в защиту от
+  перегрева, а потом включился САМ, когда температура понизилась».
+
+МЕТРИКИ (не выросли): S_seam_sites=8, S_seam_files=5, S_seams_inside_core=0,
+G_lang_import_files=10, G_lang_import_sites=13, O_output_methods=6,
+R_core_ruslits=163, C_core_reaches_lang=0, D_debt_files=3.
+P_ir_output_price вернулся к 1037 (после замены русских меток "вкл"/"выкл" на
+латинские коды "on"/"off" в тесте сервера — чтобы НЕ раздувать пре-существующее
+расхождение со снимком 1016).
+
+ПОЛНЫЙ ПРОГОН: 1385 тестов (было 1373, +12 моих контрактов), FAILED=4 — те же
+пре-существующие красные (test_reference_numbers_are_pinned_too,
+test_price_of_ir_output_is_measured_not_recalled,
+test_block_is_generated_not_handwritten, test_no_stale_numbers_in_doc —
+протухшие числа в снимке/доках, НЕ трогать). Новых красных НЕТ.
