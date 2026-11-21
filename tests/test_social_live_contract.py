@@ -41,6 +41,24 @@ class TestSocialLive(unittest.TestCase):
         self.brain.learner.learn_from_text(STORY, source="test_story",
                                            document="story")
 
+    def seed_animated(self, *names):
+        """Вручную засеивает маркер Animated в базу мира (как Учитель).
+
+        Учитель ставит Animated на живое существо; в тестах засев вручную —
+        тот же приём, что semantic:confidential у test_closeness_derive_contract.
+        Без маркера движок честно не считает персонажа одушевлённым
+        (object_animacy=animate), и соц-цепочка не строится.
+        """
+        w = self.brain._load_world()
+        ents = w.setdefault("entities", {})
+        for n in names:
+            ent = ents.setdefault(n, {"properties": []})
+            props = ent.get("properties") or []
+            if "Animated" not in props:
+                props.append("Animated")
+            ent["properties"] = props
+        self.brain._save_world(w)
+
     def world(self):
         return self.brain._load_world()
 
@@ -53,6 +71,7 @@ class TestSocialLive(unittest.TestCase):
         канарейку») и наблюдением. ВАЖНО: оба агента участвуют в связи —
         социальный ответ называет обоих."""
         self.learn()
+        self.seed_animated("канарейка", "кошка")
         ans = self.brain.process_input("Почему кошка сожрала канарейку?")
         self.assertIn("кошка", ans.lower())
         self.assertIn("канарейк", ans.lower())
@@ -65,6 +84,7 @@ class TestSocialLive(unittest.TestCase):
         В рассказе доверие — событие «поделиться секретами ... просила никому
         не рассказывать»."""
         self.learn()
+        self.seed_animated("канарейка", "кошка")
         events = self.world().get("events") or []
         has_share = any(e.get("action") == "поделиться" for e in events)
         self.assertTrue(has_share, "нет события «поделиться секретами»")
@@ -77,6 +97,7 @@ class TestSocialLive(unittest.TestCase):
         """«Почему кошка сожрала» объясняется предательством/обидой,
         а не коротким «разозлиться -> сожрать»."""
         self.learn()
+        self.seed_animated("канарейка", "кошка")
         ans = self.brain.process_input("Почему кошка сожрала канарейку?")
         self.assertIn("доверие", ans.lower())
         self.assertIn("предательств", ans.lower())
@@ -84,6 +105,7 @@ class TestSocialLive(unittest.TestCase):
     def test_why_ate_mentions_violation(self):
         """В объяснении видно: канарейка нарушила просьбу/доверие."""
         self.learn()
+        self.seed_animated("канарейка", "кошка")
         ans = self.brain.process_input("Почему кошка сожрала канарейку?")
         self.assertIn("рассказал", ans.lower())
 

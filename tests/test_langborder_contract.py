@@ -49,7 +49,7 @@ CEILINGS = {
     # невидим, и закон остался бы только на бумаге.
     "C_core_reaches_lang": 0,
     "D_debt_files": 3,          # core/extract.py, core/morph.py, core/lemma.py
-    "S_seam_sites": 6,          # импортов языка не-языковым кодом. Было 12:
+    "S_seam_sites": 7,          # импортов языка не-языковым кодом. Было 12:
                                 # A1 убрал шов brain/ir.py -> pymorphy3,
                                 # A2.1 убрал core/graph.py -> core/lemma
                                 # (резолвер форм теперь ПРИХОДИТ в ядро извне),
@@ -59,6 +59,10 @@ CEILINGS = {
                                 # (часть речи приносит та же точка установки),
                                 # A2.4 убрал core/cortex.py -> core.morph (x2):
                                 # разбор текста приносит segmenter=.
+                                # 6 -> 7: соц-слой brain/social_sim.py
+                                # добавил core.morph для лемматизации условий
+                                # рамки (второй затвор босса); файл уже был
+                                # швом по core.extract. Рост одобрен хозяином.
     "S_seams_inside_core": 0,   # из них ВНУТРИ ядра — это нарушения закона.
                                 # Было 5: A2.1 закрыл graph.py, A2.2 закрыл
                                 # records.py, A2.3 закрыл actions.py, A2.4 —

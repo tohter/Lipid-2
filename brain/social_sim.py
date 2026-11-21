@@ -40,6 +40,7 @@ if _ROOT not in sys.path:
 
 from core.schemes import SchemeInterpreter
 from core.extract import SimpleExtractor
+from core.morph import Morph
 from brain.emotions import MAX_EMOTION, EmotionSystem
 from brain.simulator import (Event, SimulationResult, Simulator,
                             StaticKnowledge, absorb_walk)
@@ -268,6 +269,26 @@ _SOCIAL_LEX_FILE = os.path.join(_ROOT, "data", "social",
                                  "verb_classification.csv")
 
 
+def _parse_conditions(cond_str: Optional[str]) -> Dict[str, str]:
+    """Разбирает машиночитаемую строку conditions из данных в словарь пар.
+
+    Формат босса: ; разделяет пары, = разделяет ключ и значение, напр.
+    "theme=secret;expectation=not_disclose;direction=public". Пустая/None
+    строка -> пустой словарь (безусловный триггер, узкий глагол).
+    """
+    out: Dict[str, str] = {}
+    if not cond_str:
+        return out
+    for pair in str(cond_str).split(";"):
+        pair = pair.strip()
+        if not pair:
+            continue
+        if "=" in pair:
+            k, v = pair.split("=", 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
 def _load_social_lexicon() -> Dict[str, set]:
     """Читает классы глаголов из данных в set-пулы по class_id.
 
@@ -288,7 +309,30 @@ def _load_social_lexicon() -> Dict[str, set]:
     return pools
 
 
+def _load_social_conditions() -> Dict[str, Dict[str, Dict[str, str]]]:
+    """Читает колонку conditions из данных: lemma -> class_id -> dict условий.
+
+    Второй затвор поверх пулов. Пустые условия = безусловный триггер. Код НЕ
+    хранит рамок; они живут в таблице данных (замок эксперта + план босса).
+    """
+    import csv as _csv
+    conds: Dict[str, Dict[str, Dict[str, str]]] = {}
+    try:
+        with open(_SOCIAL_LEX_FILE, encoding="utf-8") as fh:
+            for row in _csv.DictReader(fh):
+                cls = (row.get("class_id") or "").strip()
+                lem = (row.get("lemma") or "").strip()
+                if not cls or not lem:
+                    continue
+                conds.setdefault(lem, {})[cls] = _parse_conditions(
+                    row.get("conditions"))
+    except FileNotFoundError:
+        pass
+    return conds
+
+
 _LEXICON = _load_social_lexicon()
+_LEXICON_CONDITIONS = _load_social_conditions()
 
 # Маркеры ПУБЛИЧНОСТИ в леммах: «рассказала на всю УЛИЦУ», «ВСЕМ», «ВЕСЬ двор».
 # Они отличают предательство от акта доверия, когда глагол нейтрален
@@ -300,6 +344,116 @@ _BETRAY_PUBLIC = _LEXICON.get("betray_public", set())
 # доверяющий ждёт не разгласить. Ожидание «не рассказывать <секрет>» держит
 # это слово, чтобы позже «рассказала/разболтала <секрет>» = предательство.
 _SECRET_WORDS = _LEXICON.get("secret_word", set())
+
+
+# ── ВТОРОЙ ЗАТВОР: условия рамки из данных (план босса + поле Animated хозяина)
+# Узкие глаголы (пустой conditions) работают как раньше. Широкие — только если
+# рамка выполнена. Одушевлённость объекта читается из поля Animated сущности
+# в мире (маркер в базе данных, аналог semantic:confidential), а не из IS_A.
+# По плану босса: пустая ячейка = безусловный триггер, смысл НЕ инвертировать.
+
+
+def _is_animate_via_is_a(entity: Optional[str], world: Dict) -> bool:
+    """Одушевлён ли объект по полю Animated сущности в базе мира.
+
+    Хозяин решил: не дёргать босса, сделать маркер в поле сущности (аналог
+    semantic:confidential). Сущность нет / поле не Animated / не сущность ->
+    False (честный отказ, а не выдумка). Корень живого живёт в данных, не в коде.
+    """
+    if not entity:
+        return False
+    ents = world.get("entities") if isinstance(world, dict) else None
+    ent = (ents or {}).get(str(entity).lower())
+    if not isinstance(ent, dict):
+        return False
+    props = ent.get("properties") or []
+    if "Animated" in props:
+        return True
+    # страховка на synonyms/концепт-синонимы, если сущность записана под другим ключом
+    for key, cand in (ents or {}).items():
+        if not isinstance(cand, dict):
+            continue
+        if str(entity).lower() in [str(x).lower() for x in
+                                   (cand.get("synonyms") or [])]:
+            if "Animated" in (cand.get("properties") or []):
+                return True
+    return False
+
+
+def _is_social_agent(entity: Optional[str], world: Dict) -> bool:
+    """Является ли объект персонажем рассказа (а не едой/вещью).
+
+    Персонаж = тот, кто участвует в событиях мира как субъект/объект
+    (boss: "персонаж это тот, кто участвует в событиях мира как агент").
+    Для живого пути social_explain_why берёт участников из events, поэтому
+    сюда достаточно проверить: объект есть в событиях. Если нет — False.
+    """
+    if not entity:
+        return False
+    ent = str(entity).lower()
+    for e in (world.get("events") or []):
+        if not isinstance(e, dict):
+            continue
+        if str(e.get("subject") or "").lower() == ent or \
+           str(e.get("obj") or "").lower() == ent:
+            return True
+    return False
+
+
+def _conditions_satisfied(lemma: str, class_id: str, event: Dict,
+                          world: Dict, chain_state: Optional[Dict]) -> bool:
+    """Выполнены ли условия рамки для lemma/class_id в текущем контексте.
+
+    Второй затвор поверх пула. Пустые условия (узкий глагол) -> True
+    (как раньше, план босса). Для каждой пары key=value из данных проверяем:
+      theme=secret            — в тексте есть секрет-объект;
+      expectation=not_disclose— в тексте есть ожидание не-разглашения;
+      direction=public        — разглашение публичное (улица/все/весь);
+      object_animacy=animate  — объект одушевлён (поле Animated сущности);
+      object_social=character — объект участвует в событиях как персонаж;
+      has_proposition=true    — у события есть объект-пропозиция;
+      polarity=prohibition    — просьба о запрете (не рассказывать);
+      has_recipient=true      — у просьбы есть адресат.
+    Неизвестный ключ условия -> True (не выдумываем, не ломаем узкие пути).
+    """
+    if not isinstance(event, dict):
+        event = {}
+    conditions = (_LEXICON_CONDITIONS.get(lemma, {}) or {}).get(class_id) or {}
+    if not conditions:
+        return True
+    # рабочие пулы для текстовых условий
+    if chain_state is None:
+        chain_state = {}
+    text = chain_state.get("text") or ""
+    words = chain_state.get("words") or set()
+    obj = str(event.get("obj") or "").lower()
+    for key, val in conditions.items():
+        if key == "theme" and val == "secret":
+            if not (obj in _SECRET_WORDS or (words & _SECRET_WORDS)):
+                return False
+        elif key == "expectation" and val == "not_disclose":
+            if not chain_state.get("expectation"):
+                return False
+        elif key == "direction" and val == "public":
+            if not (words & _BETRAY_PUBLIC):
+                return False
+        elif key == "object_animacy" and val == "animate":
+            if not _is_animate_via_is_a(obj, world):
+                return False
+        elif key == "object_social" and val == "character":
+            if not _is_social_agent(obj, world):
+                return False
+        elif key == "has_proposition" and val == "true":
+            if not event.get("obj"):
+                return False
+        elif key == "polarity" and val == "prohibition":
+            if not chain_state.get("expectation"):
+                return False
+        elif key == "has_recipient" and val == "true":
+            if not chain_state.get("recipient"):
+                return False
+        # неизвестный ключ -> пропускаем (не ломаем узкие пути)
+    return True
 
 
 def _features_of(sf) -> List[str]:
@@ -419,6 +573,29 @@ def _kin_stem(k: str) -> str:
             "муж": "муж", "жена": "жен", "коллега": "коллег"}.get(k, k[:4])
 
 
+def _lemmatized_words(text: str) -> set:
+    """Леммы текста через core.morph (честный морфоразбор для условий рамки).
+
+    Для ПРОВЕРКИ УСЛОВИЙ (secret/public/ожидание) инфлексия не подходит:
+    «секретами»/«улицу»/«всю» обязаны попасть в пулы «секрет»/«улица»/«весь».
+    Близость по-прежнему на _frame_lemmas (граница seam для маркеров), а вот
+    рамка босса считает по леммам. Чиним ПОИСК условия, не ослабляем его.
+    """
+    out: set = set()
+    for raw in (text or "").split():
+        w = raw.lower().strip(" .,;:!?()\"\u201c\u201d")
+        if not w:
+            continue
+        try:
+            lem = Morph.lemma(w)
+        except Exception:
+            lem = w
+        if lem:
+            out.add(lem)
+    return out
+
+
+
 def social_explain_why(world: Dict, subject: str, action: str) -> Optional[str]:
     """Социальное объяснение «почему subject совершил action» из МИРА рассказа.
 
@@ -450,6 +627,22 @@ def social_explain_why(world: Dict, subject: str, action: str) -> Optional[str]:
     story_text = " ".join(text_parts)
     words = _frame_lemmas(story_text)
 
+    # 1.5 Состояние цепочки для проверки условий рамки (второй затвор босса).
+    # Леммы текста через core.morph: инфлексия («секретами», «улицу», «всю»)
+    # попадает в пулы «секрет»/«улица»/«весь». Близость остаётся на
+    # _frame_lemmas (граница seam), а рамка босса считает по леммам.
+    # 1.5 Состояние цепочки для проверки условий рамки (второй затвор босса).
+    # Леммы текста через core.morph: инфлексия («секретами», «улицу», «всю»)
+    # попадает в пулы «секрет»/«улица»/«весь».
+    lwords = _lemmatized_words(story_text)
+    expectation = _has_any(lwords, _LIVE_EXPECT)
+    chain_state = {
+        "text": story_text,
+        "words": lwords,
+        "expectation": expectation,
+        "recipient": "",
+    }
+
     # 2. ДВА действующих лица: субъект вопроса (агрессор) и его цель.
     subj = (subject or "").lower()
     victim = ""
@@ -480,25 +673,46 @@ def social_explain_why(world: Dict, subject: str, action: str) -> Optional[str]:
     closeness = sum(_CLOSENESS_FEATURES[w] for w in feats) + (0.5 if kin else 0.0)
 
     # 4. ДОВЕРИЕ из факта 3: акт доверия (поделиться секретом) + просьба.
+    #    Второй затвор: trust-глаголы — широкие (доверить/поделиться), их
+    #    условие theme=secret (объект или текст — секрет). Проверяем рамку.
     trust_act = any(
         e.get("action") in _LIVE_TRUST_ACTS
-        and (e.get("obj") in _SECRET_WORDS or _has_any(words, _SECRET_WORDS))
+        and _conditions_satisfied(e.get("action"), "trust_act", e, world,
+                                  chain_state)
         for e in events
     )
-    expectation = _has_any(words, _LIVE_EXPECT)
+    expectation = _has_any(lwords, _LIVE_EXPECT)
     if not trust_act:
         return None
 
     # 5. НАРУШЕНИЕ: разглашение (глагол предательства, лучше с публичностью).
-    betray_hit = [w for w in words if w in _LIVE_BETRAY]
+    #    Второй затвор: узкие betrayal-глаголы (разболтать/растрепать) —
+    #    безусловные (пустой conditions). Широкий «рассказывать» требует
+    #    theme=secret;expectation=not_disclose;direction=public. Поверхностная
+    #    форма («рассказывает») ловится по корню -> лемма пула предательства.
+    betray_hit = []
+    for w in lwords:
+        if w in _LIVE_BETRAY:
+            # лемма-глагол в пуле предательства: рамка по её классу
+            if _conditions_satisfied(w, "betrayal_act", aggr_ev, world,
+                                     chain_state):
+                betray_hit.append(w)
     betray_verb = any(betray_hit)
-    betray_public = _has_any(words, _BETRAY_PUBLIC)
+    betray_public = bool(lwords & _BETRAY_PUBLIC)
     if not betray_verb:
         return None
 
     # 6. Социальный слой объясняет КОНЕЧНОЕ агрессивное действие, а не
     #    промежуточную эмоцию («разозлиться») и не само разглашение.
-    if action in _LIVE_BETRAY or action not in _AGGRESSIVE_ACTS:
+    #    Второй затвор: агрессия узкая (сожрать/съесть) требует рамки
+    #    object_animacy=animate;object_social=character — иначе «съела рыбу»
+    #    соц.агрессией не считается.
+    if action in _LIVE_BETRAY:
+        return None
+    if action not in _AGGRESSIVE_ACTS:
+        return None
+    if not _conditions_satisfied(action, "aggression_act", aggr_ev, world,
+                                 chain_state):
         return None
 
     trust = 1.0

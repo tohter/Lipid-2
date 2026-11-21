@@ -47,6 +47,12 @@
     "line": 42,
     "nested": false,
     "demo": false
+   },
+   {
+    "module": "core.morph",
+    "line": 43,
+    "nested": false,
+    "demo": false
    }
   ]
  },
@@ -310,7 +316,7 @@
   "D_debt_files": 3,
   "C_core_reaches_lang": 0,
   "L_lang_files": 10,
-  "S_seam_sites": 6,
+  "S_seam_sites": 7,
   "S_demo_seam_sites": 0,
   "S_seam_files": 4,
   "S_demo_seams_inside_core": 0,
