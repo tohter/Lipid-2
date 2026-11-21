@@ -610,6 +610,8 @@ def social_explain_why(world: Dict, subject: str, action: str) -> Optional[str]:
     Честность: если акта доверия, нарушения или агрессии нет — None, а не
     выдумка. Ничего в мир не пишет (только чтение).
     """
+    from brain.verb_entails import verbs_match
+
     events = [e for e in (world.get("events") or []) if isinstance(e, dict)]
     obs = (world.get("observations") or {})
     obs_items = obs.items() if isinstance(obs, dict) else \
@@ -648,7 +650,7 @@ def social_explain_why(world: Dict, subject: str, action: str) -> Optional[str]:
     victim = ""
     aggr_ev = None
     for e in events:
-        if e.get("action") == action and (not subj or e.get("subject") == subj):
+        if verbs_match(action, e.get("action")) and (not subj or e.get("subject") == subj):
             aggr_ev = e
             victim = e.get("obj") or victim
             break

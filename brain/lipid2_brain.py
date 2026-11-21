@@ -1529,6 +1529,7 @@ class Lipid2Brain:
         - ничего в базу не пишется (только чтение).
         """
         from lang.ru.why import parse_why, render_why
+        from brain.verb_entails import verbs_match
         roles = parse_why(text)
         if not roles.get("action"):
             return None   # не про «почему» — говорит другой обработчик
@@ -1539,7 +1540,7 @@ class Lipid2Brain:
         world = self._load_world()
         events = [e for e in (world.get("events") or []) if isinstance(e, dict)]
         matched = [e for e in events
-                   if e.get("action") == action
+                   if verbs_match(action, e.get("action"))
                    and (not subject or e.get("subject") == subject)]
         if not matched:
             return f"[Lipid-2]: {render_why(subject, action, obj, [], found=False)}"
