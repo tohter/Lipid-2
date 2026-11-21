@@ -316,7 +316,7 @@
   ]
  },
  "tests_touching_russian": {
-  "checks_comparing_russian": 1016,
+  "checks_comparing_russian": 1051,
   "files": 87,
   "checks_with_russian_message_only": 983
  },
@@ -335,9 +335,9 @@
   "X_core_demo": 98,
   "R_neutral_files": 9,
   "Z_language_ruslits": 728,
-  "P_ir_output_price": 1016,
-  "P_ir_output_files": 87,
-  "P_msg_only_checks": 983,
+  "P_ir_output_price": 1051,
+  "P_ir_output_files": 91,
+  "P_msg_only_checks": 993,
   "U_outer_seam_sites": 7,
   "U_outer_seam_files": 6,
   "G_lang_import_sites": 13,
