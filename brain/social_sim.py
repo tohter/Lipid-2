@@ -741,6 +741,24 @@ def social_explain_why(world: Dict, subject: str, action: str) -> Optional[str]:
     lines.append("   · " + "; ".join(fact_lines))
     lines.append(f"   · заряд обиды: близость {closeness:.2f} -> гнев -> "
                  f"агрессия")
+    # ── Слой «силы воздействия» (brain/impact.py), ОТДЕЛЬНО от мотива ──
+    # Мотив уже объяснён соц-цепочкой (предательство -> гнев -> агрессия).
+    # Impact отвечает, УДАЛОСЬ ЛИ ФИЗИЧЕСКИ: сила агрессора >= сопротивление
+    # жертвы. Это дополнительный слой: если в мире нет impact-данных —
+    # честный unknown/not_applicable и строка не добавляется, ответ мотива
+    # не меняется.
+    try:
+        from brain.impact import ImpactEngine
+        iv = ImpactEngine(world).evaluate(str(action), str(subj), str(victim))
+        if iv.status == "success":
+            lines.append(f"   · сила: {iv.subject} ({iv.intensity:.0f}) "
+                         f"преодолел сопротивление {iv.obj} ({iv.resistance:.0f})")
+        elif iv.status == "failure":
+            lines.append(f"   · сила: {iv.subject} ({iv.intensity:.0f}) НЕ "
+                         f"преодолел сопротивление {iv.obj} "
+                         f"({iv.resistance:.0f})")
+    except Exception:
+        pass  # impact не роняет социальное объяснение
     return "\n".join(lines)
 
 

@@ -429,5 +429,44 @@
       ],
       "answer": "потому что {target} нарушил(а) доверие: {agent} разозлил(а)сь, гнев перешёл в агрессию"
     }
+  },
+  "impact": {
+    "_comment": "Слой «силы воздействия» (brain/impact.py). ВСЁ предметное здесь: код движка не знает кошки/канарейки. Сила/сопротивление заданы независимо от properties сущностей и имеют source/status.",
+    "scales": {
+      "сила": {
+        "_comment": "порядковые ранги ИЗ ДАННЫХ, не числа в коде (решение босса)",
+        "слабый": 1,
+        "средний": 2,
+        "сильный": 3
+      }
+    },
+    "entities": {
+      "кошка": {
+        "force": {
+          "label": "сильный",
+          "rank": 3,
+          "source": "experiment:cat_canary",
+          "status": "assumed"
+        }
+      },
+      "канарейка": {
+        "resistance": {
+          "label": "слабый",
+          "rank": 1,
+          "source": "experiment:cat_canary",
+          "status": "assumed"
+        }
+      }
+    },
+    "rules": [
+      {
+        "action": "сожрать",
+        "subject_class": "кошка",
+        "object_class": "канарейка",
+        "type": "event",
+        "source": "experiment:cat_canary",
+        "status": "seed"
+      }
+    ]
   }
 }

@@ -259,6 +259,22 @@
           "source": "experiment:fire_rain",
           "status": "assumed"
         }
+      },
+      "процессор": {
+        "force": {
+          "label": "сильный",
+          "rank": 3,
+          "source": "experiment:server",
+          "status": "assumed"
+        }
+      },
+      "перегрев": {
+        "resistance": {
+          "label": "средний",
+          "rank": 2,
+          "source": "experiment:server",
+          "status": "assumed"
+        }
       }
     },
     "rules": [
@@ -272,6 +288,18 @@
         "attack": 20,
         "decay": 4,
         "source": "experiment:fire_rain",
+        "status": "seed"
+      },
+      {
+        "action": "защититься",
+        "subject_class": "процессор",
+        "object_class": "перегрев",
+        "type": "process",
+        "hi": 90,
+        "lo": 55,
+        "attack": 50,
+        "decay": 10,
+        "source": "experiment:server",
         "status": "seed"
       }
     ]
