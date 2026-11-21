@@ -1940,3 +1940,48 @@ test_social_live+test_why_contract OK. test_no_foreign_script OK.
 неполнота ДАННЫХ живого файла, не бага ENTAILS. Вопрос владельцу: дополнять ли
 cat_canary_story.json актом доверия, чтобы живой файл сам объяснял (и живой
 пример владельца совпал с тестом).
+
+
+=====================================================================
+СИНАПТИЧЕСКИЙ СЛОЙ — ТЕНЕВОЙ РЕЖИМ (подход босса, решение владельца)
+=====================================================================
+1. ДАННЫЕ: data/social/synapses.csv (13 колонок, CRLF, без BOM):
+   synapse_id,domain,trigger_class,required_conditions,optional_conditions,
+   effect_variable,effect_scope,delta,weight,status,source,confidence,note.
+   Две посевные дуги (source: legacy/seed, status: active):
+   - social.trust_up.confide_own_secret: trust_act + theme=secret
+     -> trust agent_to_recipient +1 (возбуждающая, «довериться секретом»)
+   - social.trust_down.disclose_other_secret: betrayal_act + theme=secret
+     (optional expectation=not_disclose) -> trust owner_to_agent -2
+     (подавляющая, «разболтать чужой секрет»)
+2. КОД: brain/synapses.py (тонкая прослойка, stdlib, стиль verb_entails.py):
+   registry_variables() (trust/closeness/expectation — ЗАКРЫТЫЙ реестр,
+   эмоции в emotions.py НЕ входят), all_synapses(), active_synapses(),
+   classes_of_lemma() (из verb_classification.csv), evaluate_shadow().
+   ТЕНЕВОЙ РЕЖИМ: читает события и дуги, НО НЕ пишет в мир и НЕ меняет
+   основной ответ соц-цепочки; возвращает дельты с provenance (synapse_id,
+   source, confidence, note) и shadow=True.
+3. ТОЧКА ПОДКЛЮЧЕНИЯ: brain/social_sim.py social_explain_why — конец, после
+   impact-блока; добавляет строку «· синапсы [теневой слой]» с дельтами,
+   обёрнуто try/except (не роняет основной ответ). Ядро НЕ тронуто.
+4. ТЕСТ: новый tests/test_synapses_contract.py — 9 тестов, все зелёные:
+   закрытый реестр, дуги из данных, active, классы лемм из данных,
+   знак задаёт синапс (owner_to_agent -2 / agent_to_recipient +1),
+   съесть НЕ активирует дугу доверия, shadow не мутирует мир,
+   неизвестная лемма -> нет дуги (нет выдумки).
+ДОКАЗАНО живым путём (рассказ теста STORY): вывод соц-цепочки дополнен:
+   «· синапсы [теневой слой]: доверие владелец→агент -2 (синапс
+   social.trust_down.disclose_other_secret); доверие агент→получатель +1
+   (синапс social.trust_up.confide_own_secret)».
+МЕТРИКИ langborder: S_seam_sites=8, G_lang_import_files=10,
+R_core_ruslits=163, C_core_reaches_lang=0 — БЕЗ ИЗМЕНЕНИЙ.
+ПОЛНЫЙ ПРОГОН: Ran 1378 контрактных тестов (+9 test_synapses_contract),
+FAILED=4 — те же пре-существующие витринные красные (протухшие цифры
+PRESENTATION.md), новых НЕТ.
+ВАЖНО про 4 красных: витрина говорит «тестов всего: 1 354», замер — 1 401;
+эти красные были и БЕЗ синаптического слоя (прошлая сессия их не обновила).
+presnum --fix перегенерировал бы PRESENTATION.md и позеленил бы их, но я
+ОТКАТИЛ (git checkout PRESENTATION.md) и НЕ трогал без разрешения владельца.
+ОТКРЫТО владельцу: (а) дополнять ли cat_canary_story.json актом доверия;
+(б) обновлять ли витрину (presnum --fix), чтобы 4 красных ушли, или оставить
+запертыми.

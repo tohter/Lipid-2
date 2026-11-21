@@ -1,0 +1,3 @@
+synapse_id,domain,trigger_class,required_conditions,optional_conditions,effect_variable,effect_scope,delta,weight,status,source,confidence,note
+social.trust_up.confide_own_secret,social,trust_act,theme=secret,,trust,agent_to_recipient,+1,1,active,seed,0.9,Акт доверия над секретом (доверить/поделиться) — возбуждает доверие агента к получателю
+social.trust_down.disclose_other_secret,social,betrayal_act,theme=secret,expectation=not_disclose,trust,owner_to_agent,-2,2,active,seed,0.9,Разглашение секрета (разболтать/раскрыть) — подавляет доверие владельца к агенту

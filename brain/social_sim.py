@@ -642,6 +642,8 @@ def social_explain_why(world: Dict, subject: str, action: str) -> Optional[str]:
         "text": story_text,
         "words": lwords,
         "expectation": expectation,
+        "secret_hit": bool(lwords & _SECRET_WORDS),
+        "betray_public": bool(lwords & _BETRAY_PUBLIC),
         "recipient": "",
     }
 
@@ -677,12 +679,14 @@ def social_explain_why(world: Dict, subject: str, action: str) -> Optional[str]:
     # 4. ДОВЕРИЕ из факта 3: акт доверия (поделиться секретом) + просьба.
     #    Второй затвор: trust-глаголы — широкие (доверить/поделиться), их
     #    условие theme=secret (объект или текст — секрет). Проверяем рамку.
-    trust_act = any(
-        e.get("action") in _LIVE_TRUST_ACTS
-        and _conditions_satisfied(e.get("action"), "trust_act", e, world,
-                                  chain_state)
-        for e in events
-    )
+    trust_lemma = ""
+    for e in events:
+        if (e.get("action") in _LIVE_TRUST_ACTS
+                and _conditions_satisfied(e.get("action"), "trust_act", e,
+                                          world, chain_state)):
+            trust_lemma = e.get("action")
+            break
+    trust_act = bool(trust_lemma)
     expectation = _has_any(lwords, _LIVE_EXPECT)
     if not trust_act:
         return None
@@ -761,6 +765,42 @@ def social_explain_why(world: Dict, subject: str, action: str) -> Optional[str]:
                          f"({iv.resistance:.0f})")
     except Exception:
         pass  # impact не роняет социальное объяснение
+
+    # ── ТЕНЕВОЙ синапсический слой (подход босса) ──
+    # Секрет как посредник: «рассказать секрет» -> доверие ВВЕРХ, «разболтать
+    # секрет» -> доверие ВНИЗ. Дуги живут в data/social/synapses.csv, знак
+    # задаёт сам синапс. Это ТЕНЕВОЙ режим: слой ЧИТАЕТ события и дуги, но НЕ
+    # меняет состояние мира и НЕ меняет основной ответ мотива. Он лишь
+    # показывает, какие дельты доверия синаптическая модель предложила бы.
+    # Не ломает запертые тесты: не трогает старую цепочку, а добавляется
+    # отдельной строкой (как impact) только если дуга совпала.
+    try:
+        from brain import synapses as _syn
+        shadow_rows = []
+        # дуга подавления доверия (разглашение) + дуга возбуждения (доверие)
+        for probe in (betray_hit[0] if betray_hit else None, trust_lemma):
+            if not probe:
+                continue
+            for sd in _syn.evaluate_shadow(world, subj, probe, chain_state):
+                shadow_rows.append(sd)
+        if shadow_rows:
+            syn_parts = []
+            for sd in shadow_rows:
+                scope = sd["effect_scope"]
+                if scope == "owner_to_agent":
+                    scope_txt = "владелец→агент"
+                elif scope == "agent_to_recipient":
+                    scope_txt = "агент→получатель"
+                else:
+                    scope_txt = scope
+                delta_txt = sd["delta"]  # "+1"/"-2" — уже со знаком
+                syn_parts.append(
+                    f"доверие {scope_txt} {delta_txt}"
+                    f" (синапс {sd['synapse_id']})")
+            lines.append("   · синапсы [теневой слой]: "
+                         + "; ".join(syn_parts))
+    except Exception:
+        pass  # теневой слой не роняет социальное объяснение
     return "\n".join(lines)
 
 
