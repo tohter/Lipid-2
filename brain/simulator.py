@@ -40,6 +40,8 @@ if _ROOT not in sys.path:
 
 from core.schemes import SchemeInterpreter, load_schemes
 
+from brain.impact import ImpactEngine
+
 
 def _is_star(entered, rel: str, enters: bool) -> bool:
     """
@@ -608,6 +610,7 @@ class Simulator:
     """
 
     def __init__(self, world: Dict):
+        self.world = world
         self.knowledge = StaticKnowledge(world)
         self.schemes = load_schemes(world)
         self.events: List[Event] = []
@@ -732,6 +735,39 @@ class Simulator:
             return res
 
         res.answer = interp.render(scheme.answer, walk.bindings)
+
+        # ── Слой «силы воздействия» (brain/impact.py) ─────────────────
+        # Поверх уже-ДОКАЗАННОЙ способности (граф нашёл агент/глагол/объект)
+        # impact добавляет, удалось ли ФИЗИЧЕСКИ: сила субъекта >= сопротивление
+        # объекта. Если данных нет — честный unknown/not_applicable и НЕ ломаем
+        # ответ схемы (мотив уже объяснён). Это отдельный каузальный слой,
+        # как советуют босс и Жозефина.
+        try:
+            imp = ImpactEngine(self.world)
+            verbs = list(walk.bindings.get("verbs") or []) \
+                if isinstance(walk.bindings.get("verbs"), (list, tuple)) else []
+            # исходные роли события (дождь -> пожар), а не выведенные графом
+            # (вода -> огонь): сила/сопротивление привязаны к сущностям
+            # «дождь» и «пожар» в impact-данных мира.
+            src_subject = str(before.subject).lower().strip()
+            src_object = subject.lower().strip()
+            if verbs:
+                iv = imp.evaluate(str(verbs[0]), src_subject, src_object)
+                if iv.status == "success":
+                    res.chain.append(
+                        f"сила: {iv.subject} ({iv.intensity:.0f}) преодолел "
+                        f"сопротивление {iv.obj} ({iv.resistance:.0f})")
+                elif iv.status == "failure":
+                    res.chain.append(
+                        f"сила: {iv.subject} ({iv.intensity:.0f}) НЕ преодолел "
+                        f"сопротивление {iv.obj} ({iv.resistance:.0f})")
+                elif iv.status in ("unknown", "not_applicable"):
+                    res.chain.append(
+                        f"сила: данных нет ({iv.reason_code}) — сила не оценена")
+        except Exception:
+            # impact — дополнительный слой; поломка не должна ронять «почему»
+            res.chain.append("сила: оценка силы недоступна (внутренняя ошибка)")
+
         res.ok = True
         return res
 

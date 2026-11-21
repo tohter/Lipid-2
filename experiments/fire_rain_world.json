@@ -232,5 +232,48 @@
       ],
       "priority": 10
     }
+  },
+  "impact": {
+    "_comment": "Слой «силы воздействия» (brain/impact.py). ВСЁ предметное здесь: код движка не знает дождя/пожара. Сила/сопротивление заданы независимо от properties сущностей (которые могут использоваться другими читателями) и имеют source/status.",
+    "scales": {
+      "сила": {
+        "_comment": "порядковые ранги ИЗ ДАННЫХ, не числа в коде (решение босса)",
+        "слабый": 1,
+        "средний": 2,
+        "сильный": 3
+      }
+    },
+    "entities": {
+      "дождь": {
+        "force": {
+          "label": "сильный",
+          "rank": 3,
+          "source": "experiment:fire_rain",
+          "status": "assumed"
+        }
+      },
+      "пожар": {
+        "resistance": {
+          "label": "слабый",
+          "rank": 1,
+          "source": "experiment:fire_rain",
+          "status": "assumed"
+        }
+      }
+    },
+    "rules": [
+      {
+        "action": "гасить",
+        "subject_class": "дождь",
+        "object_class": "пожар",
+        "type": "process",
+        "hi": 2,
+        "lo": 1,
+        "attack": 20,
+        "decay": 4,
+        "source": "experiment:fire_rain",
+        "status": "seed"
+      }
+    ]
   }
 }

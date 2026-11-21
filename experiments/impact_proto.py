@@ -222,6 +222,18 @@ def profile(peak: float, n: int, half: int) -> List[float]:
     return out
 
 
+def wobble(level: float, amp: float, n: int) -> List[float]:
+    """Дребезгающий стимул: держится около level, колеблясь на +-amp.
+    Именно такой сигнал и должен сглаживать гистерезис: без него состояние
+    дёргалось бы ВКЛ/ВЫКЛ на каждой качке вокруг порога."""
+    out = []
+    for t in range(n):
+        # синусоидальная качка вокруг уровня, НИКОГДА не уходящая в ноль
+        swing = int(round(level + amp * (1 if t % 12 < 3 else -1)))
+        out.append(max(0, swing))
+    return out
+
+
 def run(spec_name: str, action: str, subject: str, obj: str,
         peak: float, n: int = 80, damage: float = 1.0) -> None:
     spec = SPECS[spec_name]
@@ -233,6 +245,79 @@ def run(spec_name: str, action: str, subject: str, obj: str,
           f"пик={ver.intensity} эфф={ver.effect} | {'; '.join(ver.trace)}")
 
 
+def run_wobble(spec_name: str, action: str, subject: str, obj: str,
+               level: float, amp: float, n: int = 48) -> None:
+    """Главная демонстрация ЗАМЫСЛА ХОЗЯИНА: дребезжащий стимул около порога.
+    Гистерезис держит состояние ВКЛ, хотя сигнал колеблется между hi и lo
+    и без гистерезиса дёргал бы флажок туда-сюда. Смотрим, сколько раз
+    состояние переключилось (должно быть ОДИН раз: вкл) и не мигнуло."""
+    spec = SPECS[spec_name]
+    eng = ImpactEngine(spec)
+    hi = spec["dynamics"]["hi"]
+    lo = spec["dynamics"]["lo"]
+    # поточечный прогон: двигаем intensity и считаем переключения флажка
+    inten = Intensity(attack=spec["dynamics"].get("attack", 40),
+                      decay=spec["dynamics"].get("decay", 8))
+    cap = spec["params"]["subject"]["capacity"]
+    trig = HysteresisTrigger(hi, lo)
+    flips = 0
+    prev = None
+    held_band = 0
+    for stim in wobble(level, amp, n):
+        inten.stimulus(min(stim, cap))
+        cur = inten.tick()
+        st = trig.feed(cur)
+        if prev is not None and st != prev:
+            flips += 1
+        prev = st
+        if st and lo < cur < hi:          # держим ВКЛ в зазоре между порогами
+            held_band += 1
+    print(f"  гистерезис [{subject}->{obj}] hi={hi} lo={lo} "
+          f"уровень={level} амплитуда={amp}: "
+          f"переключений флажка={flips} (держан ВКЛ в зазоре={held_band} тиков)")
+    # смысл: если бы гистерезиса не было (обычный порог hi), флажок мигал бы
+    # при каждом спаде ниже hi; с гистерезисом он ВКЛ один раз и держится
+    note = ("СОСТОЯНИЕ ДЕРЖИТСЯ: качка около порога не дёргает флажок"
+            if flips <= 1 else "флажок замигал — гистерезис не сработал")
+    print(f"    -> {note}")
+
+
+def run_server(n: int = 60) -> None:
+    """Третий тип применения: ОДНОАГЕНТНЫЙ само-контроль (как эмоция bad
+    в brain/emotions.py). Рассказ хозяина: у сервера вырубился вентилятор,
+    процессор принудительно ушёл в защиту от перегрева, а потом включился
+    САМ, когда температура понизилась.
+
+    Температура растёт (вентилятор мёртв) -> при перегрев_вкл (hi) процессор
+    включает защиту. Защита ДЕРЖИТСЯ, пока температура не упадёт до
+    перегрев_выкл (lo < hi) — это гистерезис: процессор не дрожит между
+    «защита» и «норма». Когда температура понизилась до lo, процессор САМ
+    выходит из защиты."""
+    hi = 90   # перегрев: включить защиту при 90° и выше
+    lo = 55   # отпустить защиту при 55° и ниже (гистерезис)
+    trig = HysteresisTrigger(hi, lo)
+    state = "норма"
+    temp = 40
+    events = []
+    print(f"  сервер [процессор] термо-защита: вкл>={hi}°, выкл<={lo}° (гистерезис)")
+    for t in range(n):
+        if t < 25:
+            temp = min(95, temp + 3)     # вентилятор вырублен: греется
+        else:
+            temp = max(40, temp - 3)     # остывает (защита сбросила частоту)
+        active = trig.feed(temp)
+        if active and state == "норма":
+            state = "ЗАЩИТА"
+            events.append((t, "включил защиту", temp))
+        elif not active and state == "ЗАЩИТА":
+            state = "норма"
+            events.append((t, "вышел из защиты сам", temp))
+        if t % 6 == 0 or t == n - 1:
+            mark = "[ЗАЩИТА]" if active else "  норма "
+            print(f"  t={t:>2}  t°={temp:>3}  {mark}")
+    print(f"  --> событий: {'; '.join(f't={e[0]} {e[1]} ({e[2]}°)' for e in events)}")
+
+
 def main() -> None:
     print("===== ТИП 1: тушение (процесс, гистерезис) =====")
     run("гасить", "гасить", "дождь", "пожар", peak=120)      # сильный дождь
@@ -241,6 +326,15 @@ def main() -> None:
     print("\n===== ТИП 2: удар (событие, накопление повреждения) =====")
     run("разрубить", "разрубить", "меч", "щит", peak=90)        # сильный меч
     run("разрубить_слабый", "разрубить", "меч", "щит", peak=40)  # слабый меч
+
+    print("\n===== ГИСТЕРЕЗИС: дребезг около порога (замысел хозяина) =====")
+    # сигнал колеблется 100 <-> 50: то ВЫШЕ hi=60 (вкл), то ПАДАЕТ в зазор
+    # (50-60, ниже hi, но ВЫШЕ lo=20). Без гистерезиса флажок мигал бы на
+    # каждом спаде ниже 60. С гистерезисом он вкл ОДИН раз и держится.
+    run_wobble("гасить", "гасить", "дождь", "пожар", level=75, amp=25)
+
+    print("\n===== ТИП 3: само-защита (одноагентный гистерезис, рассказ хозяина) =====")
+    run_server()
 
 
 if __name__ == "__main__":
