@@ -1,3 +1,4 @@
+"""GraphMemory: граф памяти поверх StorageManager (SDR-индекс, синапсы)."""
 import json
 import os
 import sys

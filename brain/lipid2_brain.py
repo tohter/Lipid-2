@@ -1,3 +1,4 @@
+"""Lipid2Brain: оркестратор обучения, памяти и сна нейроморфного ядра."""
 import os
 import json
 import re

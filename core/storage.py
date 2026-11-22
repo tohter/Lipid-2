@@ -1,3 +1,4 @@
+"""StorageManager: бинарное хранилище графа (узлы, типы, синапсы)."""
 import json
 import struct
 import os
