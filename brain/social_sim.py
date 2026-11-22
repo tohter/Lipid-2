@@ -437,6 +437,17 @@ def _conditions_satisfied(lemma: str, class_id: str, event: Dict,
         elif key == "direction" and val == "public":
             if not (words & _BETRAY_PUBLIC):
                 return False
+        elif key == "direction" and val == "private":
+            # Симметричный затвор доверия: «рассказать секрет НАЕДИНЕ
+            # близкому» = акт доверия, а «рассказать НА ВСЮ УЛИЦУ» = нет.
+            # Публичность считается по EVIDENCE события, а не по всему тексту
+            # (иначе смешение «наедине» и «на улицу» в одном тексте не
+            # разделимо). Событие доверия («рассказал канарейке секрет
+            # наедине») в своём evidence публичных маркеров не несёт.
+            evid = str(event.get("evidence") or "").lower()
+            evid_lemmas = _lemmatized_words(evid)
+            if evid_lemmas & _BETRAY_PUBLIC:
+                return False
         elif key == "object_animacy" and val == "animate":
             if not _is_animate_via_is_a(obj, world):
                 return False

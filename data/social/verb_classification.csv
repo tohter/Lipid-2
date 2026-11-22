@@ -1,5 +1,6 @@
 lemma,class_id,source,confidence,sense,conditions,entails
 поделиться,trust_act,seed:expert,0.7,Акт передачи приватной информации/ценности (доверие если секрет),theme=secret,
+рассказать,trust_act,seed:expert,0.7,Доверие если сказал секрет наедине близкому (не публично),theme=secret;direction=private,
 доверить,trust_act,seed:expert,0.8,Доверить тайну/ответственность,theme=secret,
 довериться,trust_act,seed:expert,0.8,Положиться на другого (акт доверия),theme=secret,
 доверять,trust_act,seed:expert,0.8,Полагаться на другого,theme=secret,
