@@ -401,9 +401,11 @@ class _LiveGraphFileGuard:
     тест в живую память не лезет. Но тест обязан выдерживать и ОБРАТНОЕ: если
     граница сломана (мутант, откат, чужая правка), падающая проверка не имеет
     права уничтожить то, чего нельзя восстановить. ЗАМЕРЕНО на собственном
-    мутанте: путей-тест с may_write под сломанным adapter.py переписал живой
-    lipid_db.json своим учебным содержимым («пчела»), и спасло только то, что
-    я знала исходный хеш и сумела пересоздать файл демо- прогоном.
+    мутанте: путей-тест с may_write под сломанным StorageManager переписал
+    живой lipid_db.json своим учебным содержимым («пчела»), и спасло только
+    то, что я знала исходный хеш и сумела пересоздать файл демо- прогоном.
+    (Конвертер core/adapter.py удалён задачей хозяина 22.11 — запись графа
+    идёт напрямую через StorageManager, и стража защищает от него же.)
 
     Поэтому снимок байт-в-байт ДО и возврат ПОСЛЕ — независимо от результата.
     """
@@ -433,14 +435,16 @@ class _LiveGraphFileGuard:
 
 class TestGraphStorageHonoursMemoryDir(_LiveGraphFileGuard, unittest.TestCase):
     """
-    StorageManager и TeacherToStorageAdapter обязаны слушать переменную.
+    StorageManager обязан слушать переменную.
 
-    ЗАМЕРЕНО до правки: в core/storage.py и core/adapter.py каталог был вшит
-    рукой (os.path.join(root, "data", "memory")), поэтому `python core/graph.py`
+    ЗАМЕРЕНО до правки: в core/storage.py каталог был вшит рукой
+    (os.path.join(root, "data", "memory")), поэтому `python core/graph.py`
     — «безобидная самопроверка ядра» — писал lipid_db.{json,lipid} в рабочий
     data/memory, даже когда его запускали с LIPID2_MEMORY_DIR=/tmp. Так были
     перезаписаны файлы, которых нет в git (*.lipid, lipid_db.json в .gitignore):
     восстановить их невозможно, а узнала я об этом только по mtime.
+    (Конвертер core/adapter.py удалён задачей хозяина 22.11: он не был
+    встроен в живой путь, и запись графа идёт через StorageManager.)
 
     Тест проверяет ПУТИ ДО ЗАПИСИ, а отдельный тест ниже — запись на диске.
     Раздельно: путь можно поправить, а запись оставшуюся в другом месте.
@@ -450,23 +454,20 @@ class TestGraphStorageHonoursMemoryDir(_LiveGraphFileGuard, unittest.TestCase):
         "import sys, json, os\n"
         "sys.path.insert(0, ROOTPLACEHOLDER)\n"
         "from core.storage import StorageManager\n"
-        "from core.adapter import TeacherToStorageAdapter\n"
         "from core.worldfile import default_memory_dir\n"
         "s = StorageManager()\n"
-        "a = TeacherToStorageAdapter()\n"
-        # Пишем ТОЛЬКО когда нас явно пустили в изолятор: иначе сам тест стал
-        # бы писателем в живой data/memory — тем, против чего он же и стоит.
-        "written = (bool(a.save_for_storage())\n"
+        # Пишем ТОЛЬКО когда нас явно пустили в изолятор: иначе сам тест
+        # стал бы писателем в живой data/memory — тем, против чего он же и
+        # стоит. Конвертер удалён (задача владельца, 22.11), запись графа
+        # проверяется через настоящий живой путь — StorageManager.save_json
+        # (пустой граф: файл появляется в изоляторе, узлы для проверки пути
+        # не нужны).
+        "written = (bool(s.save_json({}))\n"
         "           if os.environ.get('L2F3_MUST') == '1' else None)\n"
-        "print(json.dumps([s.json_path, s.binary_path, a.world_path,\n"
+        "print(json.dumps([s.json_path, s.binary_path,\n"
         "                  default_memory_dir(None, 'lipid_db.json')[1],\n"
         "                  written]))\n"
     ).replace("ROOTPLACEHOLDER", repr(ROOT))
-
-    MINIMAL_WORLD = {"entities": {"пчела": {"concept": "пчела",
-                                            "properties": ["гудит"]}},
-                     "relations": [], "observations": {}, "unknown_words": {},
-                     "transitions": {}}
 
     def _paths(self, env_dir=None, explicit=None, may_write=False):
         env = dict(os.environ, LIPID2_STATUS="0")
@@ -475,11 +476,6 @@ class TestGraphStorageHonoursMemoryDir(_LiveGraphFileGuard, unittest.TestCase):
         else:
             env.pop("LIPID2_MEMORY_DIR", None)
         if may_write:
-            # конвертер ЧИТАЕТ мир, прежде чем писать: без файла он ничего не
-            # напишет, и проверка его записи выродилась бы в «не видно ошибок»
-            with open(os.path.join(env_dir, "lipid_world.json"), "w",
-                      encoding="utf-8") as fh:
-                json.dump(self.MINIMAL_WORLD, fh, ensure_ascii=False)
             env["L2F3_MUST"] = "1"
         else:
             env.pop("L2F3_MUST", None)
@@ -493,17 +489,17 @@ class TestGraphStorageHonoursMemoryDir(_LiveGraphFileGuard, unittest.TestCase):
     def test_env_moves_graph_storage_and_adapter(self):
         d = tempfile.mkdtemp(prefix="l2f3-")
         paths = self._paths(env_dir=d, may_write=True)
-        for p in paths[:4]:
+        for p in paths[:3]:
             self.assertTrue(p.startswith(d + os.sep),
-                            f"{p} игнорирует LIPID2_MEMORY_DIR: граф или "
-                            f"конвертер пишет в рабочую память")
-        # ПУТЬ ещё не запись. Отдельно требуем, чтобы конвертер РЕАЛЬНО писал
-        # в изолятор: без этого тест проходил при вшитом пути записи (ЗАМЕРЕНО
+                            f"{p} игнорирует LIPID2_MEMORY_DIR: граф пишет в "
+                            f"рабочую память")
+        # ПУТЬ ещё не запись. Отдельно требуем, чтобы граф РЕАЛЬНО писал в
+        # изолятор: без этого тест проходил при вшитом пути записи (ЗАМЕРЕНО
         # мутантом — его ловила только трещотка, т.е. путевой тест молчал).
-        self.assertTrue(paths[4], "конвертер не смог записать граф")
+        self.assertTrue(paths[3], "StorageManager не смог записать граф")
         self.assertTrue(os.path.exists(os.path.join(d, "lipid_db.json")),
-                        "конвертер отчитался успехом, но в изоляторе файла "
-                        "нет — значит он записался мимо LIPID2_MEMORY_DIR")
+                        "граф отчитался успехом, но в изоляторе файла нет — "
+                        "значит он записался мимо LIPID2_MEMORY_DIR")
 
     def test_default_still_project_data(self):
         """Правка не должна тайком сменить путь по умолчанию."""
@@ -511,7 +507,7 @@ class TestGraphStorageHonoursMemoryDir(_LiveGraphFileGuard, unittest.TestCase):
         paths = self._paths()
         self.assertEqual(paths[0], os.path.join(base, "lipid_db.json"))
         self.assertEqual(paths[1], os.path.join(base, "lipid_db.lipid"))
-        self.assertEqual(paths[2], os.path.join(base, "lipid_world.json"))
+        self.assertEqual(paths[2], os.path.join(base, "lipid_db.json"))
         # ЗДЕСЬ писать нельзя: без изолятора путь по умолчанию указывает на
         # живой data/memory, и сам тест стал бы тем самым писателем, против
         # которого он же и стоит. Требование «умеет записать» проверено на

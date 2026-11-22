@@ -74,6 +74,27 @@ class TestExpectFromText(unittest.TestCase):
         sf = self.ex.extract("Кошка любила канарейку.")
         self.assertFalse(sf.expectations)
 
+    def test_request_recipient_in_left_part(self):
+        """Адресат просьбы живёт в ЛЕВОЙ однородной части того же предложения:
+        «поделилась секретами с КАНАРЕЙКОЙ, просила никому не рассказывать» —
+        во второй части нет своего адресата, но канарейка уже названа слева.
+        Ожидание НЕ выдумывается: берётся реальный одушевлённый ТВ.п.-токен
+        из первой части."""
+        sf = self.ex.extract(
+            "Кошка поделилась секретами проекта с канарейкой, "
+            "просила никому не рассказывать.", order=1)
+        self.assertEqual(len(sf.expectations), 1)
+        e = sf.expectations[0]
+        self.assertEqual(e.holder, "кошка")
+        self.assertEqual(e.target, "канарейка")
+        self.assertEqual(e.action, "рассказывать")
+        self.assertTrue(e.negated)
+
+    def test_request_without_any_recipient_stays_silent(self):
+        """Если адресата НЕТ ни в части, ни слева — ожидание не выдумывается."""
+        sf = self.ex.extract("Кошка просила никому не рассказывать.")
+        self.assertFalse(sf.expectations)
+
 
 def _learner(tmp, max_calls=0):
     path = os.path.join(tmp, "world.json")

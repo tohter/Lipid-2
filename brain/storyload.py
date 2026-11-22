@@ -241,8 +241,29 @@ def build_simulator(src: StorySource,
             script = [s for s in (world.get("script") or [])
                       if isinstance(s, dict)]
         if not script:
-            return sim, ("у социального мира нет секции script — ни просьбы, "
-                         "ни нарушения, спрашивать не про что")
+            # Фоллбэк на буквальную динамику: если script нет, но у мира есть
+            # события (их пишет Learner из текста) — социальному симулятору
+            # нужны директивы event (он нарушение строит через act, а не через
+            # load_events). Ожидания при этом читаются ДО сценария (вызов
+            # load_expectations выше): просьба обязана родиться раньше
+            # нарушения, иначе нарушитель окажется «родившимся» до самой
+            # просьбы и нарушение молча не засчитается.
+            from brain.social_sim import RIPEN_TICKS
+            defaults = {"$between_ticks": RIPEN_TICKS}
+            defaults.update(params or {})
+            world_events = [e for e in (world.get("events") or [])
+                            if isinstance(e, dict)]
+            if world_events:
+                script = [{"do": "event",
+                           "subject": e.get("subject", ""),
+                           "action": e.get("action", ""),
+                           "obj": e.get("obj", ""),
+                           "text": e.get("evidence", "")}
+                          for e in world_events]
+                sim.load_script(script)
+                return sim, ""
+            return sim, ("у социального мира нет ни секции script, ни событий — "
+                         "ни просьбы, ни нарушения, спрашивать не про что")
         # ЗНАЧЕНИЯ плейсхолдеров. Рассказ пишет «n": "$between_ticks», а число
         # приходит снаружи (так тесты варят выдержку, не трогая данные). Если
         # подстановки нет, берём дефолт из social_sim, а не придумываем своё:

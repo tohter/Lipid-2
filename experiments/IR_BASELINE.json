@@ -5,6 +5,14 @@
   "core/morph.py"
  ],
  "seams": {
+  "brain/inquiry.py": [
+   {
+    "module": "core.morph",
+    "line": 38,
+    "nested": false,
+    "demo": false
+   }
+  ],
   "brain/learner.py": [
    {
     "module": "core.extract",
@@ -22,13 +30,13 @@
   "brain/lipid2_brain.py": [
    {
     "module": "core.lemma",
-    "line": 20,
+    "line": 21,
     "nested": false,
     "demo": false
    },
    {
     "module": "core.morph",
-    "line": 1251,
+    "line": 1252,
     "nested": true,
     "demo": false
    }
@@ -51,14 +59,6 @@
    {
     "module": "core.morph",
     "line": 43,
-    "nested": false,
-    "demo": false
-   }
-  ],
-  "brain/inquiry.py": [
-   {
-    "module": "core.morph",
-    "line": 38,
     "nested": false,
     "demo": false
    }
@@ -92,25 +92,25 @@
   "brain/lipid2_brain.py": [
    {
     "module": "lang.ru.questions",
-    "line": 8,
-    "nested": false,
-    "demo": false
-   },
-   {
-    "module": "lang.ru.text",
     "line": 9,
     "nested": false,
     "demo": false
    },
    {
+    "module": "lang.ru.text",
+    "line": 10,
+    "nested": false,
+    "demo": false
+   },
+   {
     "module": "lang.ru.why",
-    "line": 1531,
+    "line": 1532,
     "nested": true,
     "demo": false
    },
    {
     "module": "lang.ru.ability",
-    "line": 1585,
+    "line": 1602,
     "nested": true,
     "demo": false
    }
@@ -188,12 +188,12 @@
    {
     "cls": "Lipid2Brain",
     "method": "sleep_now",
-    "line": 1438
+    "line": 1439
    },
    {
     "cls": "Lipid2Brain",
     "method": "process_input",
-    "line": 1455
+    "line": 1456
    }
   ],
   "brain/question.py": [
@@ -206,7 +206,6 @@
  },
  "core_ruslits": {
   "core/actions.py": 27,
-  "core/adapter.py": 0,
   "core/bitsstore.py": 4,
   "core/cortex.py": 4,
   "core/encoder.py": 8,
@@ -226,7 +225,6 @@
  },
  "core_messages": {
   "core/actions.py": 2,
-  "core/adapter.py": 4,
   "core/bitsstore.py": 26,
   "core/cortex.py": 34,
   "core/encoder.py": 8,
@@ -240,7 +238,6 @@
   "core/worldfile.py": 2
  },
  "core_demo": {
-  "core/adapter.py": 3,
   "core/graph.py": 8,
   "core/sdr.py": 26,
   "core/storage.py": 12,
@@ -316,9 +313,9 @@
   ]
  },
  "tests_touching_russian": {
-  "checks_comparing_russian": 1051,
-  "files": 87,
-  "checks_with_russian_message_only": 983
+  "checks_comparing_russian": 1059,
+  "files": 92,
+  "checks_with_russian_message_only": 995
  },
  "totals": {
   "D_debt_files": 3,
@@ -331,13 +328,13 @@
   "S_seams_inside_core": 0,
   "O_output_methods": 6,
   "R_core_ruslits": 163,
-  "M_core_messages": 115,
-  "X_core_demo": 98,
+  "M_core_messages": 111,
+  "X_core_demo": 95,
   "R_neutral_files": 9,
   "Z_language_ruslits": 728,
-  "P_ir_output_price": 1053,
-  "P_ir_output_files": 91,
-  "P_msg_only_checks": 993,
+  "P_ir_output_price": 1059,
+  "P_ir_output_files": 92,
+  "P_msg_only_checks": 995,
   "U_outer_seam_sites": 7,
   "U_outer_seam_files": 6,
   "G_lang_import_sites": 13,

@@ -22,18 +22,17 @@
 | `brain/simulator.py` | `brain` | 906 | brain/simulator.py — ЧЕРНОВИК симулятора Lipid-2. |  | 7 | 18 |  |
 | `brain/sleep.py` | `brain` | 700 | brain/sleep.py — SLEEP CYCLE: единственный код, где ОПЫТ получает право |  | 4 | 3 |  |
 | `brain/smart_search.py` | `brain` | 177 | brain/smart_search.py — УМНЫЙ ПОИСК (новый, изолированный). |  | 1 | 1 |  |
-| `brain/social_sim.py` | `brain` | 1439 | brain/social_sim.py — СОЦИАЛЬНЫЙ симулятор: ожидания, их нарушения, эмоции. |  | 3 | 10 |  |
-| `brain/storyload.py` | `brain` | 276 | brain/storyload.py — витрина без имён рассказов в коде. |  | 1 | 0 |  |
+| `brain/social_sim.py` | `brain` | 1445 | brain/social_sim.py — СОЦИАЛЬНЫЙ симулятор: ожидания, их нарушения, эмоции. |  | 3 | 10 |  |
+| `brain/storyload.py` | `brain` | 297 | brain/storyload.py — витрина без имён рассказов в коде. |  | 1 | 1 |  |
 | `brain/synapses.py` | `brain` | 252 | brain/synapses.py — теневой слой СИНАПТИЧЕСКИХ дуг (подход босса). |  | 1 | 1 |  |
 | `brain/thinker.py` | `brain` | 367 | brain/thinker.py — ДОМАШНЯЯ ДУМАЛКА: поиск связи, а не угадывание ответа. |  | 1 | 2 |  |
 | `brain/verb_entails.py` | `brain` | 84 | brain/verb_entails.py — направленное семантическое родство глаголов (ENTAILS). |  | 3 | 1 |  |
 | `core/__init__.py` | `core` | 1 | Пакет core: нейроморфное ядро (SDR, граф, storage, экстрактор). | инициализатор_пакета | 0 | 0 | пакетный инициализатор |
-| `core/actions.py` | `core` | 195 | core/actions.py — ЕДИНЫЙ справочник действий (глаголов) и их профилей. |  | 5 | 4 |  |
-| `core/adapter.py` | `core` | 343 | core/adapter.py — Адаптер: формат Учителя (human-readable JSON) -> формат Storage (бинарный граф). | неясно_решение_владельца | 0 | 0 | вопрос хозяину: жив ли |
-| `core/bitsstore.py` | `core` | 263 | core/bitsstore.py — побитовый кэш SDR в ПЕРЕНОСИМОМ бинарном формате. |  | 2 | 1 |  |
+| `core/actions.py` | `core` | 195 | core/actions.py — ЕДИНЫЙ справочник действий (глаголов) и их профилей. |  | 4 | 4 |  |
+| `core/bitsstore.py` | `core` | 263 | core/bitsstore.py — побитовый кэш SDR в ПЕРЕНОСИМОМ бинарном формате. |  | 1 | 1 |  |
 | `core/cortex.py` | `core` | 570 | core/cortex.py — предиктивный цикл, гомеостаз и гормоны. |  | 2 | 5 |  |
-| `core/encoder.py` | `core` | 603 | Кодировщики SDR для Lipid-2. |  | 6 | 4 |  |
-| `core/extract.py` | `core` | 3028 | core/extract.py — Извлечение фактов из простого русского предложения. |  | 5 | 30 |  |
+| `core/encoder.py` | `core` | 603 | Кодировщики SDR для Lipid-2. |  | 5 | 4 |  |
+| `core/extract.py` | `core` | 3093 | core/extract.py — Извлечение фактов из простого русского предложения. |  | 5 | 30 |  |
 | `core/graph.py` | `core` | 367 | GraphMemory: граф памяти поверх StorageManager (SDR-индекс, синапсы). | рабочий | 3 | 11 | граф памяти поверх StorageManager |
 | `core/index.py` | `core` | 201 | Индекс SDR-перекрытий. |  | 1 | 0 |  |
 | `core/lemma.py` | `core` | 243 | Резолвер поверхностных форм слова. |  | 2 | 2 |  |
@@ -42,10 +41,10 @@
 | `core/records.py` | `core` | 1518 | core/records.py — правила ЗАПИСИ и СЛИЯНИЯ записей об одной сущности. |  | 9 | 19 |  |
 | `core/schemes.py` | `core` | 435 | core/schemes.py — СХЕМЫ ВЫВОДА КАК ДАННЫЕ (шаг 1 из архитектуры п.29). |  | 3 | 2 |  |
 | `core/sdr.py` | `core` | 194 | Модуль Восприятия (SDR-Парсер) для проекта Липид-2. |  | 6 | 4 |  |
-| `core/storage.py` | `core` | 310 | StorageManager: бинарное хранилище графа (узлы, типы, синапсы). | рабочий | 8 | 5 | бинарный storage + типы узлов/связей |
+| `core/storage.py` | `core` | 310 | StorageManager: бинарное хранилище графа (узлы, типы, синапсы). | рабочий | 7 | 5 | бинарный storage + типы узлов/связей |
 | `core/synapses.py` | `core` | 53 | core/synapses.py: исходящие синапсы узла как СПИСОК рёбер. |  | 2 | 0 |  |
 | `core/transitions.py` | `core` | 543 | core/transitions.py — Сила ПЕРЕХОДА «концепт A -> концепт B». Отдельная величина. |  | 4 | 3 |  |
-| `core/worldfile.py` | `core` | 267 | core/worldfile.py — единая точка чтения/записи lipid_world.json. |  | 13 | 13 |  |
+| `core/worldfile.py` | `core` | 267 | core/worldfile.py — единая точка чтения/записи lipid_world.json. |  | 12 | 13 |  |
 | `data/__init__.py` | `data` | 1 | Пакет data: данные проекта, чтение таблиц и лексиконов. | инициализатор_пакета | 0 | 0 | пакетный инициализатор |
 | `lang/__init__.py` | `lang` | 1 | Пакет lang: русский языковой интерфейс (понималка/говорилка). | инициализатор_пакета | 0 | 0 | пакетный инициализатор |
 | `lang/ru/__init__.py` | `lang/ru` | 1 | Пакет lang.ru: русский парсер, спикер, вопросы и морфология. | инициализатор_пакета | 0 | 0 | пакетный инициализатор |
@@ -87,7 +86,7 @@
 | `tests/test_emotion_calibration_contract.py` | `tests` | 345 | Очередь F — ЗАМЕР эмоции заперт, а молчаливая невозможность — закричала. |  | 0 | 0 |  |
 | `tests/test_events_contract.py` | `tests` | 155 | tests/test_events_contract.py — ЗАМОК РАЗДЕЛЕНИЯ СТАТИКИ И СОБЫТИЙ (задача 32). |  | 0 | 0 |  |
 | `tests/test_evidence_link_contract.py` | `tests` | 271 | Свидетельство обязано быть СВЯЗЬЮ с достоверностью, а не счётчиком слова. |  | 0 | 0 |  |
-| `tests/test_expect_contract.py` | `tests` | 197 | tests/test_expect_contract.py — ЗАМОК ОЖИДАНИЯ ИЗ ТЕКСТА (штрих A, задача 34). |  | 0 | 0 |  |
+| `tests/test_expect_contract.py` | `tests` | 218 | tests/test_expect_contract.py — ЗАМОК ОЖИДАНИЯ ИЗ ТЕКСТА (штрих A, задача 34). |  | 0 | 0 |  |
 | `tests/test_experience_choice_contract.py` | `tests` | 381 | КОНТРАКТ (п.26): ВЕС ОПЫТА НЕ ВЫБИРАЕТ ОПРЕДЕЛЕНИЕ, а выбор сейчас — это |  | 0 | 0 |  |
 | `tests/test_fact_fate_contract.py` | `tests` | 366 | СУДЬБА ВЫСКАЗЫВАНИЯ: закон / событие / вымысел — НЕ ХРАНИТЬ ЛОЖЬ В БАЗЕ. |  | 0 | 0 |  |
 | `tests/test_framefiller_contract.py` | `tests` | 333 | КОНТРАКТ: КИРПИЧ 5 «ДУМАЛКА» — ЗАПОЛНЕНИЕ КАРКАСА ИЗ НАБОРА ПОНЯТИЙ. |  | 0 | 0 |  |
@@ -108,7 +107,7 @@
 | `tests/test_learning_contract.py` | `tests` | 699 | Контракт обучения: текст -> знание, и НИКАКОЙ тихой порчи известного. |  | 0 | 0 |  |
 | `tests/test_lemma_service_contract.py` | `tests` | 598 | КОНТРАКТ ЯЗЫКОВЫХ СЛУЖБ ЯДРА (шаги A2.2 и A2.3 границы языка) |  | 0 | 0 |  |
 | `tests/test_lineage_contract.py` | `tests` | 605 | КОНТРАКТ: подтверждением считается ОТДЕЛЬНОЕ ПРОИСХОЖДЕНИЕ, а не новый |  | 0 | 0 |  |
-| `tests/test_memory_isolation_contract.py` | `tests` | 696 | Где живёт память и кто имеет право менять её состояние. |  | 0 | 0 |  |
+| `tests/test_memory_isolation_contract.py` | `tests` | 692 | Где живёт память и кто имеет право менять её состояние. |  | 0 | 0 |  |
 | `tests/test_negation_contract.py` | `tests` | 245 | КОНТРАКТ: ОБЛАСТЬ ДЕЙСТВИЯ «НЕ» И НУЛЕВАЯ СВЯЗКА (очередь: баг «не A, а B»). |  | 0 | 0 |  |
 | `tests/test_parse_notes_contract.py` | `tests` | 576 | Контракт «заметка разбора обязана дойти до отчёта» (очередь, пункт B). |  | 0 | 0 |  |
 | `tests/test_parser_contract.py` | `tests` | 104 | Понималка (кирпич №4): текст -> ролевая структура (каркас говорилки). |  | 0 | 0 |  |
@@ -147,7 +146,7 @@
 | `tests/test_speaker_extend_contract.py` | `tests` | 143 | КОНТРАКТ: ГОВОРИЛКА-КОНСТРУКТОР, расширение на примеры 2/3/4 |  | 0 | 0 |  |
 | `tests/test_static_hygiene.py` | `tests` | 523 | Статическая проверка исходников: мёртвый код и «обещание без реализации». |  | 0 | 0 |  |
 | `tests/test_step_rule_contract.py` | `tests` | 196 | КОНТРАКТ П4: ОБХОД ОБЯЗАН УМЕТЬ ОТКАЗАТЬ (правило шага). |  | 0 | 0 |  |
-| `tests/test_story_gaps_contract.py` | `tests` | 122 | Narrow red contracts for unresolved story-level gaps. |  | 0 | 0 |  |
+| `tests/test_story_gaps_contract.py` | `tests` | 185 | Narrow red contracts for unresolved story-level gaps. |  | 0 | 0 |  |
 | `tests/test_story_kinship_contract.py` | `tests` | 91 | A learned definition is a rule, not a prewritten answer about a story. |  | 0 | 0 |  |
 | `tests/test_subordinate_contract.py` | `tests` | 358 | КОНТРАКТ: ПРИДАТОЧНЫЕ (очередь, п.18). |  | 0 | 0 |  |
 | `tests/test_success_is_a_written_record_contract.py` | `tests` | 286 | КОНТРАКТ: УСПЕХ КАНАЛА = ВОШЕДШАЯ ЗАПИСЬ, А НЕ НЕПУСТОЙ ОТВЕТ. |  | 0 | 0 |  |
@@ -204,7 +203,6 @@ Production-модули без импортёров вне `tests/` и `tools/`;
 
 - `brain/framefiller.py` — заготовка_ждёт_подключения
 - `brain/inquiry.py` — заготовка_ждёт_подключения
-- `core/adapter.py` — неясно_решение_владельца
 - `lang/ru/parser.py` — заготовка_ждёт_подключения
 - `lang/ru/speaker.py` — заготовка_ждёт_подключения
 - `run.py` — точка_входа
@@ -226,9 +224,7 @@ Production-модули без импортёров вне `tests/` и `tools/`;
 ## Модули `core/` и `brain/` без прямого теста-импортёра
 
 - `brain/__init__.py`
-- `brain/storyload.py`
 - `core/__init__.py`
-- `core/adapter.py`
 - `core/index.py`
 - `core/synapses.py`
 

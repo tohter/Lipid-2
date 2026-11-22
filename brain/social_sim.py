@@ -1298,14 +1298,20 @@ class SocialSimulator(Simulator):
             return res
 
         # 1) Само действие в рассказе.
+        # Соответствие глагола через entails: вопрос «почему сожрала» обязан
+        # найти событие «съесть» (сожрать -> съесть). СТАВИМ канонический
+        # глагол из события: схема говорит про то, что записано в рассказе,
+        # а не про слово вопроса (не подменяем оттенок).
+        from brain.verb_entails import verbs_match
         act_ev = None
         for ev in self.events:
-            if ev.subject == agent and ev.action == action:
+            if ev.subject == agent and verbs_match(action, ev.action):
                 act_ev = ev
                 break
         if act_ev is None:
             res.missing.append(f"в рассказе нет события «{agent} {action}»")
             return res
+        action = act_ev.action
 
         # 2) Эмоции агента вообще есть?
         if agent not in self.agents:

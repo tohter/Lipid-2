@@ -1,0 +1,30 @@
+--- a/brain/social_sim.py
++++ b/brain/social_sim.py
+@@ -1298,14 +1298,16 @@
+             return res
+ 
+         # 1) Само действие в рассказе.
++        from brain.verb_entails import verbs_match
+         act_ev = None
+         for ev in self.events:
+-            if ev.subject == agent and ev.action == action:
++            if ev.subject == agent and verbs_match(action, ev.action):
+                 act_ev = ev
+                 break
+         if act_ev is None:
+             res.missing.append(f"в рассказе нет события «{agent} {action}»")
+             return res
++        action = act_ev.action
+ 
+         # 2) Эмоции агента вообще есть?
+         if agent not in self.agents:
+--- a/tests/test_story_gaps_contract.py
++++ b/tests/test_story_gaps_contract.py
+@@ -76,7 +76,6 @@
+ 
+ 
+ class TestVerbEntailmentGaps(unittest.TestCase):
+-    @unittest.expectedFailure
+     def test_g2_sozhrat_query_matches_canonical_scheme_steps(self):
+         canonical = build_cat_canary_simulator().why_acted("кошка", "съесть")
+         alternate = build_cat_canary_simulator().why_acted("кошка", "сожрать")

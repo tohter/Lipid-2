@@ -42,7 +42,6 @@ class TestNegationScopeGaps(unittest.TestCase):
                          f"G1a: share event has negated={share.negated}; "
                          f"evidence={share.evidence!r}")
 
-    @unittest.expectedFailure
     def test_g1b_request_can_take_recipient_from_previous_clause(self):
         """G1б красный: адресат опущен у «просила», его надо взять из
         предыдущей части «с канарейкой», а не терять ожидание."""
@@ -76,7 +75,6 @@ class TestNegationScopeGaps(unittest.TestCase):
 
 
 class TestVerbEntailmentGaps(unittest.TestCase):
-    @unittest.expectedFailure
     def test_g2_sozhrat_query_matches_canonical_scheme_steps(self):
         canonical = build_cat_canary_simulator().why_acted("кошка", "съесть")
         alternate = build_cat_canary_simulator().why_acted("кошка", "сожрать")
@@ -116,6 +114,71 @@ class TestAnimacyGaps(unittest.TestCase):
         stone = "камень"
         self.assertNotIn(stone, sim.agents,
                          f"G3 control: inanimate actor got emotions: {sorted(sim.agents)!r}")
+
+
+class TestStoryLoadFallback(unittest.TestCase):
+    """storyload: social-симулятор собирается из буквального мира (events+
+    expectations) даже БЕЗ секции script — иначе мир, который Learner построил
+    из текста, нельзя спросить «почему» (задача владельца, 22.11)."""
+
+    def _world(self, script=None, events=None, expectations=None):
+        import json as _json
+        w = json.loads(CANARY_WORLD.read_text(encoding="utf-8"))
+        w.pop("script", None)
+        w.pop("events", None)
+        w.pop("expectations", None)
+        if script is not None:
+            w["script"] = script
+        if events is not None:
+            w["events"] = events
+        if expectations is not None:
+            w["expectations"] = expectations
+        return w
+
+    def test_social_story_builds_from_events_without_script(self):
+        import tempfile, os
+        from brain.storyload import StorySource, build_simulator
+        world = self._world(
+            events=[
+                {"subject": "кошка", "action": "жить", "obj": "канарейка",
+                 "evidence": "Кошка жила с канарейкой"},
+                {"subject": "кошка", "action": "сожрать", "obj": "канарейка",
+                 "evidence": "Кошка сожрала канарейку"},
+            ],
+            expectations=[{"holder": "кошка", "target": "канарейка",
+                           "action": "рассказывать", "negated": True}])
+        d = tempfile.mkdtemp(prefix="l2story-")
+        wp = os.path.join(d, "w.json")
+        json.dump(world, open(wp, "w", encoding="utf-8"), ensure_ascii=False)
+        src = StorySource(key="w", title="w", world_path=wp, story_path=None,
+                          scheme_names=["social_betrayal"])
+        sim, why = build_simulator(src)
+        self.assertIsNotNone(sim, f"фоллбэк не собрал симулятор: {why}")
+        self.assertEqual(why, "", f"storyload отказался без script: {why}")
+        # Динамика из буквальных событий попала в симулятор.
+        acts = {(e.subject, e.action) for e in sim.events}
+        self.assertIn(("кошка", "сожрать"), acts,
+                      f"событие из буквального мира не дошло до симулятора: {acts}")
+
+    def test_script_preferred_over_events_fallback(self):
+        import tempfile, os
+        from brain.storyload import StorySource, build_simulator
+        world = self._world(
+            script=[{"do": "event", "subject": "кошка", "action": "съесть",
+                     "obj": "канарейка"}],
+            events=[{"subject": "кошка", "action": "сожрать", "obj": "канарейка"}])
+        d = tempfile.mkdtemp(prefix="l2story-")
+        wp = os.path.join(d, "w.json")
+        json.dump(world, open(wp, "w", encoding="utf-8"), ensure_ascii=False)
+        src = StorySource(key="w", title="w", world_path=wp, story_path=None,
+                          scheme_names=["social_betrayal"])
+        sim, why = build_simulator(src)
+        self.assertEqual(why, "")
+        acts = {(e.subject, e.action) for e in sim.events}
+        self.assertIn(("кошка", "съесть"), acts,
+                      "явный script обязан быть главнее events-фоллбэка")
+        self.assertNotIn(("кошка", "сожрать"), acts,
+                         "фоллбэк залез поверх явного script")
 
 
 if __name__ == "__main__":

@@ -838,9 +838,16 @@ class SimpleExtractor:
         """
         res = SentenceFacts(sentence=sentence)
         actor: Optional[dict] = None
+        # Адресат для просьбы слева направо: «Кошка поделилась секретами с
+        # КАНАРЕЙКОЙ, просила никому не рассказывать» — просьба второй части
+        # без своего адресата, но канарейка уже названа в левой. Собираем
+        # одушевлённый ТВ.п.-токен каждой части и передаём следующей, чтобы
+        # та могла сослаться на уже сказанное (а не выдумать).
+        recipient: Optional[dict] = None
         for part in coords:
             sub = self._extract_flat(part["text"], order, actor_hint=actor,
-                                     antecedent=antecedent)
+                                     antecedent=antecedent,
+                                     recipient_hint=recipient)
             for f in sub.facts:
                 f.evidence = sentence
                 res.facts.append(f)
@@ -870,6 +877,19 @@ class SimpleExtractor:
                 # «Егор любит жену, но она боится мамы» подставить Егора
                 # значило бы записать ложную связь.
                 actor = None
+            # Адресат для следующей просьбы: одушевлённый NOUN в ТВ.п. из
+            # ЭТОЙ части («с канарейкой»). Если найдено — следующий однородный
+            # глагол-просьба сможет на него сослаться; иначе адресат обнулён
+            # (не тащим одушевлённого из далёкого предложения — ложное ребро
+            # хуже отсутствующего).
+            recipient = None
+            for tk in sub.tokens:
+                v = tk.get("variants")
+                if (tk.get("role") == "subject"
+                        and self._has_case(tk, ("NOUN",), "ins")
+                        and v and v[0].get("animacy") == "anim"):
+                    recipient = tk
+                    break
             if not res.main_action and sub.main_action:
                 res.main_action = sub.main_action
         res.tokens = analyze(sentence)
@@ -1295,7 +1315,8 @@ class SimpleExtractor:
 
     def _extract_flat(self, sentence: str, order: int = 0,
                       actor_hint: Optional[dict] = None,
-                      antecedent: Optional[dict] = None) -> SentenceFacts:
+                      antecedent: Optional[dict] = None,
+                      recipient_hint: Optional[dict] = None) -> SentenceFacts:
         """
         actor_hint — ТОКЕН подлежащего из ПРЕДЫДУЩЕЙ ОДНОРОДНОЙ ЧАСТИ того же
         предложения ("боится мамы" после "Егор любит жену"). По умолчанию нет —
@@ -2020,7 +2041,24 @@ class SimpleExtractor:
         # test_kinship_edge_contract).
         self._mark_copula_state(res, subj, order, negs)
         # ОЖИДАНИЕ из конструкции «X попросил Y <инфинитив>» — тоже динамика.
-        self._collect_expectations(res, content, subj, pred, order, negs)
+        self._collect_expectations(res, content, subj, pred, order, negs,
+                                   recipient_hint)
+        # Второе сказуемое-просьба в той же части («Кошка поделилась секретами
+        # с канарейкой, ПРОСИЛА никому не рассказывать») — не главный глагол,
+        # но просьба. Главный `pred` уже обработан выше; пройдёмся по остальным
+        # личным глаголам-сказуемым и для тех, что умеют просьбу, соберём
+        # ожидание с тем же подлежащим (ложное ребро хуже отсутствующего, но
+        # глагол уже личный и в этом же предложении).
+        for t in content:
+            if t is pred or id(t) in used or t is subj:
+                continue
+            if t.get("role") != "action":
+                continue
+            if not self._clause_pred_role(t) == "action":
+                continue
+            if t["lemma"] in REQUEST_VERBS:
+                self._collect_expectations(res, content, subj, t, order, negs,
+                                           recipient_hint)
         # ГДЕ КОНЧИЛОСЬ «НЕ» — громко, если правка что-то изменила: без строки
         # в отчёте нельзя отличить «отрицания не было» от «область не определили».
         if negs.note():
@@ -2209,7 +2247,8 @@ class SimpleExtractor:
 
     def _collect_expectations(self, res: SentenceFacts, content: List[dict],
                               subj: Optional[dict], pred: Optional[dict],
-                              order: int, neg) -> None:
+                              order: int, neg,
+                              recipient_hint: Optional[dict] = None) -> None:
         """
         Вывести ОЖИДАНИЕ из конструкции просьбы/запрета.
 
@@ -2244,6 +2283,32 @@ class SimpleExtractor:
                     or self._has_case(t, ("NOUN",), "dat")):
                 target_tok = t
                 break
+        # Адресат в сочинительной конструкции может жить в ПРЕДЫДУЩЕЙ клаузе:
+        # «Кошка поделилась секретами с КАНАРЕЙКОЙ, просила никому не
+        # рассказывать» — тут у просьбы нет своего адресата в ВИН./ДАТ., но
+        # канарейка (одушевлённая, ТВ.п.) уже в этой же цепочке content. Ложное
+        # ребро хуже отсутствующего: берём ТОЛЬКО одушевлённый NOUN в ТВ.п.
+        # (типичное «с кем»), не абстрактный секрет/проект, не «никого».
+        if target_tok is None:
+            for t in content:
+                if t is subj or t is pred or t.get("role") == "action":
+                    continue
+                var = None
+                if t.get("variants"):
+                    var = t["variants"][0]
+                if (self._has_case(t, ("NOUN",), "ins")
+                        and var is not None and var.get("animacy") == "anim"):
+                    target_tok = t
+                    break
+        # Адресат просьбы может прийти из ЛЕВОЙ однородной части того же
+        # предложения: «Кошка поделилась секретами с КАНАРЕЙКОЙ, просила
+        # никому не рассказывать» — во второй части нет своего адресата, но
+        # канарейка уже названа слева. recipient_hint — настоящий токен из
+        # первой части, а не выдуманное слово: верим ему, только если локально
+        # адресата не нашли (ложное ребро хуже отсутствующего — но здесь
+        # ребро не ложное, оно уже сказано в том же предложении).
+        if target_tok is None and recipient_hint is not None:
+            target_tok = recipient_hint
         if target_tok is None:
             res.notes.append("просьба без адресата (ВИН./ДАТ.п.): ожидание не выведено")
             return
