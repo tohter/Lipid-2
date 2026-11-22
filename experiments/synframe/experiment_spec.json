@@ -1,0 +1,10 @@
+{
+  "class_roles": {
+    "confidence_act": "trust_act",
+    "disclosure_act": "betrayal_act",
+    "sensitive_content": "secret_word",
+    "public_audience": "betray_public",
+    "final_action": "aggression_act"
+  },
+  "labels": ["no_frame", "tactlessness", "trust_breach"]
+}
