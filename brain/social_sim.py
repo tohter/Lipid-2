@@ -214,7 +214,12 @@ class RelationState:
       sources    — события-источники (число согласованных признаков).
     """
     closeness: float = 0.0
-    trust: float = 0.0
+    # ДОВЕРИЕ — ЦЕЛОЕ 0..255 (решение хозяина, как эмоции MAX_EMOTION=255).
+    # Раньше было float 0..1 дискретное (1.0 после акта, 0.0 после предательства).
+    # Теперь это ЖИВАЯ переменная: растёт МАЛЫМИ шагами по глаголам raise из
+    # ящика «Доверие» («заслужить трудно»), резко падает по lower, обнуляется
+    # предательством (betray). Целое — никакого float-дрейфа.
+    trust: int = 0
     confidence: float = 0.0
     provenance: str = ""
     sources: List[str] = field(default_factory=list)
@@ -524,7 +529,7 @@ def derive_closeness_reverse(sf) -> RelationState:
                          provenance="вывод по правилу", sources=feats)
 
 
-def derive_trust(a: str, b: str, sf, src: str = "") -> RelationState:
+def derive_trust(a: str, b: str, sf, src: str = "", verb: str = "") -> RelationState:
     """
     ДОВЕРИЕ создаёт АКТ ДОВЕРЕНИЯ: A доверяет B тайну/просит не разглашать.
 
@@ -532,8 +537,20 @@ def derive_trust(a: str, b: str, sf, src: str = "") -> RelationState:
     жизнь доверия НЕ даёт (советчики). Акт доверия — «попросила не
     рассказывать тайну» — уже порождает Expectation, значит holder->target
     доверие есть.
+
+    ЯЩИК «Доверие» (модель хозяина 2026-11-23): доверие ЗАСЛУЖИТЬ ТРУДНО —
+    одиночный акт даёт МАЛЫЙ шаг raise из ящика, а не полное 255. Полное
+    доверие копится пошагово по глаголам raise, либо предательство обнуляет.
+    Если глагола в ящике нет — минимальное ненулевое доверие (акт всё равно
+    завязал отношение), целое 1 в шкале 0..255.
     """
-    return RelationState(trust=1.0, confidence=0.9,
+    from brain import social_boxes as _boxes
+    role, step = _boxes.resolve_role("Доверие", verb)
+    if role == "raise":
+        trust = _boxes.apply_step(0, "raise", step)
+    else:
+        trust = 1  # акт доверия без глагола в ящике — минимальное доверие
+    return RelationState(trust=trust, confidence=0.9,
                          provenance="вывод по правилу",
                          sources=[src or "акт доверия"])
 
@@ -1032,7 +1049,13 @@ class SocialSimulator(Simulator):
                                             secret_obj = sorted(cand)[0]
                                     break
                         if trust_here:
-                            trs = derive_trust(subj, obj, sf, src=phrase)
+                            # ЯЩИК «Доверие»: акт доверия даёт МАЛЫЙ raise-шаг
+                            # (заслужить трудно), а не полное 255. verb — глагол
+                            # акта (доверить/поделиться/...), из ящика берётся шаг.
+                            trust_verb = trust_from_verb and _ev.action or \
+                                (list(sf.expectations)[0].action if sf.expectations else "")
+                            trs = derive_trust(subj, obj, sf, src=phrase,
+                                               verb=trust_verb)
                             tkey = (subj, obj)
                             cur = self.relations.get(tkey)
                             if cur is None:
@@ -1062,6 +1085,29 @@ class SocialSimulator(Simulator):
                         self.expect(ex.holder, ex.target, ex.action,
                                     negated=ex.negated, obj=ex.obj,
                                     source=ex.source)
+                    # ЯЩИК «Доверие» — ЖИВАЯ ТРАЕКТОРИЯ. После каждого события
+                    # применяем глагол из ящика к уже существующему ребру
+                    # (subj -> obj): raise-глагол поднимает доверие малым шагом,
+                    # lower резко рушит, betray обнуляет. Ребро уже есть — значит
+                    # доверие завязано; глагол, которого в ящике нет, не меняет.
+                    # (акт доверия создаёт ребро выше; здесь — последующие шаги).
+                    if subj and obj and (subj, obj) in self.relations:
+                        _pair = self.relations[(subj, obj)]
+                        for _sev in sf.events:
+                            if not (_sev.action and _sev.subject and _sev.obj):
+                                continue
+                            if _sev.action in _TRUST_ACTS:
+                                continue  # акт доверия уже применён выше
+                            from brain import social_boxes as _bx
+                            _role, _step = _bx.resolve_role("Доверие",
+                                                            _sev.action)
+                            if _role is None:
+                                continue
+                            _nv = _bx.apply_step(_pair.trust, _role, _step)
+                            if _nv != _pair.trust:
+                                _pair.trust = _nv
+                                _pair.sources = (_pair.sources or []) + \
+                                    [f"ящик:{_role}:{_sev.action}"]
             elif kind == "expect":
                 self.expect(str(d.get("holder", "")), str(d.get("target", "")),
                             str(d.get("action", "")),
@@ -1228,7 +1274,10 @@ class SocialSimulator(Simulator):
                 # 3-й эксперт: не стирать историю, падает состояние).
                 tpair = self.relations.get((exp.holder, exp.target))
                 if tpair is not None and tpair.trust > 0:
-                    tpair.trust = 0.0
+                    # ПРЕДАТЕЛЬСТВО = ПОЛНОЕ ОБНУЛЕНИЕ (модель хозяина 2026-11-23):
+                    # разглашение доверенного рушит доверие до 0, а не слегка.
+                    # Целое 0 в шкале 0..255 (раньше было float 0.0).
+                    tpair.trust = 0
         # Снимок ПОСЛЕ применения заряда: тогда состояние на момент события
         # включает и его собственный эффект — так честнее.
         self.snapshots.append({name: emo.state()

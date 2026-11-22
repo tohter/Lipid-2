@@ -22,7 +22,8 @@
 | `brain/simulator.py` | `brain` | 906 | brain/simulator.py — ЧЕРНОВИК симулятора Lipid-2. |  | 7 | 18 |  |
 | `brain/sleep.py` | `brain` | 700 | brain/sleep.py — SLEEP CYCLE: единственный код, где ОПЫТ получает право |  | 4 | 3 |  |
 | `brain/smart_search.py` | `brain` | 177 | brain/smart_search.py — УМНЫЙ ПОИСК (новый, изолированный). |  | 1 | 1 |  |
-| `brain/social_sim.py` | `brain` | 1445 | brain/social_sim.py — СОЦИАЛЬНЫЙ симулятор: ожидания, их нарушения, эмоции. |  | 3 | 10 |  |
+| `brain/social_boxes.py` | `brain` | 133 | brain/social_boxes.py — ЯЩИКИ (активные семантические контуры). |  | 1 | 1 |  |
+| `brain/social_sim.py` | `brain` | 1494 | brain/social_sim.py — СОЦИАЛЬНЫЙ симулятор: ожидания, их нарушения, эмоции. |  | 3 | 11 |  |
 | `brain/storyload.py` | `brain` | 297 | brain/storyload.py — витрина без имён рассказов в коде. |  | 1 | 1 |  |
 | `brain/synapses.py` | `brain` | 252 | brain/synapses.py — теневой слой СИНАПТИЧЕСКИХ дуг (подход босса). |  | 1 | 1 |  |
 | `brain/thinker.py` | `brain` | 367 | brain/thinker.py — ДОМАШНЯЯ ДУМАЛКА: поиск связи, а не угадывание ответа. |  | 1 | 2 |  |
@@ -140,6 +141,7 @@
 | `tests/test_simulator_contract.py` | `tests` | 162 | Контракт СИМУЛЯТОРА (brain/simulator.py) — механизм вывода «почему». |  | 0 | 1 |  |
 | `tests/test_sleep_contract.py` | `tests` | 747 | КОНТРАКТ SLEEP CYCLE (очередь memory.txt, п.23-доработка, P1). |  | 0 | 0 |  |
 | `tests/test_smart_search_contract.py` | `tests` | 110 | УМНЫЙ ПОИСК (brain/smart_search.py): вывод НЕЯВНЫХ связей из определений базы. |  | 0 | 0 |  |
+| `tests/test_social_boxes_contract.py` | `tests` | 219 | Контракт ЯЩИКОВ (активные семантические контуры) — модель хозяина 2026-11-23. |  | 0 | 0 |  |
 | `tests/test_social_live_contract.py` | `tests` | 244 | Три факта рассказа -> близость(1+2) и доверие(3) в ЖИВОМ пути. |  | 0 | 0 |  |
 | `tests/test_social_sim_contract.py` | `tests` | 236 | Контракт СОЦИАЛЬНОГО симулятора (brain/social_sim.py + brain/emotions.py). |  | 0 | 0 |  |
 | `tests/test_speaker_contract.py` | `tests` | 115 | КОНТРАКТ: ГОВОРИЛКА-КОНСТРУКТОР (кирпич №1 по плану советчиков). |  | 0 | 0 |  |
