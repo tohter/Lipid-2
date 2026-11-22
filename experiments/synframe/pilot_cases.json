@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "note": "Авторский структурированный контрольный набор; эти факты не являются результатом NLP. Ярлыки заданы определениями в PILOT_SUITE_PROTOCOL.md. Поля features — бинарные символические сигналы, без слов и лексикона.",
+  "frames": [
+    {
+      "id": "social_trust",
+      "classes": ["none", "tactlessness", "breach"],
+      "features": ["contract", "trust", "disclosure", "same_target", "after_contract", "public", "negated", "close"],
+      "cases": [
+        {"id":"s01","split":"train","label":"none","features":{}},
+        {"id":"s02","split":"train","label":"none","features":{"contract":1,"trust":1}},
+        {"id":"s03","split":"train","label":"none","features":{"contract":1,"trust":1,"disclosure":1,"same_target":1,"after_contract":1,"negated":1}},
+        {"id":"s04","split":"train","label":"tactlessness","features":{"trust":1,"disclosure":1,"same_target":1,"after_contract":1}},
+        {"id":"s05","split":"train","label":"tactlessness","features":{"trust":1,"disclosure":1,"same_target":1,"public":1}},
+        {"id":"s06","split":"train","label":"breach","features":{"contract":1,"trust":1,"disclosure":1,"same_target":1,"after_contract":1}},
+        {"id":"s07","split":"holdout","label":"none","features":{"contract":1,"trust":1,"disclosure":1,"same_target":1,"after_contract":1,"negated":1,"public":1}},
+        {"id":"s08","split":"holdout","label":"none","features":{"contract":1,"disclosure":1,"same_target":1,"after_contract":1}},
+        {"id":"s09","split":"holdout","label":"tactlessness","features":{"trust":1,"disclosure":1,"same_target":1,"after_contract":0,"close":1}},
+        {"id":"s10","split":"holdout","label":"tactlessness","features":{"trust":1,"disclosure":1,"same_target":1,"after_contract":0,"public":1,"close":1}},
+        {"id":"s11","split":"holdout","label":"breach","features":{"contract":1,"trust":1,"disclosure":1,"same_target":1,"after_contract":1,"close":1}},
+        {"id":"s12","split":"holdout","label":"breach","features":{"contract":1,"trust":1,"disclosure":1,"same_target":1,"after_contract":1,"public":1,"close":1}}
+      ],
+      "baseline": "negated disclosure => none; contract+trust+disclosure+same_target+after_contract => breach; otherwise trust+disclosure+same_target => tactlessness; else none"
+    },
+    {
+      "id": "causal_stop",
+      "classes": ["none", "plausible", "strong"],
+      "features": ["candidate_event", "causal_relation", "adjacent_before_stop", "same_process", "negated", "alternative_cause", "direct_effect"],
+      "cases": [
+        {"id":"c01","split":"train","label":"none","features":{}},
+        {"id":"c02","split":"train","label":"none","features":{"candidate_event":1,"adjacent_before_stop":1,"same_process":1}},
+        {"id":"c03","split":"train","label":"none","features":{"candidate_event":1,"causal_relation":1,"adjacent_before_stop":1,"same_process":1,"negated":1}},
+        {"id":"c04","split":"train","label":"plausible","features":{"candidate_event":1,"causal_relation":1,"same_process":1}},
+        {"id":"c05","split":"train","label":"plausible","features":{"candidate_event":1,"causal_relation":1,"adjacent_before_stop":1,"same_process":1,"alternative_cause":1}},
+        {"id":"c06","split":"train","label":"strong","features":{"candidate_event":1,"causal_relation":1,"adjacent_before_stop":1,"same_process":1,"direct_effect":1}},
+        {"id":"c07","split":"holdout","label":"none","features":{"candidate_event":1,"causal_relation":1,"adjacent_before_stop":1,"same_process":1,"direct_effect":1,"negated":1}},
+        {"id":"c08","split":"holdout","label":"none","features":{"candidate_event":1,"causal_relation":1,"adjacent_before_stop":1,"direct_effect":1}},
+        {"id":"c09","split":"holdout","label":"plausible","features":{"candidate_event":1,"causal_relation":1,"same_process":1,"alternative_cause":1}},
+        {"id":"c10","split":"holdout","label":"plausible","features":{"candidate_event":1,"causal_relation":1,"adjacent_before_stop":1,"same_process":1,"alternative_cause":1,"direct_effect":1}},
+        {"id":"c11","split":"holdout","label":"strong","features":{"candidate_event":1,"causal_relation":1,"adjacent_before_stop":1,"same_process":1,"direct_effect":1}},
+        {"id":"c12","split":"holdout","label":"strong","features":{"candidate_event":1,"causal_relation":1,"adjacent_before_stop":1,"same_process":1,"direct_effect":1,"alternative_cause":1}}
+      ],
+      "baseline": "negated or no candidate => none; causal_relation+same_process, but alternative_cause => plausible; without alternative cause, causal_relation+same_process+adjacent_before_stop+direct_effect => strong; otherwise plausible only when causal_relation and same_process, else none"
+    },
+    {
+      "id": "order_violation",
+      "classes": ["none", "weak", "strong"],
+      "features": ["expectation", "event", "same_actor", "after_expectation", "sensitive_target", "public", "negated"],
+      "cases": [
+        {"id":"o01","split":"train","label":"none","features":{}},
+        {"id":"o02","split":"train","label":"none","features":{"expectation":1,"event":1,"same_actor":1,"after_expectation":1,"negated":1}},
+        {"id":"o03","split":"train","label":"none","features":{"expectation":1,"event":1,"after_expectation":1,"sensitive_target":1}},
+        {"id":"o04","split":"train","label":"weak","features":{"event":1,"same_actor":1,"sensitive_target":1}},
+        {"id":"o05","split":"train","label":"weak","features":{"expectation":1,"event":1,"same_actor":1,"sensitive_target":1,"after_expectation":0}},
+        {"id":"o06","split":"train","label":"strong","features":{"expectation":1,"event":1,"same_actor":1,"after_expectation":1,"sensitive_target":1}},
+        {"id":"o07","split":"holdout","label":"none","features":{"expectation":1,"event":1,"same_actor":1,"after_expectation":1,"sensitive_target":1,"negated":1,"public":1}},
+        {"id":"o08","split":"holdout","label":"none","features":{"event":1,"same_actor":1,"public":1}},
+        {"id":"o09","split":"holdout","label":"weak","features":{"event":1,"same_actor":1,"sensitive_target":1,"public":1}},
+        {"id":"o10","split":"holdout","label":"weak","features":{"expectation":1,"event":1,"same_actor":1,"sensitive_target":1,"after_expectation":0,"public":1}},
+        {"id":"o11","split":"holdout","label":"strong","features":{"expectation":1,"event":1,"same_actor":1,"after_expectation":1,"sensitive_target":1,"public":1}},
+        {"id":"o12","split":"holdout","label":"strong","features":{"expectation":1,"event":1,"same_actor":1,"after_expectation":1,"sensitive_target":1}}
+      ],
+      "baseline": "negated or no event => none; same_actor+event+sensitive_target without all contract/order facts => weak; expectation+same_actor+event+sensitive_target+after_expectation => strong; otherwise none"
+    }
+  ]
+}

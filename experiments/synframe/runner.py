@@ -13,6 +13,7 @@ import re
 import sys
 from dataclasses import asdict
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -28,6 +29,7 @@ HERE = Path(__file__).resolve().parent
 CASES = HERE / "cases.json"
 CONFIG = HERE / "experiment_spec.json"
 WORLD_PATH = ROOT / "experiments" / "cat_canary_world.json"
+STORY_PATH = ROOT / "experiments" / "cat_canary_story.json"
 LEXICON = ROOT / "data" / "social" / "verb_classification.csv"
 MORPH = Morph
 
@@ -238,20 +240,35 @@ def _baseline(case: dict, world: dict, extracted: dict,
                 "social_explain_why": None}
 
     final = actions[-1]
-    script = [{"do": "agent", "name": name}
-              for name in sorted({e["subject"] for e in events if e.get("subject")})]
-    final_index = events.index(final)
+    # Mirror the data-driven social story's setup and timing, while supplying
+    # event and expectation records from this variant's actual extractor run.
+    # Expectations must be loaded before script execution (the simulator's
+    # documented contract), otherwise born_tick is later than early events.
+    story = _read_json(STORY_PATH)
+    setup = [d for d in story.get("script", [])
+             if d.get("do") in {"agent", "please"}]
+    script = list(setup) + [{"do": "ticks", "n": 2}]
     for index, ev in enumerate(events):
-        if index == final_index:
-            # The existing story places the measured interval between the
-            # violating event and the queried action. No ticks are inserted
-            # before the expectation is born, which would move born_tick past
-            # the event-order coordinate.
+        if index in (2, 3):
+            # Match cat_canary_story.json: 8 ticks from request to disclosure,
+            # then 8 ticks from disclosure to queried action. These positions
+            # are the fixed temporal slots in the baseline story template.
             script.append({"do": "ticks", "n": 8})
         script.append({"do": "event", "subject": ev["subject"],
                        "action": ev["action"], "obj": ev.get("obj", ""),
                        "text": ev.get("evidence", "")})
-    sim = SocialSimulator(world, script=script)
+    sim_world = json.loads(json.dumps(world))
+    sim_world["expectations"] = extracted["expectations"]
+    # The baseline derives relation evidence over the whole story, not one
+    # sentence at a time. Reuse its own derive_closeness rule on unioned
+    # extractor lemmas; this keeps relation inference within baseline logic.
+    from brain.social_sim import derive_closeness
+    all_lemmas = sorted({lemma for sf in extracted["sentences"]
+                         for lemma in (sf.content_lemmas or [])})
+    context = SimpleNamespace(content_lemmas=all_lemmas)
+    relation = derive_closeness(context, final["subject"], final.get("obj", ""))
+    sim = SocialSimulator(sim_world, closeness=relation.closeness,
+                          script=script)
     result = sim.why_acted(final["subject"], final["action"])
     direct = social_explain_why({**world, "events": events},
                                 final["subject"], final["action"])
@@ -303,7 +320,7 @@ def prepare() -> list[dict]:
 
 def main() -> int:
     results = prepare()
-    target = HERE / "baseline_results_v2.json"
+    target = HERE / "baseline_results_v3.json"
     target.write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n",
                       encoding="utf-8")
     # This is a machine-readable experiment artifact, not an interactive

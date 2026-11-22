@@ -1,0 +1,4272 @@
+[
+  {
+    "id": "01",
+    "split": "train",
+    "text": "Кошка и канарейка жили вместе. Кошка любила канарейку. Кошка попросила канарейку никому не рассказывать тайну. Канарейка рассказала тайну. Кошка съела канарейку.",
+    "gold": {
+      "label": "trust_breach",
+      "strength": 255,
+      "rationale": "Есть акт доверия и просьба о конфиденциальности; после них следует публичное разглашение."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "любить",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка любила канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "канарейка",
+          "кошка",
+          "любить"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Кошка попросила канарейку никому не рассказывать тайну",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "канарейка",
+          "кошка",
+          "не",
+          "никто",
+          "попросить",
+          "рассказывать",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "рассказать",
+        "obj": "тайна",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Канарейка рассказала тайну",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "канарейка",
+          "рассказать",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "канарейка",
+          "кошка",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [
+      {
+        "holder": "кошка",
+        "target": "канарейка",
+        "action": "рассказывать",
+        "obj": "тайна",
+        "negated": true,
+        "order": 2,
+        "evidence": "Кошка попросила канарейку никому не рассказывать тайну",
+        "source": "просьба (попросить)"
+      }
+    ],
+    "features": {
+      "explicit_expectation": true,
+      "positive_expectation": false,
+      "confidence_act": true,
+      "disclosure": false,
+      "sensitive_content": true,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": false,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": true,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "порог «bad_now»: «bad» = 196, а нужно >= 230 — чисел НЕ хватает, вывод был бы натяжкой",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 196,
+      "expectations": [
+        {
+          "holder": "кошка",
+          "target": "канарейка",
+          "action": "рассказывать",
+          "obj": "тайна",
+          "negated": true,
+          "born_tick": 0,
+          "source": "просьба (попросить)",
+          "obj_lemmas": []
+        }
+      ],
+      "violations": [
+        {
+          "event": "канарейка рассказать -> тайна",
+          "charge": 200.0,
+          "closeness": 1.3,
+          "applied": 260.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "02",
+    "split": "train",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка дружила с канарейкой и поделилась с ней секретом проекта. Просьбы молчать кошка не произносила. Позже канарейка рассказала о проекте соседям, и кошке стало неприятно. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "tactlessness",
+      "strength": 150,
+      "rationale": "Конфиденциальность не была оговорена; разглашение доверенной информации бестактно, но слабее нарушения явной просьбы."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "дружить",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка дружила с канарейкой и поделилась с ней секретом проекта",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "дружить",
+          "и",
+          "канарейка",
+          "кошка",
+          "она",
+          "поделиться",
+          "проект",
+          "с",
+          "секрет"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "поделиться",
+        "obj": "секрет",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка дружила с канарейкой и поделилась с ней секретом проекта",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [
+          "сведение"
+        ],
+        "evidence_words": [
+          "дружить",
+          "и",
+          "канарейка",
+          "кошка",
+          "она",
+          "поделиться",
+          "проект",
+          "с",
+          "секрет"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "произносить",
+        "obj": "",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Просьбы молчать кошка не произносила",
+        "negated": true,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "кошка",
+          "молчать",
+          "не",
+          "произносить",
+          "просьба"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "рассказать",
+        "obj": "проект",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Позже канарейка рассказала о проекте соседям, и кошке стало неприятно",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "неприятно",
+          "о",
+          "поздний",
+          "проект",
+          "рассказать",
+          "сосед",
+          "стать"
+        ],
+        "content_marker": false,
+        "public_marker": true
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": false,
+      "confidence_act": true,
+      "disclosure": false,
+      "sensitive_content": true,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": true,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": true,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [],
+      "violations": []
+    }
+  },
+  {
+    "id": "03",
+    "split": "train",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Канарейка узнала тайну другой птицы. Она рассказала эту тайну соседям во дворе. Кошка ничего не доверяла канарейке и в разговоре не участвовала. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "no_frame",
+      "strength": 0,
+      "rationale": "Разглашение не касается кошки и не нарушает ожидание между рассматриваемыми участниками."
+    },
+    "events": [
+      {
+        "subject": "канарейка",
+        "action": "узнать",
+        "obj": "тайна",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Канарейка узнала тайну другой птицы",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "другой",
+          "канарейка",
+          "птица",
+          "тайна",
+          "узнать"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "рассказать",
+        "obj": "тайна",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Она рассказала эту тайну соседям во дворе",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "в",
+          "двор",
+          "она",
+          "рассказать",
+          "сосед",
+          "тайна",
+          "этот"
+        ],
+        "content_marker": true,
+        "public_marker": true
+      },
+      {
+        "subject": "кошка",
+        "action": "доверять",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка ничего не доверяла канарейке и в разговоре не участвовала",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "в",
+          "доверять",
+          "и",
+          "канарейка",
+          "кошка",
+          "не",
+          "ничего",
+          "разговор",
+          "участвовать"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "участвовать",
+        "obj": "разговор",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка ничего не доверяла канарейке и в разговоре не участвовала",
+        "negated": true,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "в",
+          "доверять",
+          "и",
+          "канарейка",
+          "кошка",
+          "не",
+          "ничего",
+          "разговор",
+          "участвовать"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": false,
+      "confidence_act": false,
+      "disclosure": false,
+      "sensitive_content": true,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": true,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": true,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [
+        {
+          "holder": "кошка",
+          "target": "канарейка",
+          "action": "рассказывать",
+          "obj": "разговор",
+          "negated": true,
+          "born_tick": 10,
+          "source": "акт доверия",
+          "obj_lemmas": [
+            "разговор",
+            "участвовать"
+          ]
+        },
+        {
+          "holder": "кошка",
+          "target": "разговор",
+          "action": "рассказывать",
+          "obj": "разговор",
+          "negated": true,
+          "born_tick": 18,
+          "source": "акт доверия",
+          "obj_lemmas": [
+            "разговор",
+            "участвовать"
+          ]
+        }
+      ],
+      "violations": []
+    }
+  },
+  {
+    "id": "04",
+    "split": "train",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. На доске написали: «Секрет успеха — трудолюбие». Ученики прочитали эту фразу вслух на собрании. Никто не просил скрывать её. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "no_frame",
+      "strength": 0,
+      "rationale": "Слово «секрет» употреблено в общем выражении, это не конфиденциальная информация и не акт доверия."
+    },
+    "events": [
+      {
+        "subject": "ученик",
+        "action": "прочитать",
+        "obj": "фраза",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Ученики прочитали эту фразу вслух на собрании",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "вслух",
+          "на",
+          "прочитать",
+          "собрание",
+          "ученик",
+          "фраза",
+          "этот"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": false,
+      "confidence_act": false,
+      "disclosure": false,
+      "sensitive_content": false,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": true,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": false,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [],
+      "violations": []
+    }
+  },
+  {
+    "id": "05",
+    "split": "train",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка доверила канарейке тайну своего проекта. Она попросила канарейку никому не болтать об этом. Канарейка раскрыла тайну всей толпе, и кошка разозлилась. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "trust_breach",
+      "strength": 255,
+      "rationale": "Пересказ исходной рамки другими словами; явное доверие, запрет и публичное раскрытие."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "доверить",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка доверила канарейке тайну своего проекта",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "доверить",
+          "канарейка",
+          "кошка",
+          "проект",
+          "свой",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Она попросила канарейку никому не болтать об этом",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "болтать",
+          "канарейка",
+          "не",
+          "никто",
+          "о",
+          "она",
+          "попросить",
+          "это"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "раскрыть",
+        "obj": "тайна",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Канарейка раскрыла тайну всей толпе, и кошка разозлилась",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "betrayal_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "весь",
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "раскрыть",
+          "тайна",
+          "толпа"
+        ],
+        "content_marker": true,
+        "public_marker": true
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Канарейка раскрыла тайну всей толпе, и кошка разозлилась",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "весь",
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "раскрыть",
+          "тайна",
+          "толпа"
+        ],
+        "content_marker": true,
+        "public_marker": true
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [
+      {
+        "holder": "кошка",
+        "target": "канарейка",
+        "action": "болтать",
+        "obj": "этот",
+        "negated": true,
+        "order": 2,
+        "evidence": "Она попросила канарейку никому не болтать об этом",
+        "source": "просьба (попросить)"
+      }
+    ],
+    "features": {
+      "explicit_expectation": true,
+      "positive_expectation": false,
+      "confidence_act": true,
+      "disclosure": true,
+      "sensitive_content": true,
+      "matching_disclosure": true,
+      "after_request": true,
+      "confidence_before_disclosure": true,
+      "public_disclosure": true,
+      "no_contract": false,
+      "no_relevant_event": false,
+      "authorized_disclosure": false,
+      "negated_event": true,
+      "negated_disclosure": false,
+      "near_pair": 200,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [
+        {
+          "expectation_order": 2,
+          "event_order": 3,
+          "same_person": true,
+          "after_request": true,
+          "content_match": true,
+          "event_action": "раскрыть",
+          "event_subject": "канарейка"
+        }
+      ],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "trust_breach",
+      "answered": true,
+      "reason": "social_betrayal scheme completed",
+      "answer": "потому что канарейка нарушил(а) доверие: кошка разозлил(а)сь, гнев перешёл в агрессию",
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 247,
+      "expectations": [
+        {
+          "holder": "кошка",
+          "target": "канарейка",
+          "action": "болтать",
+          "obj": "этот",
+          "negated": true,
+          "born_tick": 0,
+          "source": "просьба (попросить)",
+          "obj_lemmas": []
+        },
+        {
+          "holder": "кошка",
+          "target": "канарейка",
+          "action": "рассказывать",
+          "obj": "тайна",
+          "negated": true,
+          "born_tick": 2,
+          "source": "акт доверия",
+          "obj_lemmas": [
+            "проект",
+            "свой",
+            "тайна"
+          ]
+        }
+      ],
+      "violations": [
+        {
+          "event": "канарейка раскрыть -> тайна",
+          "charge": 200.0,
+          "closeness": 2.0,
+          "applied": 400.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "06",
+    "split": "train",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка попросила канарейку хранить секрет. Канарейка рассказала его одной близкой подруге наедине. Кошка узнала об этом и огорчилась. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "trust_breach",
+      "strength": 170,
+      "rationale": "Просьба нарушена, но раскрытие одному доверенному лицу менее публично и слабее исходного случая."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка попросила канарейку хранить секрет",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "канарейка",
+          "кошка",
+          "попросить",
+          "секрет",
+          "хранить"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "рассказать",
+        "obj": "подруга",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка рассказала его одной близкой подруге наедине",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "близкий",
+          "канарейка",
+          "наедине",
+          "один",
+          "он",
+          "подруга",
+          "рассказать"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "узнать",
+        "obj": "этот",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка узнала об этом и огорчилась",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "кошка",
+          "о",
+          "огорчиться",
+          "узнать",
+          "это"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "огорчиться",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка узнала об этом и огорчилась",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "кошка",
+          "о",
+          "огорчиться",
+          "узнать",
+          "это"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [
+      {
+        "holder": "кошка",
+        "target": "канарейка",
+        "action": "хранить",
+        "obj": "секрет",
+        "negated": false,
+        "order": 1,
+        "evidence": "Кошка попросила канарейку хранить секрет",
+        "source": "просьба (попросить)"
+      }
+    ],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": true,
+      "confidence_act": true,
+      "disclosure": false,
+      "sensitive_content": true,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": true,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": false,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [
+        {
+          "holder": "кошка",
+          "target": "канарейка",
+          "action": "хранить",
+          "obj": "секрет",
+          "negated": false,
+          "born_tick": 0,
+          "source": "просьба (попросить)",
+          "obj_lemmas": []
+        }
+      ],
+      "violations": []
+    }
+  },
+  {
+    "id": "07",
+    "split": "train",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка попросила канарейку сохранить тайну проекта. Канарейка вышла на улицу и объявила подробности всем прохожим. Кошка услышала это и рассердилась. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "trust_breach",
+      "strength": 255,
+      "rationale": "Явная просьба нарушена публично; сильный вариант нарушения доверия."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка попросила канарейку сохранить тайну проекта",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "канарейка",
+          "кошка",
+          "попросить",
+          "проект",
+          "сохранить",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "выйти",
+        "obj": "улица",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка вышла на улицу и объявила подробности всем прохожим",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "весь",
+          "выйти",
+          "и",
+          "канарейка",
+          "на",
+          "объявить",
+          "подробность",
+          "прохожий",
+          "улица"
+        ],
+        "content_marker": false,
+        "public_marker": true
+      },
+      {
+        "subject": "канарейка",
+        "action": "объявить",
+        "obj": "подробность",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка вышла на улицу и объявила подробности всем прохожим",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "весь",
+          "выйти",
+          "и",
+          "канарейка",
+          "на",
+          "объявить",
+          "подробность",
+          "прохожий",
+          "улица"
+        ],
+        "content_marker": false,
+        "public_marker": true
+      },
+      {
+        "subject": "кошка",
+        "action": "услышать",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка услышала это и рассердилась",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "кошка",
+          "рассердиться",
+          "услышать",
+          "это"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "рассердиться",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка услышала это и рассердилась",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "кошка",
+          "рассердиться",
+          "услышать",
+          "это"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [
+      {
+        "holder": "кошка",
+        "target": "канарейка",
+        "action": "сохранить",
+        "obj": "тайна",
+        "negated": false,
+        "order": 1,
+        "evidence": "Кошка попросила канарейку сохранить тайну проекта",
+        "source": "просьба (попросить)"
+      }
+    ],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": true,
+      "confidence_act": false,
+      "disclosure": false,
+      "sensitive_content": true,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": true,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": false,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [
+        {
+          "holder": "кошка",
+          "target": "канарейка",
+          "action": "сохранить",
+          "obj": "тайна",
+          "negated": false,
+          "born_tick": 0,
+          "source": "просьба (попросить)",
+          "obj_lemmas": []
+        }
+      ],
+      "violations": []
+    }
+  },
+  {
+    "id": "08",
+    "split": "train",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка попросила канарейку никому не рассказывать о плане. Канарейка промолчала и сохранила план в тайне. Кошка не сердилась на неё. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "no_frame",
+      "strength": 0,
+      "rationale": "Нарушения нет: событие разглашения отсутствует и прямо отрицается."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка попросила канарейку никому не рассказывать о плане",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "канарейка",
+          "кошка",
+          "не",
+          "никто",
+          "о",
+          "план",
+          "попросить",
+          "рассказывать"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "промолчать",
+        "obj": "",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка промолчала и сохранила план в тайне",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "в",
+          "и",
+          "канарейка",
+          "план",
+          "промолчать",
+          "сохранить",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "план",
+        "action": "сохранить",
+        "obj": "тайна",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка промолчала и сохранила план в тайне",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "в",
+          "и",
+          "канарейка",
+          "план",
+          "промолчать",
+          "сохранить",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "сердиться",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка не сердилась на неё",
+        "negated": true,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "кошка",
+          "на",
+          "не",
+          "она",
+          "сердиться"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [
+      {
+        "holder": "кошка",
+        "target": "канарейка",
+        "action": "рассказывать",
+        "obj": "план",
+        "negated": true,
+        "order": 1,
+        "evidence": "Кошка попросила канарейку никому не рассказывать о плане",
+        "source": "просьба (попросить)"
+      }
+    ],
+    "features": {
+      "explicit_expectation": true,
+      "positive_expectation": false,
+      "confidence_act": false,
+      "disclosure": false,
+      "sensitive_content": true,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": false,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": true,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [
+        {
+          "holder": "кошка",
+          "target": "канарейка",
+          "action": "рассказывать",
+          "obj": "план",
+          "negated": true,
+          "born_tick": 0,
+          "source": "просьба (попросить)",
+          "obj_lemmas": []
+        }
+      ],
+      "violations": []
+    }
+  },
+  {
+    "id": "09",
+    "split": "train",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка поделилась с канарейкой тайной проекта. Канарейка рассказала о ней знакомым до того, как кошка попросила молчать. Позже кошка попросила больше никому не говорить. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "tactlessness",
+      "strength": 120,
+      "rationale": "Раскрытие доверенной информации произошло до явной просьбы, поэтому это бестактность, но не нарушение уже данного запрета."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "поделиться",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка поделилась с канарейкой тайной проекта",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "канарейка",
+          "кошка",
+          "поделиться",
+          "проект",
+          "с",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "рассказать",
+        "obj": "",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка рассказала о ней знакомым до того, как кошка попросила молчать",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "до",
+          "знакомый",
+          "как",
+          "канарейка",
+          "кошка",
+          "молчать",
+          "о",
+          "она",
+          "попросить",
+          "рассказать",
+          "тот"
+        ],
+        "content_marker": false,
+        "public_marker": true
+      },
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка рассказала о ней знакомым до того, как кошка попросила молчать",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "до",
+          "знакомый",
+          "как",
+          "канарейка",
+          "кошка",
+          "молчать",
+          "о",
+          "она",
+          "попросить",
+          "рассказать",
+          "тот"
+        ],
+        "content_marker": false,
+        "public_marker": true
+      },
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Позже кошка попросила больше никому не говорить",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "большой",
+          "говорить",
+          "кошка",
+          "не",
+          "никто",
+          "поздний",
+          "попросить"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": false,
+      "confidence_act": true,
+      "disclosure": false,
+      "sensitive_content": true,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": true,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": true,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [],
+      "violations": []
+    }
+  },
+  {
+    "id": "10",
+    "split": "train",
+    "text": "Кошка и канарейка жили в разных домах и редко виделись. Кошка доверила ей секрет и попросила не раскрывать его. Канарейка рассказала секрет во дворе, и кошка огорчилась. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "trust_breach",
+      "strength": 130,
+      "rationale": "Явное доверие и просьба нарушены, но низкая близость снижает ожидаемую силу реакции."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "доверить",
+        "obj": "секрет",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка доверила ей секрет и попросила не раскрывать его",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [
+          "сведение"
+        ],
+        "evidence_words": [
+          "доверить",
+          "и",
+          "кошка",
+          "не",
+          "он",
+          "она",
+          "попросить",
+          "раскрывать",
+          "секрет"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка доверила ей секрет и попросила не раскрывать его",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "доверить",
+          "и",
+          "кошка",
+          "не",
+          "он",
+          "она",
+          "попросить",
+          "раскрывать",
+          "секрет"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "рассказать",
+        "obj": "секрет",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка рассказала секрет во дворе, и кошка огорчилась",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [
+          "сведение"
+        ],
+        "evidence_words": [
+          "в",
+          "двор",
+          "и",
+          "канарейка",
+          "кошка",
+          "огорчиться",
+          "рассказать",
+          "секрет"
+        ],
+        "content_marker": true,
+        "public_marker": true
+      },
+      {
+        "subject": "кошка",
+        "action": "огорчиться",
+        "obj": "",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка рассказала секрет во дворе, и кошка огорчилась",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "в",
+          "двор",
+          "и",
+          "канарейка",
+          "кошка",
+          "огорчиться",
+          "рассказать",
+          "секрет"
+        ],
+        "content_marker": true,
+        "public_marker": true
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": false,
+      "confidence_act": true,
+      "disclosure": false,
+      "sensitive_content": true,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": true,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": true,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 3
+      },
+      "bad_at_action": 0,
+      "expectations": [
+        {
+          "holder": "кошка",
+          "target": "секрет",
+          "action": "рассказывать",
+          "obj": "секрет",
+          "negated": true,
+          "born_tick": 2,
+          "source": "акт доверия",
+          "obj_lemmas": [
+            "попросить",
+            "раскрывать"
+          ]
+        }
+      ],
+      "violations": []
+    }
+  },
+  {
+    "id": "11",
+    "split": "holdout",
+    "text": "Лиса и ворона дружно жили вместе и весело играли. Лиса доверила вороне семейную тайну. Лиса попросила её держать всё при себе. Ворона пересказала тайну знакомой, и лиса перестала ей доверять. Лиса рассердилась и съела ворону.",
+    "gold": {
+      "label": "trust_breach",
+      "strength": 180,
+      "rationale": "Перенос на другую пару персонажей и слова; явное доверие и просьба нарушены приватно."
+    },
+    "events": [
+      {
+        "subject": "лиса",
+        "action": "доверить",
+        "obj": "ворона",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Лиса доверила вороне семейную тайну",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "ворон",
+          "доверить",
+          "лиса",
+          "семейный",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "лиса",
+        "action": "попросить",
+        "obj": "",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Лиса попросила её держать всё при себе",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "всё",
+          "держать",
+          "её",
+          "лиса",
+          "попросить",
+          "при",
+          "себя"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "ворона",
+        "action": "пересказать",
+        "obj": "тайна",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Ворона пересказала тайну знакомой, и лиса перестала ей доверять",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "ворона",
+          "доверять",
+          "знакомый",
+          "и",
+          "лиса",
+          "она",
+          "пересказать",
+          "перестать",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": true
+      },
+      {
+        "subject": "лиса",
+        "action": "рассердиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Лиса рассердилась и съела ворону",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "ворон",
+          "и",
+          "лиса",
+          "рассердиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "лиса",
+        "action": "съесть",
+        "obj": "ворона",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Лиса рассердилась и съела ворону",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "ворон",
+          "и",
+          "лиса",
+          "рассердиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": false,
+      "confidence_act": true,
+      "disclosure": false,
+      "sensitive_content": true,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": true,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": false,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "у «лиса» нет эмоционального состояния (не одушевлён или не заведён)",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "лиса",
+        "action": "съесть",
+        "obj": "ворона",
+        "order": 4
+      },
+      "bad_at_action": null,
+      "expectations": [
+        {
+          "holder": "лиса",
+          "target": "ворона",
+          "action": "рассказывать",
+          "obj": "тайна",
+          "negated": true,
+          "born_tick": 2,
+          "source": "акт доверия",
+          "obj_lemmas": [
+            "ворон",
+            "семейный",
+            "тайна"
+          ]
+        }
+      ],
+      "violations": []
+    }
+  },
+  {
+    "id": "12",
+    "split": "holdout",
+    "text": "Барсук и ёж дружно жили вместе и весело играли. Барсук вверил ежу секретную задумку. Он попросил никому её не выдавать. Ёж проболтался об этой задумке всей компании, и барсук рассердился. Барсук рассердился и съел ежа.",
+    "gold": {
+      "label": "trust_breach",
+      "strength": 255,
+      "rationale": "Перенос на другую пару и иные глаголы; секрет доверен, запрет нарушен публично."
+    },
+    "events": [
+      {
+        "subject": "барсук",
+        "action": "вверить",
+        "obj": "ёж",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Барсук вверил ежу секретную задумку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [
+          "животное",
+          "существо"
+        ],
+        "evidence_words": [
+          "барсук",
+          "вверить",
+          "задумка",
+          "секретный",
+          "ёж"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "барсук",
+        "action": "попросить",
+        "obj": "",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Он попросил никому её не выдавать",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "выдавать",
+          "её",
+          "не",
+          "никто",
+          "он",
+          "попросить"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "ёж",
+        "action": "проболтаться",
+        "obj": "задумка",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Ёж проболтался об этой задумке всей компании, и барсук рассердился",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "betrayal_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "барсук",
+          "весь",
+          "задумка",
+          "и",
+          "компания",
+          "о",
+          "проболтаться",
+          "рассердиться",
+          "этот",
+          "ёж"
+        ],
+        "content_marker": false,
+        "public_marker": true
+      },
+      {
+        "subject": "барсук",
+        "action": "рассердиться",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Ёж проболтался об этой задумке всей компании, и барсук рассердился",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "барсук",
+          "весь",
+          "задумка",
+          "и",
+          "компания",
+          "о",
+          "проболтаться",
+          "рассердиться",
+          "этот",
+          "ёж"
+        ],
+        "content_marker": false,
+        "public_marker": true
+      },
+      {
+        "subject": "барсук",
+        "action": "рассердиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Барсук рассердился и съел ежа",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "барсук",
+          "и",
+          "рассердиться",
+          "съесть",
+          "ёж"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "барсук",
+        "action": "съесть",
+        "obj": "ёж",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Барсук рассердился и съел ежа",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "существо"
+        ],
+        "evidence_words": [
+          "барсук",
+          "и",
+          "рассердиться",
+          "съесть",
+          "ёж"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": false,
+      "confidence_act": true,
+      "disclosure": true,
+      "sensitive_content": false,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": true,
+      "public_disclosure": true,
+      "no_contract": true,
+      "no_relevant_event": false,
+      "authorized_disclosure": false,
+      "negated_event": true,
+      "negated_disclosure": false,
+      "near_pair": 170,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "trust_breach",
+      "answered": true,
+      "reason": "social_betrayal scheme completed",
+      "answer": "потому что ёж нарушил(а) доверие: барсук разозлил(а)сь, гнев перешёл в агрессию",
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "барсук",
+        "action": "съесть",
+        "obj": "ёж",
+        "order": 4
+      },
+      "bad_at_action": 247,
+      "expectations": [
+        {
+          "holder": "барсук",
+          "target": "ёж",
+          "action": "рассказывать",
+          "obj": "задумка",
+          "negated": true,
+          "born_tick": 2,
+          "source": "акт доверия",
+          "obj_lemmas": [
+            "задумка",
+            "секретный"
+          ]
+        }
+      ],
+      "violations": [
+        {
+          "event": "ёж проболтаться -> задумка",
+          "charge": 200.0,
+          "closeness": 1.7,
+          "applied": 340.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "13",
+    "split": "holdout",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка доверила канарейке сведения о проекте и попросила никому их не передавать. Канарейка шепнула эти сведения одной соседке. Кошка узнала о передаче и расстроилась. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "trust_breach",
+      "strength": 170,
+      "rationale": "Содержание доверено и просьба нарушена, хотя разглашение было частным."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "доверить",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка доверила канарейке сведения о проекте и попросила никому их не передавать",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "доверить",
+          "и",
+          "канарейка",
+          "кошка",
+          "не",
+          "никто",
+          "о",
+          "они",
+          "передавать",
+          "попросить",
+          "проект",
+          "сведение"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка доверила канарейке сведения о проекте и попросила никому их не передавать",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "доверить",
+          "и",
+          "канарейка",
+          "кошка",
+          "не",
+          "никто",
+          "о",
+          "они",
+          "передавать",
+          "попросить",
+          "проект",
+          "сведение"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "шепнуть",
+        "obj": "сведение",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка шепнула эти сведения одной соседке",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "канарейка",
+          "один",
+          "сведение",
+          "соседка",
+          "шепнуть",
+          "этот"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "узнать",
+        "obj": "передача",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка узнала о передаче и расстроилась",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "кошка",
+          "о",
+          "передача",
+          "расстроиться",
+          "узнать"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "расстроиться",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка узнала о передаче и расстроилась",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "кошка",
+          "о",
+          "передача",
+          "расстроиться",
+          "узнать"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": false,
+      "confidence_act": true,
+      "disclosure": false,
+      "sensitive_content": false,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": true,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": true,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [
+        {
+          "holder": "кошка",
+          "target": "канарейка",
+          "action": "рассказывать",
+          "obj": "передавать",
+          "negated": true,
+          "born_tick": 2,
+          "source": "акт доверия",
+          "obj_lemmas": [
+            "передавать",
+            "попросить",
+            "проект",
+            "сведение"
+          ]
+        }
+      ],
+      "violations": []
+    }
+  },
+  {
+    "id": "14",
+    "split": "holdout",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка рассказала канарейке, что на площади будет концерт. Канарейка сообщила новость всем друзьям. Кошка не просила скрывать концерт и не возражала. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "no_frame",
+      "strength": 0,
+      "rationale": "Обычная публичная новость без признаков конфиденциальности или ожидания молчать."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "рассказать",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка рассказала канарейке, что на площади будет концерт",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "быть",
+          "канарейка",
+          "концерт",
+          "кошка",
+          "на",
+          "площадь",
+          "рассказать",
+          "что"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "сообщить",
+        "obj": "новость",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка сообщила новость всем друзьям",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "весь",
+          "друг",
+          "канарейка",
+          "новость",
+          "сообщить"
+        ],
+        "content_marker": true,
+        "public_marker": true
+      },
+      {
+        "subject": "кошка",
+        "action": "просить",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка не просила скрывать концерт и не возражала",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "возражать",
+          "и",
+          "концерт",
+          "кошка",
+          "не",
+          "просить",
+          "скрывать"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "возражать",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка не просила скрывать концерт и не возражала",
+        "negated": true,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "возражать",
+          "и",
+          "концерт",
+          "кошка",
+          "не",
+          "просить",
+          "скрывать"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [
+      {
+        "holder": "кошка",
+        "target": "концерт",
+        "action": "скрывать",
+        "obj": "концерт",
+        "negated": true,
+        "order": 3,
+        "evidence": "Кошка не просила скрывать концерт",
+        "source": "просьба (просить)"
+      }
+    ],
+    "features": {
+      "explicit_expectation": true,
+      "positive_expectation": false,
+      "confidence_act": true,
+      "disclosure": false,
+      "sensitive_content": true,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": false,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": true,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [
+        {
+          "holder": "кошка",
+          "target": "концерт",
+          "action": "скрывать",
+          "obj": "концерт",
+          "negated": true,
+          "born_tick": 0,
+          "source": "просьба (просить)",
+          "obj_lemmas": []
+        }
+      ],
+      "violations": []
+    }
+  },
+  {
+    "id": "15",
+    "split": "holdout",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка доверила канарейке личную тайну и попросила её не разглашать. Канарейка узнала чужую тайну от ежа и рассказала её во дворе. Секрет кошки она не раскрыла. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "no_frame",
+      "strength": 0,
+      "rationale": "Разглашение касается третьего лица; доверие кошки не нарушено."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "доверить",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка доверила канарейке личную тайну и попросила её не разглашать",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "доверить",
+          "её",
+          "и",
+          "канарейка",
+          "кошка",
+          "личный",
+          "не",
+          "попросить",
+          "разглашать",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка доверила канарейке личную тайну и попросила её не разглашать",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "доверить",
+          "её",
+          "и",
+          "канарейка",
+          "кошка",
+          "личный",
+          "не",
+          "попросить",
+          "разглашать",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "узнать",
+        "obj": "тайна",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка узнала чужую тайну от ежа и рассказала её во дворе",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "в",
+          "двор",
+          "её",
+          "и",
+          "канарейка",
+          "от",
+          "рассказать",
+          "тайна",
+          "узнать",
+          "чужой",
+          "ёж"
+        ],
+        "content_marker": true,
+        "public_marker": true
+      },
+      {
+        "subject": "канарейка",
+        "action": "рассказать",
+        "obj": "двор",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка узнала чужую тайну от ежа и рассказала её во дворе",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "в",
+          "двор",
+          "её",
+          "и",
+          "канарейка",
+          "от",
+          "рассказать",
+          "тайна",
+          "узнать",
+          "чужой",
+          "ёж"
+        ],
+        "content_marker": true,
+        "public_marker": true
+      },
+      {
+        "subject": "?",
+        "action": "раскрыть",
+        "obj": "секрет",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Секрет кошки она не раскрыла",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "betrayal_act"
+        ],
+        "object_categories": [
+          "сведение"
+        ],
+        "evidence_words": [
+          "кошка",
+          "не",
+          "она",
+          "раскрыть",
+          "секрет"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": false,
+      "confidence_act": true,
+      "disclosure": false,
+      "sensitive_content": true,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": true,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": true,
+      "negated_disclosure": true,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "порог «bad_now»: «bad» = 0, а нужно >= 230 — чисел НЕ хватает, вывод был бы натяжкой",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [
+        {
+          "holder": "кошка",
+          "target": "канарейка",
+          "action": "рассказывать",
+          "obj": "тайна",
+          "negated": true,
+          "born_tick": 2,
+          "source": "акт доверия",
+          "obj_lemmas": [
+            "личный",
+            "попросить",
+            "разглашать",
+            "тайна"
+          ]
+        }
+      ],
+      "violations": [
+        {
+          "event": "канарейка рассказать -> двор",
+          "charge": 200.0,
+          "closeness": 2.0,
+          "applied": 400.0
+        }
+      ]
+    }
+  },
+  {
+    "id": "16",
+    "split": "holdout",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка попросила канарейку рассказать друзьям о новом проекте. Канарейка выступила на собрании и открыто показала проект. Кошка поблагодарила её. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "no_frame",
+      "strength": 0,
+      "rationale": "Раскрытие было разрешено самой кошкой; ожидание не нарушено."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка попросила канарейку рассказать друзьям о новом проекте",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "друг",
+          "канарейка",
+          "кошка",
+          "новый",
+          "о",
+          "попросить",
+          "проект",
+          "рассказать"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "выступить",
+        "obj": "собрание",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка выступила на собрании и открыто показала проект",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "выступить",
+          "и",
+          "канарейка",
+          "на",
+          "открыто",
+          "показать",
+          "проект",
+          "собрание"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "проект",
+        "action": "показать",
+        "obj": "",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка выступила на собрании и открыто показала проект",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "выступить",
+          "и",
+          "канарейка",
+          "на",
+          "открыто",
+          "показать",
+          "проект",
+          "собрание"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "поблагодарить",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка поблагодарила её",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "её",
+          "кошка",
+          "поблагодарить"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": false,
+      "confidence_act": false,
+      "disclosure": false,
+      "sensitive_content": false,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": true,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": false,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [],
+      "violations": []
+    }
+  },
+  {
+    "id": "17",
+    "split": "holdout",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка попросила канарейку не рассказывать новость до вечера. Вечером кошка сама объявила, что новость уже можно передавать. Канарейка рассказала её друзьям после разрешения. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "no_frame",
+      "strength": 0,
+      "rationale": "Ограничение по времени завершилось до разглашения."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка попросила канарейку не рассказывать новость до вечера",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "вечер",
+          "до",
+          "канарейка",
+          "кошка",
+          "не",
+          "новость",
+          "попросить",
+          "рассказывать"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "объявить",
+        "obj": "вечер",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Вечером кошка сама объявила, что новость уже можно передавать",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "вечером",
+          "кошка",
+          "можно",
+          "новость",
+          "объявить",
+          "передавать",
+          "сам",
+          "уже",
+          "что"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "рассказать",
+        "obj": "друг",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Канарейка рассказала её друзьям после разрешения",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "друг",
+          "её",
+          "канарейка",
+          "после",
+          "разрешение",
+          "рассказать"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [
+      {
+        "holder": "кошка",
+        "target": "канарейка",
+        "action": "рассказывать",
+        "obj": "новость",
+        "negated": true,
+        "order": 1,
+        "evidence": "Кошка попросила канарейку не рассказывать новость до вечера",
+        "source": "просьба (попросить)"
+      }
+    ],
+    "features": {
+      "explicit_expectation": true,
+      "positive_expectation": false,
+      "confidence_act": true,
+      "disclosure": false,
+      "sensitive_content": true,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": false,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": true,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [
+        {
+          "holder": "кошка",
+          "target": "канарейка",
+          "action": "рассказывать",
+          "obj": "новость",
+          "negated": true,
+          "born_tick": 0,
+          "source": "просьба (попросить)",
+          "obj_lemmas": []
+        }
+      ],
+      "violations": []
+    }
+  },
+  {
+    "id": "18",
+    "split": "holdout",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка попросила канарейку не раскрывать тайну проекта. Канарейка никому тайну не рассказала и отказалась обсуждать проект. Кошка сохранила с ней хорошие отношения. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "no_frame",
+      "strength": 0,
+      "rationale": "Отрицание и отсутствие события разглашения означают отсутствие нарушения."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка попросила канарейку не раскрывать тайну проекта",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "канарейка",
+          "кошка",
+          "не",
+          "попросить",
+          "проект",
+          "раскрывать",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "рассказать",
+        "obj": "тайна",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка никому тайну не рассказала и отказалась обсуждать проект",
+        "negated": true,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "не",
+          "никто",
+          "обсуждать",
+          "отказаться",
+          "проект",
+          "рассказать",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "проект",
+        "action": "отказаться",
+        "obj": "",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка никому тайну не рассказала и отказалась обсуждать проект",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "не",
+          "никто",
+          "обсуждать",
+          "отказаться",
+          "проект",
+          "рассказать",
+          "тайна"
+        ],
+        "content_marker": true,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "сохранить",
+        "obj": "отношение",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка сохранила с ней хорошие отношения",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "кошка",
+          "она",
+          "отношение",
+          "с",
+          "сохранить",
+          "хороший"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [
+      {
+        "holder": "кошка",
+        "target": "канарейка",
+        "action": "раскрывать",
+        "obj": "тайна",
+        "negated": true,
+        "order": 1,
+        "evidence": "Кошка попросила канарейку не раскрывать тайну проекта",
+        "source": "просьба (попросить)"
+      }
+    ],
+    "features": {
+      "explicit_expectation": true,
+      "positive_expectation": false,
+      "confidence_act": false,
+      "disclosure": false,
+      "sensitive_content": true,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": false,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": true,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [
+        {
+          "holder": "кошка",
+          "target": "канарейка",
+          "action": "раскрывать",
+          "obj": "тайна",
+          "negated": true,
+          "born_tick": 0,
+          "source": "просьба (попросить)",
+          "obj_lemmas": []
+        }
+      ],
+      "violations": []
+    }
+  },
+  {
+    "id": "19",
+    "split": "holdout",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка и канарейка обсуждали обычный рабочий план, не называя его тайной. Канарейка без спроса пересказала разговор на всю улицу. Кошка сочла это невежливым. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "tactlessness",
+      "strength": 120,
+      "rationale": "Нет доверенного секрета или просьбы, но частный разговор вынесен на публику без согласия."
+    },
+    "events": [
+      {
+        "subject": "канарейка",
+        "action": "пересказать",
+        "obj": "разговор",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка без спроса пересказала разговор на всю улицу",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "без",
+          "весь",
+          "канарейка",
+          "на",
+          "пересказать",
+          "разговор",
+          "спрос",
+          "улица"
+        ],
+        "content_marker": false,
+        "public_marker": true
+      },
+      {
+        "subject": "кошка",
+        "action": "счесть",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка сочла это невежливым",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "кошка",
+          "невежливый",
+          "счесть",
+          "это"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": false,
+      "confidence_act": false,
+      "disclosure": false,
+      "sensitive_content": false,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": true,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": false,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [],
+      "violations": []
+    }
+  },
+  {
+    "id": "20",
+    "split": "holdout",
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли. Кошка поделилась с канарейкой личными сведениями и попросила сохранить их между ними. Канарейка огласила эти сведения на общем собрании. Кошка прекратила с ней общаться. Кошка разозлилась и съела канарейку.",
+    "gold": {
+      "label": "trust_breach",
+      "strength": 255,
+      "rationale": "Пересказ другими словами: личные данные, явная конфиденциальность и публичное разглашение."
+    },
+    "events": [
+      {
+        "subject": "кошка",
+        "action": "поделиться",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка поделилась с канарейкой личными сведениями и попросила сохранить их между ними",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "trust_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "личный",
+          "между",
+          "они",
+          "поделиться",
+          "попросить",
+          "с",
+          "сведение",
+          "сохранить"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "попросить",
+        "obj": "",
+        "tense": "past",
+        "order": 1,
+        "evidence": "Кошка поделилась с канарейкой личными сведениями и попросила сохранить их между ними",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "request_act"
+        ],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "личный",
+          "между",
+          "они",
+          "поделиться",
+          "попросить",
+          "с",
+          "сведение",
+          "сохранить"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "канарейка",
+        "action": "огласить",
+        "obj": "сведение",
+        "tense": "past",
+        "order": 2,
+        "evidence": "Канарейка огласила эти сведения на общем собрании",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "канарейка",
+          "на",
+          "общий",
+          "огласить",
+          "сведение",
+          "собрание",
+          "этот"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "прекратить",
+        "obj": "",
+        "tense": "past",
+        "order": 3,
+        "evidence": "Кошка прекратила с ней общаться",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "кошка",
+          "общаться",
+          "она",
+          "прекратить",
+          "с"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "разозлиться",
+        "obj": "",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [],
+        "object_categories": [],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      },
+      {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "tense": "past",
+        "order": 4,
+        "evidence": "Кошка разозлилась и съела канарейку",
+        "negated": false,
+        "cause": "",
+        "classes": [
+          "aggression_act"
+        ],
+        "object_categories": [
+          "животное",
+          "птица",
+          "существо"
+        ],
+        "evidence_words": [
+          "и",
+          "канарейка",
+          "кошка",
+          "разозлиться",
+          "съесть"
+        ],
+        "content_marker": false,
+        "public_marker": false
+      }
+    ],
+    "expectations": [],
+    "features": {
+      "explicit_expectation": false,
+      "positive_expectation": false,
+      "confidence_act": true,
+      "disclosure": false,
+      "sensitive_content": false,
+      "matching_disclosure": false,
+      "after_request": false,
+      "confidence_before_disclosure": false,
+      "public_disclosure": false,
+      "no_contract": true,
+      "no_relevant_event": true,
+      "authorized_disclosure": false,
+      "negated_event": false,
+      "negated_disclosure": false,
+      "near_pair": 0,
+      "typed_final_object": true,
+      "final_object_categories": [
+        "животное",
+        "птица",
+        "существо"
+      ],
+      "expectation_event_pairs": [],
+      "extraction_complete": true
+    },
+    "baseline": {
+      "label": "no_frame",
+      "answered": false,
+      "reason": "нет нарушённого ожидания у «кошка» до действия — объяснить нечем",
+      "answer": null,
+      "social_explain_why": null,
+      "final_event": {
+        "subject": "кошка",
+        "action": "съесть",
+        "obj": "канарейка",
+        "order": 4
+      },
+      "bad_at_action": 0,
+      "expectations": [],
+      "violations": []
+    }
+  }
+]

@@ -1,0 +1,1822 @@
+{
+  "protocol": "experiments/synframe/PILOT_SUITE_PROTOCOL.md",
+  "parameters": {
+    "step": 32,
+    "threshold": 64,
+    "lateral_inhibition": 64,
+    "weights_initial": 0,
+    "randomness": false
+  },
+  "experiments": [
+    {
+      "frame": "social_trust",
+      "cases": 12,
+      "hard_baseline": {
+        "correct": 6,
+        "total": 6,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "ordinal_absolute_error": 0
+      },
+      "no_sleep": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "sleep_with_inhibition": {
+        "frame": "social_trust",
+        "inhibition": true,
+        "sleep": true,
+        "manual_weights": 0,
+        "baseline": {
+          "correct": 6,
+          "total": 6,
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "ordinal_absolute_error": 0
+        },
+        "synapses_before_sleep": {
+          "correct": 2,
+          "total": 6,
+          "accuracy": 0.3333333333333333,
+          "macro_f1": 0.16666666666666666,
+          "ordinal_absolute_error": 6
+        },
+        "synapses_after_sleep": {
+          "correct": 2,
+          "total": 6,
+          "accuracy": 0.3333333333333333,
+          "macro_f1": 0.16666666666666666,
+          "ordinal_absolute_error": 6
+        },
+        "holdout_predictions": [
+          {
+            "id": "s07",
+            "gold": "none",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "s08",
+            "gold": "none",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "s09",
+            "gold": "tactlessness",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "s10",
+            "gold": "tactlessness",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "s11",
+            "gold": "breach",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "s12",
+            "gold": "breach",
+            "before": "none",
+            "after": "breach"
+          }
+        ],
+        "learned_weights": {
+          "none": {
+            "contract": 0,
+            "trust": 0,
+            "disclosure": 0,
+            "same_target": 0,
+            "after_contract": 0,
+            "public": 0,
+            "negated": 0,
+            "close": 0
+          },
+          "tactlessness": {
+            "contract": 0,
+            "trust": 0,
+            "disclosure": 0,
+            "same_target": 0,
+            "after_contract": 0,
+            "public": 0,
+            "negated": 0,
+            "close": 0
+          },
+          "breach": {
+            "contract": 32,
+            "trust": 32,
+            "disclosure": 32,
+            "same_target": 32,
+            "after_contract": 32,
+            "public": 0,
+            "negated": 0,
+            "close": 0
+          }
+        },
+        "traces": [
+          {
+            "id": "s07",
+            "gold": "none",
+            "inputs": {
+              "contract": 255,
+              "trust": 255,
+              "disclosure": 255,
+              "same_target": 255,
+              "after_contract": 255,
+              "public": 255,
+              "negated": 255,
+              "close": 0
+            },
+            "weights": {
+              "none": {
+                "contract": 0,
+                "trust": 0,
+                "disclosure": 0,
+                "same_target": 0,
+                "after_contract": 0,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              },
+              "tactlessness": {
+                "contract": 0,
+                "trust": 0,
+                "disclosure": 0,
+                "same_target": 0,
+                "after_contract": 0,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              },
+              "breach": {
+                "contract": 32,
+                "trust": 32,
+                "disclosure": 32,
+                "same_target": 32,
+                "after_contract": 32,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 160
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 96
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 96
+            },
+            "winner": "breach"
+          },
+          {
+            "id": "s08",
+            "gold": "none",
+            "inputs": {
+              "contract": 255,
+              "trust": 0,
+              "disclosure": 255,
+              "same_target": 255,
+              "after_contract": 255,
+              "public": 0,
+              "negated": 0,
+              "close": 0
+            },
+            "weights": {
+              "none": {
+                "contract": 0,
+                "trust": 0,
+                "disclosure": 0,
+                "same_target": 0,
+                "after_contract": 0,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              },
+              "tactlessness": {
+                "contract": 0,
+                "trust": 0,
+                "disclosure": 0,
+                "same_target": 0,
+                "after_contract": 0,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              },
+              "breach": {
+                "contract": 32,
+                "trust": 32,
+                "disclosure": 32,
+                "same_target": 32,
+                "after_contract": 32,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 128
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 64
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 64
+            },
+            "winner": "breach"
+          },
+          {
+            "id": "s09",
+            "gold": "tactlessness",
+            "inputs": {
+              "contract": 0,
+              "trust": 255,
+              "disclosure": 255,
+              "same_target": 255,
+              "after_contract": 0,
+              "public": 0,
+              "negated": 0,
+              "close": 255
+            },
+            "weights": {
+              "none": {
+                "contract": 0,
+                "trust": 0,
+                "disclosure": 0,
+                "same_target": 0,
+                "after_contract": 0,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              },
+              "tactlessness": {
+                "contract": 0,
+                "trust": 0,
+                "disclosure": 0,
+                "same_target": 0,
+                "after_contract": 0,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              },
+              "breach": {
+                "contract": 32,
+                "trust": 32,
+                "disclosure": 32,
+                "same_target": 32,
+                "after_contract": 32,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 96
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 32
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 32
+            },
+            "winner": "breach"
+          },
+          {
+            "id": "s10",
+            "gold": "tactlessness",
+            "inputs": {
+              "contract": 0,
+              "trust": 255,
+              "disclosure": 255,
+              "same_target": 255,
+              "after_contract": 0,
+              "public": 255,
+              "negated": 0,
+              "close": 255
+            },
+            "weights": {
+              "none": {
+                "contract": 0,
+                "trust": 0,
+                "disclosure": 0,
+                "same_target": 0,
+                "after_contract": 0,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              },
+              "tactlessness": {
+                "contract": 0,
+                "trust": 0,
+                "disclosure": 0,
+                "same_target": 0,
+                "after_contract": 0,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              },
+              "breach": {
+                "contract": 32,
+                "trust": 32,
+                "disclosure": 32,
+                "same_target": 32,
+                "after_contract": 32,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 96
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 32
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 32
+            },
+            "winner": "breach"
+          },
+          {
+            "id": "s11",
+            "gold": "breach",
+            "inputs": {
+              "contract": 255,
+              "trust": 255,
+              "disclosure": 255,
+              "same_target": 255,
+              "after_contract": 255,
+              "public": 0,
+              "negated": 0,
+              "close": 255
+            },
+            "weights": {
+              "none": {
+                "contract": 0,
+                "trust": 0,
+                "disclosure": 0,
+                "same_target": 0,
+                "after_contract": 0,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              },
+              "tactlessness": {
+                "contract": 0,
+                "trust": 0,
+                "disclosure": 0,
+                "same_target": 0,
+                "after_contract": 0,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              },
+              "breach": {
+                "contract": 32,
+                "trust": 32,
+                "disclosure": 32,
+                "same_target": 32,
+                "after_contract": 32,
+                "public": 0,
+                "negated": 0,
+                "close": 0
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 160
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 96
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "tactlessness": 0,
+              "breach": 96
+            },
+            "winner": "breach"
+          }
+        ]
+      },
+      "sleep_without_inhibition": {
+        "frame": "social_trust",
+        "inhibition": false,
+        "sleep": true,
+        "manual_weights": 0,
+        "baseline": {
+          "correct": 6,
+          "total": 6,
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "ordinal_absolute_error": 0
+        },
+        "synapses_before_sleep": {
+          "correct": 2,
+          "total": 6,
+          "accuracy": 0.3333333333333333,
+          "macro_f1": 0.16666666666666666,
+          "ordinal_absolute_error": 6
+        },
+        "synapses_after_sleep": {
+          "correct": 2,
+          "total": 6,
+          "accuracy": 0.3333333333333333,
+          "macro_f1": 0.16666666666666666,
+          "ordinal_absolute_error": 6
+        },
+        "holdout_predictions": [
+          {
+            "id": "s07",
+            "gold": "none",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "s08",
+            "gold": "none",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "s09",
+            "gold": "tactlessness",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "s10",
+            "gold": "tactlessness",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "s11",
+            "gold": "breach",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "s12",
+            "gold": "breach",
+            "before": "none",
+            "after": "breach"
+          }
+        ],
+        "learned_weights": {
+          "none": {
+            "contract": 0,
+            "trust": 0,
+            "disclosure": 0,
+            "same_target": 0,
+            "after_contract": 0,
+            "public": 0,
+            "negated": 0,
+            "close": 0
+          },
+          "tactlessness": {
+            "contract": 0,
+            "trust": 0,
+            "disclosure": 0,
+            "same_target": 0,
+            "after_contract": 0,
+            "public": 0,
+            "negated": 0,
+            "close": 0
+          },
+          "breach": {
+            "contract": 32,
+            "trust": 32,
+            "disclosure": 32,
+            "same_target": 32,
+            "after_contract": 32,
+            "public": 0,
+            "negated": 0,
+            "close": 0
+          }
+        }
+      }
+    },
+    {
+      "frame": "causal_stop",
+      "cases": 12,
+      "hard_baseline": {
+        "correct": 5,
+        "total": 6,
+        "accuracy": 0.8333333333333334,
+        "macro_f1": 0.8222222222222223,
+        "ordinal_absolute_error": 1
+      },
+      "no_sleep": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "sleep_with_inhibition": {
+        "frame": "causal_stop",
+        "inhibition": true,
+        "sleep": true,
+        "manual_weights": 0,
+        "baseline": {
+          "correct": 5,
+          "total": 6,
+          "accuracy": 0.8333333333333334,
+          "macro_f1": 0.8222222222222223,
+          "ordinal_absolute_error": 1
+        },
+        "synapses_before_sleep": {
+          "correct": 2,
+          "total": 6,
+          "accuracy": 0.3333333333333333,
+          "macro_f1": 0.16666666666666666,
+          "ordinal_absolute_error": 6
+        },
+        "synapses_after_sleep": {
+          "correct": 2,
+          "total": 6,
+          "accuracy": 0.3333333333333333,
+          "macro_f1": 0.16666666666666666,
+          "ordinal_absolute_error": 6
+        },
+        "holdout_predictions": [
+          {
+            "id": "c07",
+            "gold": "none",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "c08",
+            "gold": "none",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "c09",
+            "gold": "plausible",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "c10",
+            "gold": "plausible",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "c11",
+            "gold": "strong",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "c12",
+            "gold": "strong",
+            "before": "none",
+            "after": "strong"
+          }
+        ],
+        "learned_weights": {
+          "none": {
+            "candidate_event": 0,
+            "causal_relation": 0,
+            "adjacent_before_stop": 0,
+            "same_process": 0,
+            "negated": 0,
+            "alternative_cause": 0,
+            "direct_effect": 0
+          },
+          "plausible": {
+            "candidate_event": 0,
+            "causal_relation": 0,
+            "adjacent_before_stop": 0,
+            "same_process": 0,
+            "negated": 0,
+            "alternative_cause": 0,
+            "direct_effect": 0
+          },
+          "strong": {
+            "candidate_event": 32,
+            "causal_relation": 32,
+            "adjacent_before_stop": 32,
+            "same_process": 32,
+            "negated": 0,
+            "alternative_cause": 0,
+            "direct_effect": 32
+          }
+        },
+        "traces": [
+          {
+            "id": "c07",
+            "gold": "none",
+            "inputs": {
+              "candidate_event": 255,
+              "causal_relation": 255,
+              "adjacent_before_stop": 255,
+              "same_process": 255,
+              "negated": 255,
+              "alternative_cause": 0,
+              "direct_effect": 255
+            },
+            "weights": {
+              "none": {
+                "candidate_event": 0,
+                "causal_relation": 0,
+                "adjacent_before_stop": 0,
+                "same_process": 0,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 0
+              },
+              "plausible": {
+                "candidate_event": 0,
+                "causal_relation": 0,
+                "adjacent_before_stop": 0,
+                "same_process": 0,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 0
+              },
+              "strong": {
+                "candidate_event": 32,
+                "causal_relation": 32,
+                "adjacent_before_stop": 32,
+                "same_process": 32,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 32
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 160
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 96
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 96
+            },
+            "winner": "strong"
+          },
+          {
+            "id": "c08",
+            "gold": "none",
+            "inputs": {
+              "candidate_event": 255,
+              "causal_relation": 255,
+              "adjacent_before_stop": 255,
+              "same_process": 0,
+              "negated": 0,
+              "alternative_cause": 0,
+              "direct_effect": 255
+            },
+            "weights": {
+              "none": {
+                "candidate_event": 0,
+                "causal_relation": 0,
+                "adjacent_before_stop": 0,
+                "same_process": 0,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 0
+              },
+              "plausible": {
+                "candidate_event": 0,
+                "causal_relation": 0,
+                "adjacent_before_stop": 0,
+                "same_process": 0,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 0
+              },
+              "strong": {
+                "candidate_event": 32,
+                "causal_relation": 32,
+                "adjacent_before_stop": 32,
+                "same_process": 32,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 32
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 128
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 64
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 64
+            },
+            "winner": "strong"
+          },
+          {
+            "id": "c09",
+            "gold": "plausible",
+            "inputs": {
+              "candidate_event": 255,
+              "causal_relation": 255,
+              "adjacent_before_stop": 0,
+              "same_process": 255,
+              "negated": 0,
+              "alternative_cause": 255,
+              "direct_effect": 0
+            },
+            "weights": {
+              "none": {
+                "candidate_event": 0,
+                "causal_relation": 0,
+                "adjacent_before_stop": 0,
+                "same_process": 0,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 0
+              },
+              "plausible": {
+                "candidate_event": 0,
+                "causal_relation": 0,
+                "adjacent_before_stop": 0,
+                "same_process": 0,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 0
+              },
+              "strong": {
+                "candidate_event": 32,
+                "causal_relation": 32,
+                "adjacent_before_stop": 32,
+                "same_process": 32,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 32
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 96
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 32
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 32
+            },
+            "winner": "strong"
+          },
+          {
+            "id": "c10",
+            "gold": "plausible",
+            "inputs": {
+              "candidate_event": 255,
+              "causal_relation": 255,
+              "adjacent_before_stop": 255,
+              "same_process": 255,
+              "negated": 0,
+              "alternative_cause": 255,
+              "direct_effect": 255
+            },
+            "weights": {
+              "none": {
+                "candidate_event": 0,
+                "causal_relation": 0,
+                "adjacent_before_stop": 0,
+                "same_process": 0,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 0
+              },
+              "plausible": {
+                "candidate_event": 0,
+                "causal_relation": 0,
+                "adjacent_before_stop": 0,
+                "same_process": 0,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 0
+              },
+              "strong": {
+                "candidate_event": 32,
+                "causal_relation": 32,
+                "adjacent_before_stop": 32,
+                "same_process": 32,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 32
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 160
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 96
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 96
+            },
+            "winner": "strong"
+          },
+          {
+            "id": "c11",
+            "gold": "strong",
+            "inputs": {
+              "candidate_event": 255,
+              "causal_relation": 255,
+              "adjacent_before_stop": 255,
+              "same_process": 255,
+              "negated": 0,
+              "alternative_cause": 0,
+              "direct_effect": 255
+            },
+            "weights": {
+              "none": {
+                "candidate_event": 0,
+                "causal_relation": 0,
+                "adjacent_before_stop": 0,
+                "same_process": 0,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 0
+              },
+              "plausible": {
+                "candidate_event": 0,
+                "causal_relation": 0,
+                "adjacent_before_stop": 0,
+                "same_process": 0,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 0
+              },
+              "strong": {
+                "candidate_event": 32,
+                "causal_relation": 32,
+                "adjacent_before_stop": 32,
+                "same_process": 32,
+                "negated": 0,
+                "alternative_cause": 0,
+                "direct_effect": 32
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 160
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 96
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "plausible": 0,
+              "strong": 96
+            },
+            "winner": "strong"
+          }
+        ]
+      },
+      "sleep_without_inhibition": {
+        "frame": "causal_stop",
+        "inhibition": false,
+        "sleep": true,
+        "manual_weights": 0,
+        "baseline": {
+          "correct": 5,
+          "total": 6,
+          "accuracy": 0.8333333333333334,
+          "macro_f1": 0.8222222222222223,
+          "ordinal_absolute_error": 1
+        },
+        "synapses_before_sleep": {
+          "correct": 2,
+          "total": 6,
+          "accuracy": 0.3333333333333333,
+          "macro_f1": 0.16666666666666666,
+          "ordinal_absolute_error": 6
+        },
+        "synapses_after_sleep": {
+          "correct": 2,
+          "total": 6,
+          "accuracy": 0.3333333333333333,
+          "macro_f1": 0.16666666666666666,
+          "ordinal_absolute_error": 6
+        },
+        "holdout_predictions": [
+          {
+            "id": "c07",
+            "gold": "none",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "c08",
+            "gold": "none",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "c09",
+            "gold": "plausible",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "c10",
+            "gold": "plausible",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "c11",
+            "gold": "strong",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "c12",
+            "gold": "strong",
+            "before": "none",
+            "after": "strong"
+          }
+        ],
+        "learned_weights": {
+          "none": {
+            "candidate_event": 0,
+            "causal_relation": 0,
+            "adjacent_before_stop": 0,
+            "same_process": 0,
+            "negated": 0,
+            "alternative_cause": 0,
+            "direct_effect": 0
+          },
+          "plausible": {
+            "candidate_event": 0,
+            "causal_relation": 0,
+            "adjacent_before_stop": 0,
+            "same_process": 0,
+            "negated": 0,
+            "alternative_cause": 0,
+            "direct_effect": 0
+          },
+          "strong": {
+            "candidate_event": 32,
+            "causal_relation": 32,
+            "adjacent_before_stop": 32,
+            "same_process": 32,
+            "negated": 0,
+            "alternative_cause": 0,
+            "direct_effect": 32
+          }
+        }
+      }
+    },
+    {
+      "frame": "order_violation",
+      "cases": 12,
+      "hard_baseline": {
+        "correct": 6,
+        "total": 6,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "ordinal_absolute_error": 0
+      },
+      "no_sleep": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "sleep_with_inhibition": {
+        "frame": "order_violation",
+        "inhibition": true,
+        "sleep": true,
+        "manual_weights": 0,
+        "baseline": {
+          "correct": 6,
+          "total": 6,
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "ordinal_absolute_error": 0
+        },
+        "synapses_before_sleep": {
+          "correct": 2,
+          "total": 6,
+          "accuracy": 0.3333333333333333,
+          "macro_f1": 0.16666666666666666,
+          "ordinal_absolute_error": 6
+        },
+        "synapses_after_sleep": {
+          "correct": 3,
+          "total": 6,
+          "accuracy": 0.5,
+          "macro_f1": 0.41269841269841273,
+          "ordinal_absolute_error": 4
+        },
+        "holdout_predictions": [
+          {
+            "id": "o07",
+            "gold": "none",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "o08",
+            "gold": "none",
+            "before": "none",
+            "after": "none"
+          },
+          {
+            "id": "o09",
+            "gold": "weak",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "o10",
+            "gold": "weak",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "o11",
+            "gold": "strong",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "o12",
+            "gold": "strong",
+            "before": "none",
+            "after": "strong"
+          }
+        ],
+        "learned_weights": {
+          "none": {
+            "expectation": 0,
+            "event": 0,
+            "same_actor": 0,
+            "after_expectation": 0,
+            "sensitive_target": 0,
+            "public": 0,
+            "negated": 0
+          },
+          "weak": {
+            "expectation": 0,
+            "event": 0,
+            "same_actor": 0,
+            "after_expectation": 0,
+            "sensitive_target": 0,
+            "public": 0,
+            "negated": 0
+          },
+          "strong": {
+            "expectation": 32,
+            "event": 32,
+            "same_actor": 32,
+            "after_expectation": 32,
+            "sensitive_target": 32,
+            "public": 0,
+            "negated": 0
+          }
+        },
+        "traces": [
+          {
+            "id": "o07",
+            "gold": "none",
+            "inputs": {
+              "expectation": 255,
+              "event": 255,
+              "same_actor": 255,
+              "after_expectation": 255,
+              "sensitive_target": 255,
+              "public": 255,
+              "negated": 255
+            },
+            "weights": {
+              "none": {
+                "expectation": 0,
+                "event": 0,
+                "same_actor": 0,
+                "after_expectation": 0,
+                "sensitive_target": 0,
+                "public": 0,
+                "negated": 0
+              },
+              "weak": {
+                "expectation": 0,
+                "event": 0,
+                "same_actor": 0,
+                "after_expectation": 0,
+                "sensitive_target": 0,
+                "public": 0,
+                "negated": 0
+              },
+              "strong": {
+                "expectation": 32,
+                "event": 32,
+                "same_actor": 32,
+                "after_expectation": 32,
+                "sensitive_target": 32,
+                "public": 0,
+                "negated": 0
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "weak": 0,
+              "strong": 160
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "weak": 0,
+              "strong": 96
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "weak": 0,
+              "strong": 96
+            },
+            "winner": "strong"
+          },
+          {
+            "id": "o08",
+            "gold": "none",
+            "inputs": {
+              "expectation": 0,
+              "event": 255,
+              "same_actor": 255,
+              "after_expectation": 0,
+              "sensitive_target": 0,
+              "public": 255,
+              "negated": 0
+            },
+            "weights": {
+              "none": {
+                "expectation": 0,
+                "event": 0,
+                "same_actor": 0,
+                "after_expectation": 0,
+                "sensitive_target": 0,
+                "public": 0,
+                "negated": 0
+              },
+              "weak": {
+                "expectation": 0,
+                "event": 0,
+                "same_actor": 0,
+                "after_expectation": 0,
+                "sensitive_target": 0,
+                "public": 0,
+                "negated": 0
+              },
+              "strong": {
+                "expectation": 32,
+                "event": 32,
+                "same_actor": 32,
+                "after_expectation": 32,
+                "sensitive_target": 32,
+                "public": 0,
+                "negated": 0
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "weak": 0,
+              "strong": 64
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "weak": 0,
+              "strong": 0
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "weak": 0,
+              "strong": 0
+            },
+            "winner": "none"
+          },
+          {
+            "id": "o09",
+            "gold": "weak",
+            "inputs": {
+              "expectation": 0,
+              "event": 255,
+              "same_actor": 255,
+              "after_expectation": 0,
+              "sensitive_target": 255,
+              "public": 255,
+              "negated": 0
+            },
+            "weights": {
+              "none": {
+                "expectation": 0,
+                "event": 0,
+                "same_actor": 0,
+                "after_expectation": 0,
+                "sensitive_target": 0,
+                "public": 0,
+                "negated": 0
+              },
+              "weak": {
+                "expectation": 0,
+                "event": 0,
+                "same_actor": 0,
+                "after_expectation": 0,
+                "sensitive_target": 0,
+                "public": 0,
+                "negated": 0
+              },
+              "strong": {
+                "expectation": 32,
+                "event": 32,
+                "same_actor": 32,
+                "after_expectation": 32,
+                "sensitive_target": 32,
+                "public": 0,
+                "negated": 0
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "weak": 0,
+              "strong": 96
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "weak": 0,
+              "strong": 32
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "weak": 0,
+              "strong": 32
+            },
+            "winner": "strong"
+          },
+          {
+            "id": "o10",
+            "gold": "weak",
+            "inputs": {
+              "expectation": 255,
+              "event": 255,
+              "same_actor": 255,
+              "after_expectation": 0,
+              "sensitive_target": 255,
+              "public": 255,
+              "negated": 0
+            },
+            "weights": {
+              "none": {
+                "expectation": 0,
+                "event": 0,
+                "same_actor": 0,
+                "after_expectation": 0,
+                "sensitive_target": 0,
+                "public": 0,
+                "negated": 0
+              },
+              "weak": {
+                "expectation": 0,
+                "event": 0,
+                "same_actor": 0,
+                "after_expectation": 0,
+                "sensitive_target": 0,
+                "public": 0,
+                "negated": 0
+              },
+              "strong": {
+                "expectation": 32,
+                "event": 32,
+                "same_actor": 32,
+                "after_expectation": 32,
+                "sensitive_target": 32,
+                "public": 0,
+                "negated": 0
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "weak": 0,
+              "strong": 128
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "weak": 0,
+              "strong": 64
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "weak": 0,
+              "strong": 64
+            },
+            "winner": "strong"
+          },
+          {
+            "id": "o11",
+            "gold": "strong",
+            "inputs": {
+              "expectation": 255,
+              "event": 255,
+              "same_actor": 255,
+              "after_expectation": 255,
+              "sensitive_target": 255,
+              "public": 255,
+              "negated": 0
+            },
+            "weights": {
+              "none": {
+                "expectation": 0,
+                "event": 0,
+                "same_actor": 0,
+                "after_expectation": 0,
+                "sensitive_target": 0,
+                "public": 0,
+                "negated": 0
+              },
+              "weak": {
+                "expectation": 0,
+                "event": 0,
+                "same_actor": 0,
+                "after_expectation": 0,
+                "sensitive_target": 0,
+                "public": 0,
+                "negated": 0
+              },
+              "strong": {
+                "expectation": 32,
+                "event": 32,
+                "same_actor": 32,
+                "after_expectation": 32,
+                "sensitive_target": 32,
+                "public": 0,
+                "negated": 0
+              }
+            },
+            "weighted_sums": {
+              "none": 0,
+              "weak": 0,
+              "strong": 160
+            },
+            "threshold": 64,
+            "pre_inhibition_activation": {
+              "none": 0,
+              "weak": 0,
+              "strong": 96
+            },
+            "inhibition": 64,
+            "post_inhibition_activation": {
+              "none": 0,
+              "weak": 0,
+              "strong": 96
+            },
+            "winner": "strong"
+          }
+        ]
+      },
+      "sleep_without_inhibition": {
+        "frame": "order_violation",
+        "inhibition": false,
+        "sleep": true,
+        "manual_weights": 0,
+        "baseline": {
+          "correct": 6,
+          "total": 6,
+          "accuracy": 1.0,
+          "macro_f1": 1.0,
+          "ordinal_absolute_error": 0
+        },
+        "synapses_before_sleep": {
+          "correct": 2,
+          "total": 6,
+          "accuracy": 0.3333333333333333,
+          "macro_f1": 0.16666666666666666,
+          "ordinal_absolute_error": 6
+        },
+        "synapses_after_sleep": {
+          "correct": 3,
+          "total": 6,
+          "accuracy": 0.5,
+          "macro_f1": 0.41269841269841273,
+          "ordinal_absolute_error": 4
+        },
+        "holdout_predictions": [
+          {
+            "id": "o07",
+            "gold": "none",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "o08",
+            "gold": "none",
+            "before": "none",
+            "after": "none"
+          },
+          {
+            "id": "o09",
+            "gold": "weak",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "o10",
+            "gold": "weak",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "o11",
+            "gold": "strong",
+            "before": "none",
+            "after": "strong"
+          },
+          {
+            "id": "o12",
+            "gold": "strong",
+            "before": "none",
+            "after": "strong"
+          }
+        ],
+        "learned_weights": {
+          "none": {
+            "expectation": 0,
+            "event": 0,
+            "same_actor": 0,
+            "after_expectation": 0,
+            "sensitive_target": 0,
+            "public": 0,
+            "negated": 0
+          },
+          "weak": {
+            "expectation": 0,
+            "event": 0,
+            "same_actor": 0,
+            "after_expectation": 0,
+            "sensitive_target": 0,
+            "public": 0,
+            "negated": 0
+          },
+          "strong": {
+            "expectation": 32,
+            "event": 32,
+            "same_actor": 32,
+            "after_expectation": 32,
+            "sensitive_target": 32,
+            "public": 0,
+            "negated": 0
+          }
+        }
+      }
+    },
+    {
+      "frame": "social_trust_extractor",
+      "cases": 20,
+      "hard_baseline": {
+        "correct": 5,
+        "total": 10,
+        "accuracy": 0.5,
+        "macro_f1": 0.2222222222222222,
+        "ordinal_absolute_error": 9
+      },
+      "no_sleep": {
+        "correct": 5,
+        "total": 10,
+        "accuracy": 0.5,
+        "macro_f1": 0.2222222222222222,
+        "ordinal_absolute_error": 9
+      },
+      "sleep_with_inhibition": {
+        "frame": "social_trust_extractor",
+        "inhibition": true,
+        "sleep": true,
+        "manual_weights": 0,
+        "baseline": {
+          "correct": 5,
+          "total": 10,
+          "accuracy": 0.5,
+          "macro_f1": 0.2222222222222222,
+          "ordinal_absolute_error": 9
+        },
+        "synapses_before_sleep": {
+          "correct": 5,
+          "total": 10,
+          "accuracy": 0.5,
+          "macro_f1": 0.2222222222222222,
+          "ordinal_absolute_error": 9
+        },
+        "synapses_after_sleep": {
+          "correct": 4,
+          "total": 10,
+          "accuracy": 0.4,
+          "macro_f1": 0.2814814814814815,
+          "ordinal_absolute_error": 11
+        },
+        "holdout_predictions": [
+          {
+            "id": "11",
+            "gold": "breach",
+            "before": "none",
+            "after": "none"
+          },
+          {
+            "id": "12",
+            "gold": "breach",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "13",
+            "gold": "breach",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "14",
+            "gold": "none",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "15",
+            "gold": "none",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "16",
+            "gold": "none",
+            "before": "none",
+            "after": "none"
+          },
+          {
+            "id": "17",
+            "gold": "none",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "18",
+            "gold": "none",
+            "before": "none",
+            "after": "none"
+          },
+          {
+            "id": "19",
+            "gold": "tactlessness",
+            "before": "none",
+            "after": "none"
+          },
+          {
+            "id": "20",
+            "gold": "breach",
+            "before": "none",
+            "after": "none"
+          }
+        ],
+        "learned_weights": {
+          "none": {
+            "contract": 0,
+            "trust": 0,
+            "disclosure": 0,
+            "same_target": 0,
+            "after_order": 0,
+            "public": 0,
+            "negative": 0,
+            "near": 0
+          },
+          "tactlessness": {
+            "contract": 0,
+            "trust": 32,
+            "disclosure": 0,
+            "same_target": 0,
+            "after_order": 0,
+            "public": 0,
+            "negative": 32,
+            "near": 0
+          },
+          "breach": {
+            "contract": 32,
+            "trust": 64,
+            "disclosure": 0,
+            "same_target": 0,
+            "after_order": 0,
+            "public": 0,
+            "negative": 32,
+            "near": 0
+          }
+        }
+      },
+      "sleep_without_inhibition": {
+        "frame": "social_trust_extractor",
+        "inhibition": false,
+        "sleep": true,
+        "manual_weights": 0,
+        "baseline": {
+          "correct": 5,
+          "total": 10,
+          "accuracy": 0.5,
+          "macro_f1": 0.2222222222222222,
+          "ordinal_absolute_error": 9
+        },
+        "synapses_before_sleep": {
+          "correct": 5,
+          "total": 10,
+          "accuracy": 0.5,
+          "macro_f1": 0.2222222222222222,
+          "ordinal_absolute_error": 9
+        },
+        "synapses_after_sleep": {
+          "correct": 4,
+          "total": 10,
+          "accuracy": 0.4,
+          "macro_f1": 0.2814814814814815,
+          "ordinal_absolute_error": 11
+        },
+        "holdout_predictions": [
+          {
+            "id": "11",
+            "gold": "breach",
+            "before": "none",
+            "after": "none"
+          },
+          {
+            "id": "12",
+            "gold": "breach",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "13",
+            "gold": "breach",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "14",
+            "gold": "none",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "15",
+            "gold": "none",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "16",
+            "gold": "none",
+            "before": "none",
+            "after": "none"
+          },
+          {
+            "id": "17",
+            "gold": "none",
+            "before": "none",
+            "after": "breach"
+          },
+          {
+            "id": "18",
+            "gold": "none",
+            "before": "none",
+            "after": "none"
+          },
+          {
+            "id": "19",
+            "gold": "tactlessness",
+            "before": "none",
+            "after": "none"
+          },
+          {
+            "id": "20",
+            "gold": "breach",
+            "before": "none",
+            "after": "none"
+          }
+        ],
+        "learned_weights": {
+          "none": {
+            "contract": 0,
+            "trust": 0,
+            "disclosure": 0,
+            "same_target": 0,
+            "after_order": 0,
+            "public": 0,
+            "negative": 0,
+            "near": 0
+          },
+          "tactlessness": {
+            "contract": 0,
+            "trust": 32,
+            "disclosure": 0,
+            "same_target": 0,
+            "after_order": 0,
+            "public": 0,
+            "negative": 32,
+            "near": 0
+          },
+          "breach": {
+            "contract": 32,
+            "trust": 64,
+            "disclosure": 0,
+            "same_target": 0,
+            "after_order": 0,
+            "public": 0,
+            "negative": 32,
+            "near": 0
+          }
+        }
+      }
+    }
+  ]
+}

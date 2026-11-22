@@ -1,0 +1,2003 @@
+{
+  "protocol": "PILOT_SUITE_V2_PROTOCOL.md",
+  "epochs": [
+    1,
+    2,
+    4,
+    8
+  ],
+  "variants": [
+    {
+      "frame": "social_trust",
+      "epochs": 1,
+      "inhibition": true,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.4000000000000001,
+        "ordinal_absolute_error": 4
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "s07",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s08",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s09",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s10",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s11",
+          "gold": "breach",
+          "predicted": "breach"
+        },
+        {
+          "id": "s12",
+          "gold": "breach",
+          "predicted": "breach"
+        }
+      ],
+      "weights": {
+        "none": {
+          "contract": 0,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        },
+        "tactlessness": {
+          "contract": 0,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        },
+        "breach": {
+          "contract": 32,
+          "trust": 32,
+          "disclosure": 32,
+          "same_target": 32,
+          "after_contract": 32,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        }
+      }
+    },
+    {
+      "frame": "social_trust",
+      "epochs": 2,
+      "inhibition": true,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.4000000000000001,
+        "ordinal_absolute_error": 4
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "s07",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s08",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s09",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s10",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s11",
+          "gold": "breach",
+          "predicted": "breach"
+        },
+        {
+          "id": "s12",
+          "gold": "breach",
+          "predicted": "breach"
+        }
+      ],
+      "weights": {
+        "none": {
+          "contract": 32,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 32,
+          "close": 0
+        },
+        "tactlessness": {
+          "contract": 0,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        },
+        "breach": {
+          "contract": 32,
+          "trust": 32,
+          "disclosure": 32,
+          "same_target": 32,
+          "after_contract": 32,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        }
+      }
+    },
+    {
+      "frame": "social_trust",
+      "epochs": 4,
+      "inhibition": true,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 4,
+        "total": 6,
+        "accuracy": 0.6666666666666666,
+        "macro_f1": 0.5,
+        "ordinal_absolute_error": 2
+      },
+      "holdout": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.41269841269841273,
+        "ordinal_absolute_error": 4
+      },
+      "predictions": [
+        {
+          "id": "s07",
+          "gold": "none",
+          "predicted": "none"
+        },
+        {
+          "id": "s08",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s09",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s10",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s11",
+          "gold": "breach",
+          "predicted": "breach"
+        },
+        {
+          "id": "s12",
+          "gold": "breach",
+          "predicted": "breach"
+        }
+      ],
+      "weights": {
+        "none": {
+          "contract": 96,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 96,
+          "close": 0
+        },
+        "tactlessness": {
+          "contract": 0,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        },
+        "breach": {
+          "contract": 32,
+          "trust": 32,
+          "disclosure": 32,
+          "same_target": 32,
+          "after_contract": 32,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        }
+      }
+    },
+    {
+      "frame": "social_trust",
+      "epochs": 8,
+      "inhibition": true,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "s07",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s08",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s09",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s10",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s11",
+          "gold": "breach",
+          "predicted": "breach"
+        },
+        {
+          "id": "s12",
+          "gold": "breach",
+          "predicted": "breach"
+        }
+      ],
+      "weights": {
+        "none": {
+          "contract": 96,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 96,
+          "close": 0
+        },
+        "tactlessness": {
+          "contract": 0,
+          "trust": 32,
+          "disclosure": 32,
+          "same_target": 32,
+          "after_contract": 32,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        },
+        "breach": {
+          "contract": 96,
+          "trust": 32,
+          "disclosure": 64,
+          "same_target": 64,
+          "after_contract": 64,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        }
+      }
+    },
+    {
+      "frame": "social_trust",
+      "epochs": 1,
+      "inhibition": false,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.4000000000000001,
+        "ordinal_absolute_error": 4
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "s07",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s08",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s09",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s10",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s11",
+          "gold": "breach",
+          "predicted": "breach"
+        },
+        {
+          "id": "s12",
+          "gold": "breach",
+          "predicted": "breach"
+        }
+      ],
+      "weights": {
+        "none": {
+          "contract": 0,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        },
+        "tactlessness": {
+          "contract": 0,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        },
+        "breach": {
+          "contract": 32,
+          "trust": 32,
+          "disclosure": 32,
+          "same_target": 32,
+          "after_contract": 32,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        }
+      }
+    },
+    {
+      "frame": "social_trust",
+      "epochs": 2,
+      "inhibition": false,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.4000000000000001,
+        "ordinal_absolute_error": 4
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "s07",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s08",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s09",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s10",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s11",
+          "gold": "breach",
+          "predicted": "breach"
+        },
+        {
+          "id": "s12",
+          "gold": "breach",
+          "predicted": "breach"
+        }
+      ],
+      "weights": {
+        "none": {
+          "contract": 32,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 32,
+          "close": 0
+        },
+        "tactlessness": {
+          "contract": 0,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        },
+        "breach": {
+          "contract": 32,
+          "trust": 32,
+          "disclosure": 32,
+          "same_target": 32,
+          "after_contract": 32,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        }
+      }
+    },
+    {
+      "frame": "social_trust",
+      "epochs": 4,
+      "inhibition": false,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 4,
+        "total": 6,
+        "accuracy": 0.6666666666666666,
+        "macro_f1": 0.5,
+        "ordinal_absolute_error": 2
+      },
+      "holdout": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.41269841269841273,
+        "ordinal_absolute_error": 4
+      },
+      "predictions": [
+        {
+          "id": "s07",
+          "gold": "none",
+          "predicted": "none"
+        },
+        {
+          "id": "s08",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s09",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s10",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s11",
+          "gold": "breach",
+          "predicted": "breach"
+        },
+        {
+          "id": "s12",
+          "gold": "breach",
+          "predicted": "breach"
+        }
+      ],
+      "weights": {
+        "none": {
+          "contract": 96,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 96,
+          "close": 0
+        },
+        "tactlessness": {
+          "contract": 0,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        },
+        "breach": {
+          "contract": 32,
+          "trust": 32,
+          "disclosure": 32,
+          "same_target": 32,
+          "after_contract": 32,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        }
+      }
+    },
+    {
+      "frame": "social_trust",
+      "epochs": 8,
+      "inhibition": false,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "s07",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s08",
+          "gold": "none",
+          "predicted": "breach"
+        },
+        {
+          "id": "s09",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s10",
+          "gold": "tactlessness",
+          "predicted": "breach"
+        },
+        {
+          "id": "s11",
+          "gold": "breach",
+          "predicted": "breach"
+        },
+        {
+          "id": "s12",
+          "gold": "breach",
+          "predicted": "breach"
+        }
+      ],
+      "weights": {
+        "none": {
+          "contract": 96,
+          "trust": 0,
+          "disclosure": 0,
+          "same_target": 0,
+          "after_contract": 0,
+          "public": 0,
+          "negated": 96,
+          "close": 0
+        },
+        "tactlessness": {
+          "contract": 0,
+          "trust": 32,
+          "disclosure": 32,
+          "same_target": 32,
+          "after_contract": 32,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        },
+        "breach": {
+          "contract": 96,
+          "trust": 32,
+          "disclosure": 64,
+          "same_target": 64,
+          "after_contract": 64,
+          "public": 0,
+          "negated": 0,
+          "close": 0
+        }
+      }
+    },
+    {
+      "frame": "causal_stop",
+      "epochs": 1,
+      "inhibition": true,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "c07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c08",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c09",
+          "gold": "plausible",
+          "predicted": "strong"
+        },
+        {
+          "id": "c10",
+          "gold": "plausible",
+          "predicted": "strong"
+        },
+        {
+          "id": "c11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "c12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "candidate_event": 0,
+          "causal_relation": 0,
+          "adjacent_before_stop": 0,
+          "same_process": 0,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 0
+        },
+        "plausible": {
+          "candidate_event": 0,
+          "causal_relation": 0,
+          "adjacent_before_stop": 0,
+          "same_process": 0,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 0
+        },
+        "strong": {
+          "candidate_event": 32,
+          "causal_relation": 32,
+          "adjacent_before_stop": 32,
+          "same_process": 32,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 32
+        }
+      }
+    },
+    {
+      "frame": "causal_stop",
+      "epochs": 2,
+      "inhibition": true,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "c07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c08",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c09",
+          "gold": "plausible",
+          "predicted": "strong"
+        },
+        {
+          "id": "c10",
+          "gold": "plausible",
+          "predicted": "strong"
+        },
+        {
+          "id": "c11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "c12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "candidate_event": 0,
+          "causal_relation": 0,
+          "adjacent_before_stop": 32,
+          "same_process": 0,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 0
+        },
+        "plausible": {
+          "candidate_event": 0,
+          "causal_relation": 0,
+          "adjacent_before_stop": 0,
+          "same_process": 0,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 0
+        },
+        "strong": {
+          "candidate_event": 32,
+          "causal_relation": 64,
+          "adjacent_before_stop": 32,
+          "same_process": 32,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 64
+        }
+      }
+    },
+    {
+      "frame": "causal_stop",
+      "epochs": 4,
+      "inhibition": true,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "c07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c08",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c09",
+          "gold": "plausible",
+          "predicted": "strong"
+        },
+        {
+          "id": "c10",
+          "gold": "plausible",
+          "predicted": "strong"
+        },
+        {
+          "id": "c11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "c12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "candidate_event": 0,
+          "causal_relation": 0,
+          "adjacent_before_stop": 64,
+          "same_process": 0,
+          "negated": 32,
+          "alternative_cause": 0,
+          "direct_effect": 0
+        },
+        "plausible": {
+          "candidate_event": 32,
+          "causal_relation": 32,
+          "adjacent_before_stop": 0,
+          "same_process": 32,
+          "negated": 0,
+          "alternative_cause": 32,
+          "direct_effect": 0
+        },
+        "strong": {
+          "candidate_event": 32,
+          "causal_relation": 96,
+          "adjacent_before_stop": 32,
+          "same_process": 32,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 96
+        }
+      }
+    },
+    {
+      "frame": "causal_stop",
+      "epochs": 8,
+      "inhibition": true,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 6,
+        "total": 6,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "ordinal_absolute_error": 0
+      },
+      "holdout": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.4000000000000001,
+        "ordinal_absolute_error": 5
+      },
+      "predictions": [
+        {
+          "id": "c07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c08",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c09",
+          "gold": "plausible",
+          "predicted": "plausible"
+        },
+        {
+          "id": "c10",
+          "gold": "plausible",
+          "predicted": "plausible"
+        },
+        {
+          "id": "c11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "c12",
+          "gold": "strong",
+          "predicted": "plausible"
+        }
+      ],
+      "weights": {
+        "none": {
+          "candidate_event": 32,
+          "causal_relation": 0,
+          "adjacent_before_stop": 96,
+          "same_process": 32,
+          "negated": 32,
+          "alternative_cause": 0,
+          "direct_effect": 0
+        },
+        "plausible": {
+          "candidate_event": 64,
+          "causal_relation": 64,
+          "adjacent_before_stop": 0,
+          "same_process": 64,
+          "negated": 0,
+          "alternative_cause": 64,
+          "direct_effect": 0
+        },
+        "strong": {
+          "candidate_event": 0,
+          "causal_relation": 96,
+          "adjacent_before_stop": 0,
+          "same_process": 0,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 128
+        }
+      }
+    },
+    {
+      "frame": "causal_stop",
+      "epochs": 1,
+      "inhibition": false,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "c07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c08",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c09",
+          "gold": "plausible",
+          "predicted": "strong"
+        },
+        {
+          "id": "c10",
+          "gold": "plausible",
+          "predicted": "strong"
+        },
+        {
+          "id": "c11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "c12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "candidate_event": 0,
+          "causal_relation": 0,
+          "adjacent_before_stop": 0,
+          "same_process": 0,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 0
+        },
+        "plausible": {
+          "candidate_event": 0,
+          "causal_relation": 0,
+          "adjacent_before_stop": 0,
+          "same_process": 0,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 0
+        },
+        "strong": {
+          "candidate_event": 32,
+          "causal_relation": 32,
+          "adjacent_before_stop": 32,
+          "same_process": 32,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 32
+        }
+      }
+    },
+    {
+      "frame": "causal_stop",
+      "epochs": 2,
+      "inhibition": false,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "c07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c08",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c09",
+          "gold": "plausible",
+          "predicted": "strong"
+        },
+        {
+          "id": "c10",
+          "gold": "plausible",
+          "predicted": "strong"
+        },
+        {
+          "id": "c11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "c12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "candidate_event": 0,
+          "causal_relation": 0,
+          "adjacent_before_stop": 32,
+          "same_process": 0,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 0
+        },
+        "plausible": {
+          "candidate_event": 0,
+          "causal_relation": 0,
+          "adjacent_before_stop": 0,
+          "same_process": 0,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 0
+        },
+        "strong": {
+          "candidate_event": 32,
+          "causal_relation": 64,
+          "adjacent_before_stop": 32,
+          "same_process": 32,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 64
+        }
+      }
+    },
+    {
+      "frame": "causal_stop",
+      "epochs": 4,
+      "inhibition": false,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "c07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c08",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c09",
+          "gold": "plausible",
+          "predicted": "strong"
+        },
+        {
+          "id": "c10",
+          "gold": "plausible",
+          "predicted": "strong"
+        },
+        {
+          "id": "c11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "c12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "candidate_event": 0,
+          "causal_relation": 0,
+          "adjacent_before_stop": 64,
+          "same_process": 0,
+          "negated": 32,
+          "alternative_cause": 0,
+          "direct_effect": 0
+        },
+        "plausible": {
+          "candidate_event": 32,
+          "causal_relation": 32,
+          "adjacent_before_stop": 0,
+          "same_process": 32,
+          "negated": 0,
+          "alternative_cause": 32,
+          "direct_effect": 0
+        },
+        "strong": {
+          "candidate_event": 32,
+          "causal_relation": 96,
+          "adjacent_before_stop": 32,
+          "same_process": 32,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 96
+        }
+      }
+    },
+    {
+      "frame": "causal_stop",
+      "epochs": 8,
+      "inhibition": false,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 6,
+        "total": 6,
+        "accuracy": 1.0,
+        "macro_f1": 1.0,
+        "ordinal_absolute_error": 0
+      },
+      "holdout": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.4000000000000001,
+        "ordinal_absolute_error": 5
+      },
+      "predictions": [
+        {
+          "id": "c07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c08",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "c09",
+          "gold": "plausible",
+          "predicted": "plausible"
+        },
+        {
+          "id": "c10",
+          "gold": "plausible",
+          "predicted": "plausible"
+        },
+        {
+          "id": "c11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "c12",
+          "gold": "strong",
+          "predicted": "plausible"
+        }
+      ],
+      "weights": {
+        "none": {
+          "candidate_event": 32,
+          "causal_relation": 0,
+          "adjacent_before_stop": 96,
+          "same_process": 32,
+          "negated": 32,
+          "alternative_cause": 0,
+          "direct_effect": 0
+        },
+        "plausible": {
+          "candidate_event": 64,
+          "causal_relation": 64,
+          "adjacent_before_stop": 0,
+          "same_process": 64,
+          "negated": 0,
+          "alternative_cause": 64,
+          "direct_effect": 0
+        },
+        "strong": {
+          "candidate_event": 0,
+          "causal_relation": 96,
+          "adjacent_before_stop": 0,
+          "same_process": 0,
+          "negated": 0,
+          "alternative_cause": 0,
+          "direct_effect": 128
+        }
+      }
+    },
+    {
+      "frame": "order_violation",
+      "epochs": 1,
+      "inhibition": true,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.41269841269841273,
+        "ordinal_absolute_error": 4
+      },
+      "predictions": [
+        {
+          "id": "o07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "o08",
+          "gold": "none",
+          "predicted": "none"
+        },
+        {
+          "id": "o09",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o10",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "o12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "expectation": 0,
+          "event": 0,
+          "same_actor": 0,
+          "after_expectation": 0,
+          "sensitive_target": 0,
+          "public": 0,
+          "negated": 0
+        },
+        "weak": {
+          "expectation": 0,
+          "event": 0,
+          "same_actor": 0,
+          "after_expectation": 0,
+          "sensitive_target": 0,
+          "public": 0,
+          "negated": 0
+        },
+        "strong": {
+          "expectation": 32,
+          "event": 32,
+          "same_actor": 32,
+          "after_expectation": 32,
+          "sensitive_target": 32,
+          "public": 0,
+          "negated": 0
+        }
+      }
+    },
+    {
+      "frame": "order_violation",
+      "epochs": 2,
+      "inhibition": true,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.41269841269841273,
+        "ordinal_absolute_error": 4
+      },
+      "predictions": [
+        {
+          "id": "o07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "o08",
+          "gold": "none",
+          "predicted": "none"
+        },
+        {
+          "id": "o09",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o10",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "o12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "expectation": 32,
+          "event": 0,
+          "same_actor": 0,
+          "after_expectation": 32,
+          "sensitive_target": 0,
+          "public": 0,
+          "negated": 32
+        },
+        "weak": {
+          "expectation": 0,
+          "event": 0,
+          "same_actor": 0,
+          "after_expectation": 0,
+          "sensitive_target": 0,
+          "public": 0,
+          "negated": 0
+        },
+        "strong": {
+          "expectation": 32,
+          "event": 32,
+          "same_actor": 32,
+          "after_expectation": 32,
+          "sensitive_target": 64,
+          "public": 0,
+          "negated": 0
+        }
+      }
+    },
+    {
+      "frame": "order_violation",
+      "epochs": 4,
+      "inhibition": true,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.4000000000000001,
+        "ordinal_absolute_error": 4
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "o07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "o08",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "o09",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o10",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "o12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "expectation": 32,
+          "event": 0,
+          "same_actor": 0,
+          "after_expectation": 64,
+          "sensitive_target": 0,
+          "public": 0,
+          "negated": 64
+        },
+        "weak": {
+          "expectation": 0,
+          "event": 32,
+          "same_actor": 32,
+          "after_expectation": 0,
+          "sensitive_target": 32,
+          "public": 0,
+          "negated": 0
+        },
+        "strong": {
+          "expectation": 32,
+          "event": 32,
+          "same_actor": 64,
+          "after_expectation": 32,
+          "sensitive_target": 96,
+          "public": 0,
+          "negated": 0
+        }
+      }
+    },
+    {
+      "frame": "order_violation",
+      "epochs": 8,
+      "inhibition": true,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "o07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "o08",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "o09",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o10",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "o12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "expectation": 32,
+          "event": 0,
+          "same_actor": 0,
+          "after_expectation": 64,
+          "sensitive_target": 0,
+          "public": 0,
+          "negated": 96
+        },
+        "weak": {
+          "expectation": 0,
+          "event": 64,
+          "same_actor": 64,
+          "after_expectation": 0,
+          "sensitive_target": 64,
+          "public": 0,
+          "negated": 0
+        },
+        "strong": {
+          "expectation": 32,
+          "event": 32,
+          "same_actor": 128,
+          "after_expectation": 32,
+          "sensitive_target": 96,
+          "public": 0,
+          "negated": 0
+        }
+      }
+    },
+    {
+      "frame": "order_violation",
+      "epochs": 1,
+      "inhibition": false,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.41269841269841273,
+        "ordinal_absolute_error": 4
+      },
+      "predictions": [
+        {
+          "id": "o07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "o08",
+          "gold": "none",
+          "predicted": "none"
+        },
+        {
+          "id": "o09",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o10",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "o12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "expectation": 0,
+          "event": 0,
+          "same_actor": 0,
+          "after_expectation": 0,
+          "sensitive_target": 0,
+          "public": 0,
+          "negated": 0
+        },
+        "weak": {
+          "expectation": 0,
+          "event": 0,
+          "same_actor": 0,
+          "after_expectation": 0,
+          "sensitive_target": 0,
+          "public": 0,
+          "negated": 0
+        },
+        "strong": {
+          "expectation": 32,
+          "event": 32,
+          "same_actor": 32,
+          "after_expectation": 32,
+          "sensitive_target": 32,
+          "public": 0,
+          "negated": 0
+        }
+      }
+    },
+    {
+      "frame": "order_violation",
+      "epochs": 2,
+      "inhibition": false,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.41269841269841273,
+        "ordinal_absolute_error": 4
+      },
+      "predictions": [
+        {
+          "id": "o07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "o08",
+          "gold": "none",
+          "predicted": "none"
+        },
+        {
+          "id": "o09",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o10",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "o12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "expectation": 32,
+          "event": 0,
+          "same_actor": 0,
+          "after_expectation": 32,
+          "sensitive_target": 0,
+          "public": 0,
+          "negated": 32
+        },
+        "weak": {
+          "expectation": 0,
+          "event": 0,
+          "same_actor": 0,
+          "after_expectation": 0,
+          "sensitive_target": 0,
+          "public": 0,
+          "negated": 0
+        },
+        "strong": {
+          "expectation": 32,
+          "event": 32,
+          "same_actor": 32,
+          "after_expectation": 32,
+          "sensitive_target": 64,
+          "public": 0,
+          "negated": 0
+        }
+      }
+    },
+    {
+      "frame": "order_violation",
+      "epochs": 4,
+      "inhibition": false,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 3,
+        "total": 6,
+        "accuracy": 0.5,
+        "macro_f1": 0.4000000000000001,
+        "ordinal_absolute_error": 4
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "o07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "o08",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "o09",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o10",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "o12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "expectation": 32,
+          "event": 0,
+          "same_actor": 0,
+          "after_expectation": 64,
+          "sensitive_target": 0,
+          "public": 0,
+          "negated": 64
+        },
+        "weak": {
+          "expectation": 0,
+          "event": 32,
+          "same_actor": 32,
+          "after_expectation": 0,
+          "sensitive_target": 32,
+          "public": 0,
+          "negated": 0
+        },
+        "strong": {
+          "expectation": 32,
+          "event": 32,
+          "same_actor": 64,
+          "after_expectation": 32,
+          "sensitive_target": 96,
+          "public": 0,
+          "negated": 0
+        }
+      }
+    },
+    {
+      "frame": "order_violation",
+      "epochs": 8,
+      "inhibition": false,
+      "step": 32,
+      "threshold": 64,
+      "train": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.2777777777777778,
+        "ordinal_absolute_error": 6
+      },
+      "holdout": {
+        "correct": 2,
+        "total": 6,
+        "accuracy": 0.3333333333333333,
+        "macro_f1": 0.16666666666666666,
+        "ordinal_absolute_error": 6
+      },
+      "predictions": [
+        {
+          "id": "o07",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "o08",
+          "gold": "none",
+          "predicted": "strong"
+        },
+        {
+          "id": "o09",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o10",
+          "gold": "weak",
+          "predicted": "strong"
+        },
+        {
+          "id": "o11",
+          "gold": "strong",
+          "predicted": "strong"
+        },
+        {
+          "id": "o12",
+          "gold": "strong",
+          "predicted": "strong"
+        }
+      ],
+      "weights": {
+        "none": {
+          "expectation": 32,
+          "event": 0,
+          "same_actor": 0,
+          "after_expectation": 64,
+          "sensitive_target": 0,
+          "public": 0,
+          "negated": 96
+        },
+        "weak": {
+          "expectation": 0,
+          "event": 64,
+          "same_actor": 64,
+          "after_expectation": 0,
+          "sensitive_target": 64,
+          "public": 0,
+          "negated": 0
+        },
+        "strong": {
+          "expectation": 32,
+          "event": 32,
+          "same_actor": 128,
+          "after_expectation": 32,
+          "sensitive_target": 96,
+          "public": 0,
+          "negated": 0
+        }
+      }
+    }
+  ]
+}
