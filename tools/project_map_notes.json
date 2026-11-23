@@ -16,5 +16,7 @@
   "run.py": {"status": "точка_входа", "note": "запуск GUI"},
   "tools/project_map.py": {"status": "инструмент", "note": "генератор карты проекта"},
   "ui/__init__.py": {"status": "инициализатор_пакета", "note": "пакетный инициализатор"},
-  "ui/headless.py": {"status": "скрипт", "note": "скрипт для GUI-тестов"}
+  "ui/headless.py": {"status": "скрипт", "note": "скрипт для GUI-тестов"},
+  "Boxes/engine.py": {"status": "рабочий", "note": "чистый движок ящиков (песочница хозяина)"},
+  "Boxes/test_boxes_engine.py": {"status": "заготовка_ждёт_подключения", "note": "тесты движка ящиков (песочница)"}
 }
