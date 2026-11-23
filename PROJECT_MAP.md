@@ -9,8 +9,10 @@
 
 | файл | каталог | строк | первая строка docstring | статус | импортёры вне tests | прямые тесты-импортёры | пометка |
 |---|---|---:|---:|---:|---:|---:|---|
-| `Boxes/engine.py` | `Boxes` | 338 | Boxes/engine.py — ЧИСТЫЙ движок ЯЩИКОВ (активные семантические контуры). | рабочий | 1 | 0 | чистый движок ящиков (песочница хозяина) |
-| `Boxes/test_boxes_engine.py` | `Boxes` | 154 | Boxes/test_boxes_engine.py — замки чистого движка ящиков. | заготовка_ждёт_подключения | 0 | 0 | тесты движка ящиков (песочница) |
+| `Boxes/adapter.py` | `Boxes` | 28 | Thin adapter from extractor records to the standalone Boxes event schema. | adapter | 1 | 1 | адаптер событий extractor для ящиков |
+| `Boxes/demo_cat_canary.py` | `Boxes` | 37 | Run the CatCanary trust demonstration through extractor events. | демо | 1 | 0 | трасса доверия кошки и канарейки |
+| `Boxes/engine.py` | `Boxes` | 488 | Standalone, data-driven engine for active semantic boxes. | рабочий | 2 | 1 | самостоятельный движок семантических ящиков |
+| `Boxes/test_boxes_engine.py` | `Boxes` | 180 | Boxes/test_boxes_engine.py — замки чистого движка ящиков. | контракты | 0 | 0 | 18 сохранённых тестов движка ящиков |
 | `brain/__init__.py` | `brain` | 1 | Пакет brain: мозг, сон, эмоции, социальный слой и синапсы. | инициализатор_пакета | 0 | 0 | пакетный инициализатор |
 | `brain/cast.py` | `brain` | 626 | brain/cast.py — СЛОЙ КАСТА ДЕЙСТВУЮЩИХ ЛИЦ (новый, изолированный). |  | 3 | 2 |  |
 | `brain/curiosity.py` | `brain` | 469 | brain/curiosity.py — КОРТИЗОЛ КАК ФЛАГ ПОИСКА, ДОФАМИН КАК ПРАВО ЗАПИСИ. |  | 1 | 2 |  |
@@ -35,7 +37,7 @@
 | `core/bitsstore.py` | `core` | 263 | core/bitsstore.py — побитовый кэш SDR в ПЕРЕНОСИМОМ бинарном формате. |  | 1 | 1 |  |
 | `core/cortex.py` | `core` | 570 | core/cortex.py — предиктивный цикл, гомеостаз и гормоны. |  | 2 | 5 |  |
 | `core/encoder.py` | `core` | 603 | Кодировщики SDR для Lipid-2. |  | 5 | 4 |  |
-| `core/extract.py` | `core` | 3093 | core/extract.py — Извлечение фактов из простого русского предложения. |  | 5 | 30 |  |
+| `core/extract.py` | `core` | 3093 | core/extract.py — Извлечение фактов из простого русского предложения. |  | 6 | 30 |  |
 | `core/graph.py` | `core` | 367 | GraphMemory: граф памяти поверх StorageManager (SDR-индекс, синапсы). | рабочий | 3 | 11 | граф памяти поверх StorageManager |
 | `core/index.py` | `core` | 201 | Индекс SDR-перекрытий. |  | 1 | 0 |  |
 | `core/lemma.py` | `core` | 243 | Резолвер поверхностных форм слова. |  | 2 | 2 |  |
@@ -68,6 +70,7 @@
 | `tests/test_alias_contract.py` | `tests` | 496 | tests/test_alias_contract.py — ВАРИАНТ ИМЕНИ НЕ ЗАВОДИТ ВТОРУЮ СУЩНОСТЬ. |  | 0 | 0 |  |
 | `tests/test_alias_reading_contract.py` | `tests` | 174 | ВАРИАНТ ИМЕНИ ОБЯЗАН НАХОДИТЬ ЗНАНИЕ ПРИ ЧТЕНИИ. |  | 0 | 0 |  |
 | `tests/test_bitsstore_contract.py` | `tests` | 310 | Контракт побитового кэша SDR (core/bitsstore.py) и еговязки с кодировщиком. |  | 0 | 0 |  |
+| `tests/test_boxes_contract.py` | `tests` | 227 | Data and behavior contracts for the standalone Boxes engine. | контракты | 0 | 0 | общие контракты Boxes v2 |
 | `tests/test_byte_confidence_contract.py` | `tests` | 141 | ДЫРА 7 (БАЙТ ДОВЕРИЯ, план 0.4 шаг 1): «уверенность» обязана быть ЦЕЛЫМ |  | 0 | 0 |  |
 | `tests/test_cast_contract.py` | `tests` | 119 | Слой каста действующих лиц (brain/cast.py): движок сам понимает, КТО есть кто. |  | 0 | 0 |  |
 | `tests/test_cause_extraction_contract.py` | `tests` | 305 | tests/test_cause_extraction_contract.py — замок очереди G: причина из текста. |  | 0 | 0 |  |
@@ -205,7 +208,7 @@ Production-модули без импортёров вне `tests/` и `tools/`;
 (`__init__.py`) перечислены в разделе «Пакеты». Список не является
 рекомендацией удалить файлы; назначение оставлено владельцу.
 
-- `Boxes/test_boxes_engine.py` — заготовка_ждёт_подключения
+- `Boxes/test_boxes_engine.py` — контракты
 - `brain/framefiller.py` — заготовка_ждёт_подключения
 - `brain/inquiry.py` — заготовка_ждёт_подключения
 - `lang/ru/parser.py` — заготовка_ждёт_подключения
@@ -239,8 +242,10 @@ Production-модули без импортёров вне `tests/` и `tools/`;
 
 ## Примечания владельца
 
-- `Boxes/engine.py` — рабочий : чистый движок ящиков (песочница хозяина)
-- `Boxes/test_boxes_engine.py` — заготовка_ждёт_подключения : тесты движка ящиков (песочница)
+- `Boxes/adapter.py` — adapter : адаптер событий extractor для ящиков
+- `Boxes/demo_cat_canary.py` — демо : трасса доверия кошки и канарейки
+- `Boxes/engine.py` — рабочий : самостоятельный движок семантических ящиков
+- `Boxes/test_boxes_engine.py` — контракты : 18 сохранённых тестов движка ящиков
 - `brain/__init__.py` — инициализатор_пакета : пакетный инициализатор
 - `brain/framefiller.py` — заготовка_ждёт_подключения : ДУМАЛКА: заполнение ролевого каркаса из базы
 - `brain/inquiry.py` — заготовка_ждёт_подключения : слой вопросов Q1–Q3
@@ -256,6 +261,7 @@ Production-модули без импортёров вне `tests/` и `tools/`;
 - `lang/ru/speaker.py` — заготовка_ждёт_подключения : говорилка: структура -> предложение
 - `run.py` — точка_входа : запуск GUI
 - `teachers/__init__.py` — инициализатор_пакета : пакетный инициализатор
+- `tests/test_boxes_contract.py` — контракты : общие контракты Boxes v2
 - `tools/project_map.py` — инструмент : генератор карты проекта
 - `ui/__init__.py` — инициализатор_пакета : пакетный инициализатор
 - `ui/headless.py` — скрипт : скрипт для GUI-тестов

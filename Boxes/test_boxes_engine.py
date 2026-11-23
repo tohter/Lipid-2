@@ -91,6 +91,32 @@ class EngineTest(unittest.TestCase):
                          [("raise", 0, 6), ("betray", 6, 0)])
         self.assertEqual(eng.state[("Доверие", "кошка", "канарейка")], 0)
 
+    def test_cat_canary_public_disclosure_keeps_ordered_trust_trace(self):
+        eng = Engine()
+        story = (
+            "Кошка поделилась с канарейкой секретом. "
+            "Канарейка рассказала подробности на всю улицу."
+        )
+        states = eng.feed_text(story, holder="кошка", target="канарейка")
+        trace = [(step["role"], step["before"], step["after"])
+                 for step in eng.trace if step["box"] == "Доверие"]
+        self.assertEqual(trace, [("raise", 0, 6), ("betray", 6, 0)])
+        self.assertEqual(states["Доверие"], 0)
+        self.assertTrue(all(isinstance(value, int) and 0 <= value <= 255
+                            for value in (0, 6, states["Доверие"])))
+
+    def test_unrelated_street_mention_is_not_betrayal(self):
+        eng = Engine()
+        story = (
+            "Кошка поделилась с канарейкой секретом. "
+            "Канарейка вышла на улицу."
+        )
+        eng.feed_text(story, holder="кошка", target="канарейка")
+        self.assertEqual([(step["role"], step["before"], step["after"])
+                          for step in eng.trace if step["box"] == "Доверие"],
+                         [("raise", 0, 6)])
+        self.assertEqual(eng.state[("Доверие", "кошка", "канарейка")], 6)
+
     def test_trust_rises_slowly_sharp_falls(self):
         # несколько raise-шагов копятся; betray обнуляет в один миг
         eng = Engine()

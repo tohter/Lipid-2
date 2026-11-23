@@ -1,0 +1,1628 @@
+--- a/Boxes/data/boxes.json
++++ b/Boxes/data/boxes.json
+@@ -1,6 +1,53 @@
+ {
+-  "_comment": "ЯЩИКИ (активные семантические контуры) — данные движка Boxes/engine.py. Ящик = имя ключевого понятия + глаголы с НАПРАВЛЕННОСТЬЮ и шагом. Движок НЕ знает имён ящиков заранее: он узнаёт их из поля Key_Box слов (см. words.json) и берёт глаголы отсюда. Учитель докидывает глаголы сам, если их нет. Шкала состояний ЦЕЛОЧИСЛЕННАЯ 0..255. Модель хозяина: raise — малыми шагами (заслужить трудно), lower — резко (обрушить в один миг), betray — полное обнуление. Приоритет при пересечении ролей: betray > lower > raise.",
++  "_comment": "Active semantic boxes. Each box declares its storage scope, applicable participant types, initial integer value, threshold labels, and verb effects. Publicity patterns are configuration, not engine vocabulary.",
++  "publicity_phrases": [
++    {
++      "boxes": [
++        "Доверие"
++      ],
++      "role": "betray",
++      "step": -255,
++      "verbs": [
++        "рассказывать",
++        "рассказать",
++        "разболтать",
++        "растрепать",
++        "раскрыть",
++        "выдать"
++      ],
++      "audience": [
++        "на",
++        "весь",
++        "улица"
++      ]
++    }
++  ],
+   "Доверие": {
++    "scope": "pair",
++    "applies_to": {
++      "subject": [
++        "animate"
++      ],
++      "object": [
++        "animate"
++      ]
++    },
++    "initial": 0,
++    "default_label": "обычное",
++    "thresholds": [
++      {
++        "below": 1,
++        "label": "утрачено"
++      },
++      {
++        "below": 16,
++        "label": "низкое"
++      },
++      {
++        "below": 64,
++        "label": "ослаблено"
++      }
++    ],
+     "raise": {
+       "поделиться": 6,
+       "доверить": 8,
+@@ -13,9 +60,7 @@
+       "сказать_правду": 5
+     },
+     "lower": {
+-      "разболтать": -60,
+       "разглашать": -55,
+-      "растрепать": -60,
+       "раскрыть": -60,
+       "разгласить": -60,
+       "проболтаться": -60,
+@@ -30,33 +75,84 @@
+       "растрепать": -255
+     }
+   },
+-  "Целостность": {
++  "Верность слову": {
++    "scope": "pair",
++    "applies_to": {
++      "subject": [
++        "animate"
++      ],
++      "object": [
++        "abstract"
++      ]
++    },
++    "initial": 128,
++    "default_label": "не проверена",
++    "thresholds": [
++      {
++        "below": 1,
++        "label": "утрачена"
++      },
++      {
++        "below": 80,
++        "label": "нарушена"
++      },
++      {
++        "below": 180,
++        "label": "сомнительна"
++      }
++    ],
+     "raise": {
+-      "сдержать_слово": 10,
+-      "выполнить_обещание": 10,
+-      "держать_слово": 8
++      "выполнить": 10,
++      "сдержать": 12,
++      "сдержать_слово": 12
+     },
+     "lower": {
+-      "нарушить_обещание": -70,
++      "нарушить": -70,
+       "подвести": -60,
+       "обмануть": -60
+     },
+-    "betray": {
+-      "предать": -255
+-    }
++    "betray": {}
+   },
+-  "Положение в пространстве": {
+-    "_comment": "Ящик-заготовка: показывает, что движок универсален — тот же механизм, но глаголы про движение, а не про отношения. Заполняется учителем.",
++  "Целостность": {
++    "scope": "entity",
++    "applies_to": {
++      "subject": [
++        "artifact"
++      ],
++      "object": [
++        "artifact"
++      ]
++    },
++    "object_optional": true,
++    "initial": 255,
++    "default_label": "цел",
++    "thresholds": [
++      {
++        "below": 1,
++        "label": "разрушен"
++      },
++      {
++        "below": 90,
++        "label": "критично"
++      },
++      {
++        "below": 180,
++        "label": "повреждён"
++      }
++    ],
+     "raise": {
+-      "подойти": 15,
+-      "приблизиться": 15,
+-      "войти": 20
++      "починить": 35,
++      "склеить": 25,
++      "восстановить": 60
+     },
+     "lower": {
+-      "отойти": -15,
+-      "удалиться": -15,
+-      "выйти": -20
++      "перегреться": -35,
++      "треснуть": -95,
++      "расколоться": -120,
++      "перегреть": -35,
++      "ударить": -45,
++      "износиться": -50
+     },
+     "betray": {}
+   }
+-}+}
+--- a/Boxes/data/words.json
++++ b/Boxes/data/words.json
+@@ -1,23 +1,65 @@
+ {
+-  "_comment": "СЛОВА-НОСИТЕЛИ ЯЩИКОВ (данные движка Boxes/engine.py). У каждого слова есть поле Key_Box = имя ящика (ключевого понятия). Учитель вносит слово в базу с указанием ключевого понятия — это и есть ИНДЕКС, по которому движок решает, какой ящик возбудить. Одно слово может принадлежать нескольким ящикам (Key_Box — список). Синонимы сущности тоже считаются носителями: движок лемматизирует текст и сверяет с этими словами.",
++  "_comment": "Key_Box carriers. Lemmas are matched against normalized story events and evidence. The legacy_Key_Box field is lookup-only compatibility metadata and does not activate boxes during event processing.",
+   "секрет": {
+-    "Key_Box": ["Доверие"],
+-    "synonyms": ["тайна", "конфиденциальная информация", "секреты", "тайну"]
++    "Key_Box": [
++      "Доверие"
++    ],
++    "synonyms": [
++      "тайна"
++    ]
+   },
+   "тайна": {
+-    "Key_Box": ["Доверие"],
+-    "synonyms": ["секрет", "конфиденциальная информация"]
++    "Key_Box": [
++      "Доверие"
++    ],
++    "synonyms": [
++      "секрет"
++    ]
++  },
++  "доверие": {
++    "Key_Box": [
++      "Доверие"
++    ],
++    "synonyms": [
++      "доверять"
++    ]
+   },
+   "обещание": {
+-    "Key_Box": ["Целостность"],
+-    "synonyms": ["слово", "клятва"]
++    "Key_Box": [
++      "Верность слову"
++    ],
++    "synonyms": [
++      "клятва"
++    ],
++    "legacy_Key_Box": [
++      "Целостность"
++    ]
+   },
+-  "справа": {
+-    "Key_Box": ["Положение в пространстве"],
+-    "synonyms": ["правее", "направо"]
++  "слово": {
++    "Key_Box": [
++      "Верность слову"
++    ],
++    "synonyms": [
++      "клятва"
++    ],
++    "legacy_Key_Box": [
++      "Целостность"
++    ]
+   },
+-  "слева": {
+-    "Key_Box": ["Положение в пространстве"],
+-    "synonyms": ["левее", "налево"]
++  "блок": {
++    "Key_Box": [
++      "Целостность"
++    ],
++    "synonyms": [
++      "деталь"
++    ]
++  },
++  "цилиндр": {
++    "Key_Box": [
++      "Целостность"
++    ],
++    "synonyms": [
++      "цилиндров"
++    ]
+   }
+-}+}
+--- a/Boxes/data/types.json
++++ b/Boxes/data/types.json
+@@ -0,0 +1,34 @@
++{
++  "_comment": "Lexical membership for event participant types; extend this file when adding entities or type categories.",
++  "animate": [
++    "кошка",
++    "канарейка",
++    "ворона",
++    "лиса",
++    "собака",
++    "человек",
++    "сестра"
++  ],
++  "artifact": [
++    "блок",
++    "цилиндр",
++    "блок цилиндров",
++    "камень",
++    "машина",
++    "фонарь",
++    "деталь"
++  ],
++  "abstract": [
++    "секрет",
++    "тайна",
++    "подробность",
++    "обещание",
++    "слово",
++    "клятва"
++  ],
++  "food": [
++    "еда",
++    "пища",
++    "корм"
++  ]
++}
+--- a/Boxes/data/contract_cases.json
++++ b/Boxes/data/contract_cases.json
+@@ -0,0 +1,37 @@
++{
++  "trust_positive": "Кошка поделилась с канарейкой секретом. Канарейка рассказала подробности на всю улицу.",
++  "trust_negated": "Кошка поделилась с канарейкой секретом. Канарейка НЕ рассказала подробности на всю улицу.",
++  "trust_raven": "Кошка поделилась с канарейкой секретом. Ворона рассказала подробности на всю улицу.",
++  "trust_food": "Кошка поделилась с канарейкой едой.",
++  "trust_private": "Кошка поделилась с канарейкой секретом. Канарейка рассказала секрет сестре наедине.",
++  "physical_damage": "Блок цилиндров перегрелся и треснул.",
++  "animate_control": "Кошка перегрелась и треснула рядом с блоком цилиндров.",
++  "promise": "Кошка выполнила обещание.",
++  "noun_gap": "Блок цилиндров треснул после перегрева.",
++  "trust_question": "Почему кошка не доверяет канарейке?",
++  "physical_question": "Каково состояние блока цилиндров?",
++  "unrelated_question": "Какова погода?",
++  "participants": {
++    "holder": "кошка",
++    "target": "канарейка",
++    "entity": "блок"
++  },
++  "adapter_expected": {
++    "subject": "канарейка",
++    "action": "рассказать",
++    "negated": true
++  },
++  "new_box_test": {
++    "word": "panel",
++    "box": "Sample",
++    "type": "thing",
++    "verb": "polish",
++    "initial": 100,
++    "step": 5
++  },
++  "physical_expected_actions": [
++    "перегреться",
++    "треснуть"
++  ],
++  "promise_object": "обещание"
++}
+--- a/Boxes/engine.py
++++ b/Boxes/engine.py
+@@ -1,88 +1,92 @@
+-"""
+-Boxes/engine.py — ЧИСТЫЙ движок ЯЩИКОВ (активные семантические контуры).
+-
+-Это самостоятельный механизм, НЕ надстройка над социальным симулятором и НЕ
+-про эмоции. Построен с нуля по модели хозяина (2026-11-23):
+-
+-  УЧИТЕЛЬ знает список ящиков (Доверие, Целостность, Положение в пространстве).
+-  Учитель вносит в базу слово («секрет») с полем Key_Box = имя ящика («Доверие»).
+-  В ящике уже лежат глаголы: какие повышают, какие понижают, какие обнуляют.
+-  ДВИЖОК, увидев в тексте любое слово с Key_Box, ВОЗБУЖДАЕТСЯ и ищет в том же
+-  тексте всё, что связано с этим ящиком: глаголы из его таблиц. Нашёл «поделилась»
+-  в начале — доверие выросло; «разболтала» в конце — обрушилось.
+-
+-УНИВЕРСАЛЬНОСТЬ: движок НЕ знает имён ящиков заранее. Имя ящика он узнаёт из
+-поля Key_Box слов, а глаголы берёт из ящиков. Чтобы добавить НОВЫЙ ящик:
+-  (1) добавить слово с Key_Box в words.json;
+-  (2) добавить понятие-ящик с глаголами в boxes.json.
+-  Код движка при этом НЕ меняется. Это и есть «универсальность для любых ящиков».
+-
+-ТРИ СЛОЯ данных:
+-  • words.json — слова-носители: слово -> Key_Box (какой ящик возбудить).
+-  • boxes.json — ящики: имя ящика -> raise/lower/betray (глаголы + шаги).
+-  • события — что произошло: (субъект, глагол, объект) или текст.
+-
+-МОДЕЛЬ ШАГОВ (шкала 0..255, целые числа, как у хозяина):
+-  raise — малыми шагами (доверие ЗАСЛУЖИТЬ ТРУДНО);
+-  lower — резко (ОБРУШИТЬ В ОДИН МИГ);
+-  betray — полное обнуление до 0.
+-  Приоритет при пересечении ролей у одного глагола: betray > lower > raise.
++"""Standalone, data-driven engine for active semantic boxes.
++
++The engine does not contain box names or Russian action vocabulary. Words,
++roles, types, scopes, initial values, publicity patterns and labels live in
++``Boxes/data``. A box is activated by its configured carrier in the event
++evidence; configured public patterns can also activate a box.
++
++Three data layers describe the model:
++  * words.json maps carrier words to Key_Box and synonyms;
++  * boxes.json defines scopes, applicability, effects and threshold labels;
++  * types.json maps known entities to participant types.
++
++The integer state is bounded to 0..255. Raise and lower use configured steps;
++the configured terminal role resets a value to its minimum. If roles overlap,
++terminal effects take precedence over lower and raise effects.
+ """
+ from __future__ import annotations
+ 
+ import json
+ import os
++import re
+ import sys
+-from collections import defaultdict
+-from typing import Dict, List, Optional, Tuple
++from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+ 
+ _ROOT = os.path.dirname(os.path.abspath(__file__))
+-if _ROOT not in sys.path:
+-    sys.path.insert(0, _ROOT)
++_PROJECT_ROOT = os.path.dirname(_ROOT)
++if _PROJECT_ROOT not in sys.path:
++    sys.path.insert(0, _PROJECT_ROOT)
+ 
+ BOX_MAX = 255
+ BOX_MIN = 0
+-
+ _DATA_DIR = os.path.join(_ROOT, "data")
+ _WORDS_FILE = os.path.join(_DATA_DIR, "words.json")
+ _BOXES_FILE = os.path.join(_DATA_DIR, "boxes.json")
+-
+-# Приоритет ролей: betray сильнее lower, lower сильнее raise.
++_TYPES_FILE = os.path.join(_DATA_DIR, "types.json")
+ _ROLE_PRIORITY = ("betray", "lower", "raise")
+ 
+-# ЗАХАРДКОЖЕННЫЕ ПАТТЕРНЫ ПРЕДАТЕЛЬСТВА (решение хозяина 2026-11-23).
+-# Пока движок ловит эти словосочетания как предательство (обнуление доверия).
+-# В будущем «рассказать» получит флаг private/public: private -> повышает,
+-# public -> обрушивает доверие. Пока паттерн = набор лемм, которые должны
+-# встретиться в тексте.
+-# ЗАХАРДКОЖЕННЫЕ ПАТТЕРНЫ ПРЕДАТЕЛЬСТВА (решение хозяина 2026-11-23).
+-# Пока движок ловит эти СЛОВОСОЧЕТАНИЯ как предательство (обнуление доверия).
+-# В будущем «рассказать» получит флаг private/public: private -> повышает
+-# доверие, public -> обрушивает. Сейчас паттерн — это набор лемм, которые
+-# должны встретиться в тексте (в любом порядке, в одном фрагменте).
+-# Ключ — понятное имя; значение — множество обязательных лемм.
+-_BETRAY_PHRASES = {
+-    "рассказывает на всю улицу": {"рассказывать", "улица"},
+-    "на всю улицу": {"улица"},
+-    "разболтала на всю улицу": {"разболтать", "улица"},
+-    "растрепала на всю улицу": {"растрепать", "улица"},
+-}
++
++def tokenize(text: str) -> List[str]:
++    """Return normalized word lemmas; use the project's morphology service."""
++    try:
++        from core.morph import Morph
++    except Exception:
++        Morph = None
++    out = []
++    for word in re.findall(r"[а-яёa-z0-9]+", (text or "").lower()):
++        try:
++            lemma = Morph.lemma(word) if Morph is not None else word
++        except Exception:
++            lemma = word
++        if lemma:
++            out.append(lemma)
++    return out
++
++
++def _as_list(value) -> List[str]:
++    if value is None:
++        return []
++    if isinstance(value, str):
++        return [value]
++    return [str(item) for item in value]
++
++
++def _story_sentences(text: str) -> List[str]:
++    """Split text at sentence boundaries while preserving event order."""
++    return [part.strip() for part in re.split(r"(?<=[.!?])\s+", text or "")
++            if part.strip()]
+ 
+ 
+ class BoxWorld:
+-    """Читает и держит данные ящиков и слов-носителей."""
++    """Load configured boxes, carrier words, types and public patterns."""
+ 
+     def __init__(self, words_path: Optional[str] = None,
+-                 boxes_path: Optional[str] = None):
++                 boxes_path: Optional[str] = None,
++                 types_path: Optional[str] = None):
+         self.words_path = words_path or _WORDS_FILE
+         self.boxes_path = boxes_path or _BOXES_FILE
+-        self.words: Dict[str, Dict] = self._load(_WORDS_FILE, words_path)
+-        self.boxes: Dict[str, Dict] = self._load(_BOXES_FILE, boxes_path)
++        self.types_path = types_path or _TYPES_FILE
++        self.words = self._load(self.words_path)
++        box_data = self._load(self.boxes_path)
++        self.publicity_phrases = box_data.pop("publicity_phrases", [])
++        self.boxes = box_data
++        self.types = self._load(self.types_path)
+         self._word_index = self._build_word_index()
++        self._legacy_word_index = self._build_legacy_word_index()
++        self._type_index = self._build_type_index()
+ 
+     @staticmethod
+-    def _load(default_path: str, override: Optional[str]) -> Dict:
+-        path = override or default_path
++    def _load(path: str) -> Dict:
+         try:
+             with open(path, encoding="utf-8") as fh:
+                 data = json.load(fh)
+@@ -90,290 +94,395 @@
+             return {}
+         if not isinstance(data, dict):
+             return {}
+-        # выкинуть служебные ключи файла (начинаются с '_')
+-        return {k: v for k, v in data.items() if not str(k).startswith("_")}
+-
+-    def _build_word_index(self) -> Dict[str, List[str]]:
+-        """Индекс: любое слово/синоним -> список ящиков (Key_Box).
+-
+-        «секрет» -> ["Доверие"], «тайна» (синоним) -> ["Доверие"] и т.п.
+-        Нормализуем в нижний регистр.
+-        """
+-        idx: Dict[str, List[str]] = {}
++        return {key: value for key, value in data.items()
++                if not str(key).startswith("_")}
++
++    @staticmethod
++    def _terms(value: str) -> Tuple[str, ...]:
++        return tuple(tokenize(value))
++
++    def _build_word_index(self) -> Dict[Tuple[str, ...], List[str]]:
++        """Index carrier terms and synonyms by their configured Key_Box."""
++        index: Dict[Tuple[str, ...], List[str]] = {}
+         for word, entry in self.words.items():
+-            keys = entry.get("Key_Box") or []
+-            if isinstance(keys, str):
+-                keys = [keys]
+-            for name in [str(word)] + [str(s) for s in (entry.get("synonyms") or [])]:
+-                key = name.strip().lower()
++            if not isinstance(entry, dict):
++                continue
++            boxes = _as_list(entry.get("Key_Box"))
++            for term in [str(word)] + _as_list(entry.get("synonyms")):
++                key = self._terms(term)
+                 if not key:
+                     continue
+-                idx.setdefault(key, [])
+-                for kb in keys:
+-                    if kb not in idx[key]:
+-                        idx[key].append(kb)
+-        return idx
++                index.setdefault(key, [])
++                for box in boxes:
++                    if box not in index[key]:
++                        index[key].append(box)
++        return index
++
++    def _build_legacy_word_index(self) -> Dict[Tuple[str, ...], List[str]]:
++        """Keep the former lookup API readable without activating legacy keys."""
++        index: Dict[Tuple[str, ...], List[str]] = {}
++        for word, entry in self.words.items():
++            if not isinstance(entry, dict):
++                continue
++            for box in _as_list(entry.get("legacy_Key_Box")):
++                for term in [str(word)] + _as_list(entry.get("synonyms")):
++                    key = self._terms(term)
++                    if key:
++                        index.setdefault(key, []).append(box)
++        return index
++
++    def _build_type_index(self) -> Dict[Tuple[str, ...], List[str]]:
++        """Index entity terms from the separate type data file."""
++        index: Dict[Tuple[str, ...], List[str]] = {}
++        for type_name, terms in self.types.items():
++            for term in _as_list(terms):
++                key = self._terms(term)
++                if key:
++                    index.setdefault(key, []).append(type_name)
++        return index
++
++    @staticmethod
++    def _find_sequences(tokens: Sequence[str], pattern: Sequence[str]):
++        size = len(pattern)
++        if not size:
++            return
++        for start in range(len(tokens) - size + 1):
++            if tuple(tokens[start:start + size]) == tuple(pattern):
++                yield start
++
++    def boxes_for_text(self, text: str) -> List[str]:
++        """Find boxes activated by Key_Box carriers or configured patterns."""
++        tokens = tokenize(text)
++        excited: List[str] = []
++        for term, boxes in self._word_index.items():
++            if next(self._find_sequences(tokens, term), None) is not None:
++                for box in boxes:
++                    if box in self.boxes and box not in excited:
++                        excited.append(box)
++        for pattern in self.publicity_phrases:
++            verbs = [tuple(tokenize(term)) for term in _as_list(pattern.get("verbs"))]
++            audience = tuple(tokenize(" ".join(_as_list(pattern.get("audience")))))
++            matched = any(
++                any(self._find_sequences(tokens, verb))
++                and self._has_audience_after(tokens, verb, audience)
++                for verb in verbs if verb
++            )
++            if matched:
++                for box in _as_list(pattern.get("boxes")):
++                    if box in self.boxes and box not in excited:
++                        excited.append(box)
++        return excited
+ 
+     def boxes_for_word(self, word: str) -> List[str]:
+-        """Какие ящики возбуждает слово (по Key_Box + синонимам)."""
+-        return list(self._word_index.get(str(word).strip().lower(), []))
++        """Compatibility lookup for one configured carrier term."""
++        key = self._terms(word)
++        return list(dict.fromkeys(self._word_index.get(key, [])
++                                  + self._legacy_word_index.get(key, [])))
++
++    @staticmethod
++    def _has_audience_after(tokens: Sequence[str], verb: Sequence[str],
++                            audience: Sequence[str]) -> bool:
++        if not audience:
++            return False
++        for start in BoxWorld._find_sequences(tokens, verb):
++            begin = start + len(verb)
++            if any(BoxWorld._find_sequences(tokens[begin:], audience)):
++                return True
++        return False
+ 
+     def box_roles(self, box: str) -> Dict[str, Dict[str, int]]:
+-        """Таблица ролей ящика: {raise: {глагол: шаг}, lower: {...}, betray: {...}}."""
++        """Configured action roles and integer steps for one box."""
+         body = self.boxes.get(box)
+         if not isinstance(body, dict):
+             return {}
+-        out = {}
++        roles = {}
+         for role in _ROLE_PRIORITY:
+-            tab = body.get(role)
+-            if isinstance(tab, dict):
+-                out[role] = {str(v): int(s) for v, s in tab.items()}
+-            else:
+-                out[role] = {}
+-        return out
+-
+-
+-def role_step(box_roles: Dict[str, Dict[str, int]], verb: str
++            table = body.get(role)
++            roles[role] = ({str(verb): int(step) for verb, step in table.items()}
++                           if isinstance(table, dict) else {})
++        return roles
++
++    def type_of(self, entity: str) -> Optional[str]:
++        key = self._terms(entity)
++        found = self._type_index.get(key, [])
++        return found[0] if found else None
++
++    def publicity_matches(self, text: str, box: Optional[str] = None) -> List[dict]:
++        """Return configured public patterns present in one event's evidence."""
++        tokens = tokenize(text)
++        matches = []
++        for pattern in self.publicity_phrases:
++            boxes = _as_list(pattern.get("boxes"))
++            if box is not None and box not in boxes:
++                continue
++            verbs = [tuple(tokenize(term)) for term in _as_list(pattern.get("verbs"))]
++            audience = tuple(tokenize(" ".join(_as_list(pattern.get("audience")))))
++            if any(self._has_audience_after(tokens, verb, audience)
++                   for verb in verbs if verb):
++                matches.append(pattern)
++        return matches
++
++
++def role_step(box_roles: Dict[str, Dict[str, int]], action: str
+               ) -> Tuple[Optional[str], int]:
+-    """Роль и шаг глагола в таблице ролей (приоритет betray > lower > raise).
+-
+-    Возвращает (role, step), role in {raise, lower, betray} или None если нет.
+-    """
++    """Resolve the configured role with terminal, lower, raise precedence."""
+     for role in _ROLE_PRIORITY:
+-        tab = box_roles.get(role) or {}
+-        if verb in tab:
+-            return role, int(tab[verb])
++        table = box_roles.get(role) or {}
++        if action in table:
++            return role, int(table[action])
+     return None, 0
+ 
+ 
+-def apply_step(trust: int, role: Optional[str], step: int) -> int:
+-    """Применить шаг роли к состоянию (целое, шкала 0..255).
+-
+-    betray -> 0 (полное обнуление); lower -> max(0, t+step); raise -> min(255, t+step).
+-    """
+-    t = int(trust)
++def apply_step(value: int, role: Optional[str], step: int) -> int:
++    """Apply one configured step and clamp its integer result to 0..255."""
++    current = max(BOX_MIN, min(BOX_MAX, int(value)))
+     if role == "betray":
+         return BOX_MIN
+-    if role == "lower":
+-        return max(BOX_MIN, t + int(step))
+-    if role == "raise":
+-        return min(BOX_MAX, t + int(step))
+-    return t
+-
+-
+-def _match_betray_phrases(lem_words: List[str]) -> bool:
+-    """Поймать захардкоженный паттерн предательства (например «на всю улицу»).
+-
+-    Паттерн (значение словаря _BETRAY_PHRASES) = набор обязательных лемм;
+-    все они должны встретиться в тексте. Если да — доверие обнуляется
+-    (решение хозяина 2026-11-23).
+-    """
+-    word_set = set(lem_words)
+-    for phrase in _BETRAY_PHRASES.values():
+-        if phrase <= word_set:
+-            return True
+-    return False
+-
+-
+-def tokenize(text: str) -> List[str]:
+-    """Леммы текста: по словам, нижний регистр, без пунктуации.
+-
+-    Лемматизацию даёт core.morph (pymorphy3): «поделилась» -> «поделиться»,
+-    «секретом» -> «секрет», «разболтала» -> «разболтать». Это нужно, чтобы
+-    глаголы в ящиках (инфинитивы) совпадали с их формами в тексте. Сбой
+-    лемматизации оставляет исходное слово (движок не выдумывает).
+-    """
+-    import re
+-    try:
+-        # core живёт в корне проекта; добавь корень в sys.path, если ещё нет
+-        _proj_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+-        if _proj_root not in sys.path:
+-            sys.path.insert(0, _proj_root)
+-        from core.morph import Morph as _M
+-    except Exception:
+-        _M = None
+-    out: List[str] = []
+-    for w in re.findall(r"[а-яёa-z0-9]+", (text or "").lower()):
+-        if _M is not None:
+-            try:
+-                lem = _M.lemma(w)
+-            except Exception:
+-                lem = w
+-        else:
+-            lem = w
+-        if lem:
+-            out.append(lem)
+-    return out
+-
+-
+-def _stem(word: str) -> str:
+-    """Один из возможных способов ловли словоформ без полного морфоразбора.
+-
+-    Срез «поделилась»/«поделиться» через общий префикс. Здесь используем
+-    простой 4-префикс для поверхностных форм; полноценную лемматизацию можно
+-    подключать через core.morph, но движок намеренно стоит на лёгком слое.
+-    """
+-    return word[:5] if len(word) >= 5 else word
++    if role in ("raise", "lower"):
++        return max(BOX_MIN, min(BOX_MAX, current + int(step)))
++    return current
+ 
+ 
+ class Engine:
+-    """Самодостаточный движок ящиков."""
++    """Standalone data-driven box engine."""
+ 
+     def __init__(self, world: Optional[BoxWorld] = None):
+         self.world = world or BoxWorld()
+-        # живое состояние: {(ящик, a, b): int 0..255}
+-        self.state: Dict[Tuple[str, str, str], int] = defaultdict(int)
+-        # траектория: список шагов (для ответа «почему»)
++        # Entity keys are (box, entity); pair keys are (box, subject, object).
++        self.state: Dict[Tuple[str, ...], int] = {}
++        # Action/negation trace and threshold transitions are separate lines.
+         self.trace: List[Dict] = []
++        self.threshold_trace: List[Dict] = []
++        self.rejections: List[Dict] = []
+ 
+     def reset(self) -> None:
+         self.state.clear()
+         self.trace = []
+-
+-    # ── ОБНАРУЖЕНИЕ ВОЗБУЖДЁННЫХ ЯЩИКОВ ─────────────────────
++        self.threshold_trace = []
++        self.rejections = []
++
++    # ── EXCITED BOX DISCOVERY ──────────────────────────────────
+     def find_boxes_in_text(self, text: str) -> List[str]:
+-        """Ящики, возбуждённые текстом.
+-
+-        Ящик возбуждается, если в тексте есть:
+-          (1) слово-носитель с Key_Box (например «секрет» -> Доверие); ЛИБО
+-          (2) любой глагол из этого ящика (например «доверять», «разболтать»),
+-              потому что вопрос «больше не доверяет» должен возбуждать Доверие.
+-        Это и есть «оба связаны с доверием» из модели хозяина.
+-        """
+-        lem_words = set(tokenize(text))
+-        excited: List[str] = []
+-        for word in tokenize(text):
+-            for box in self.world.boxes_for_word(word):
+-                if box not in excited:
+-                    excited.append(box)
+-        for box in self.world.boxes:
+-            for role in self.world.box_roles(box).values():
+-                for verb in role:
+-                    if verb in lem_words and box not in excited:
+-                        excited.append(box)
+-                        break
+-        return excited
+-
+-    # ── ПОСТРОЕНИЕ ДИНАМИКИ ──────────────────────────────────
+-    def feed_text(self, text: str, holder: str = "актор",
+-                  target: str = "другой") -> Dict[str, Dict[str, int]]:
+-        """Прогнать текст: найти возбуждённые ящики и применить глаголы.
+-
+-        Для каждого ящика, найденного в тексте (через Key_Box слов), обходим
+-        леммы текста и применяем шаги глаголов из этого ящика к живой
+-        переменной (holder -> target). Возвращает итоговые состояния.
++        """Return configured boxes referenced by carrier words or patterns."""
++        return self.world.boxes_for_text(text)
++
++    def _initial(self, box: str) -> int:
++        raw = self.world.boxes[box].get("initial", BOX_MIN)
++        return max(BOX_MIN, min(BOX_MAX, int(raw)))
++
++    def threshold_label(self, box: str, value: int) -> str:
++        """Read the current label from the box's configured thresholds."""
++        body = self.world.boxes[box]
++        candidates = sorted(body.get("thresholds") or [],
++                            key=lambda item: int(item.get("below", BOX_MAX + 1)))
++        for threshold in candidates:
++            if int(value) < int(threshold.get("below", BOX_MIN)):
++                return str(threshold.get("label", ""))
++        return str(body.get("default_label", ""))
++
++    @staticmethod
++    def _allowed(value: str, allowed: Iterable[str], world: BoxWorld,
++                 optional: bool = False) -> bool:
++        if not value:
++            return optional
++        entity_type = world.type_of(value)
++        return entity_type is not None and entity_type in set(allowed)
++
++    def _applicable(self, box: str, state_key: Tuple[str, ...],
++                    event: Dict) -> bool:
++        body = self.world.boxes[box]
++        applies = body.get("applies_to") or {}
++        subject_type = state_key[1]
++        if not self._allowed(subject_type, _as_list(applies.get("subject")),
++                             self.world):
++            return False
++        if body.get("scope") == "pair":
++            object_type = state_key[2]
++            return self._allowed(object_type, _as_list(applies.get("object")),
++                                 self.world)
++        event_object = str(event.get("obj") or "").strip().lower()
++        return self._allowed(event_object, _as_list(applies.get("object")),
++                             self.world, optional=bool(body.get("object_optional")))
++
++    def _state_keys(self, box: str, role: str, event: Dict,
++                    context_pair: Optional[Tuple[str, str]]) -> List[Tuple[str, ...]]:
++        body = self.world.boxes[box]
++        subject = str(event.get("subject") or "").strip().lower()
++        obj = str(event.get("obj") or "").strip().lower()
++        if body.get("scope") == "entity":
++            return [(box, subject)] if subject else []
++        if body.get("scope") != "pair":
++            return []
++        if role != "betray":
++            if context_pair:
++                return [(box, context_pair[0], context_pair[1])]
++            return [(box, subject, obj)] if subject and obj else []
++        # A betrayal by a current pair member lowers trust toward that member.
++        keys = [key for key in self.state
++                if len(key) == 3 and key[0] == box and key[2] == subject]
++        if context_pair and context_pair[1] == subject:
++            contextual = (box, context_pair[0], context_pair[1])
++            if contextual in self.state and contextual not in keys:
++                keys.append(contextual)
++        return sorted(keys)
++
++    def _record_threshold(self, box: str, key: Tuple[str, ...],
++                          before: int, after: int, event: Dict) -> None:
++        old = self.threshold_label(box, before)
++        new = self.threshold_label(box, after)
++        if old != new:
++            self.threshold_trace.append({
++                "box": box, "key": key, "before": before, "after": after,
++                "before_label": old, "label": new,
++                "action": event.get("action", ""),
++                "evidence": event.get("evidence", ""),
++            })
++
++    # ── CHRONOLOGICAL EVENT DYNAMICS ───────────────────────────
++    def feed_events(self, events: List[Dict],
++                    context_pair: Optional[Tuple[str, str]] = None
++                    ) -> Dict[Tuple[str, ...], int]:
++        """Apply extractor-shaped events in order, respecting scope and types.
++
++        Accepted fields are subject, action, obj, negated and evidence. A
++        negated event is retained in the trace but cannot mutate box state.
+         """
+         self.reset()
+-        lem_words = tokenize(text)
+-        excited = self.find_boxes_in_text(text)
+-        # захардкоженный паттерн предательства («на всю улицу»): обнуляет доверие
+-        betray = _match_betray_phrases(lem_words)
+-        for box in excited:
+-            roles = self.world.box_roles(box)
+-            cur = 0
+-            if betray:
+-                self.trace.append({
+-                    "box": box, "word": "на всю улицу", "role": "betray",
+-                    "step": -255, "before": cur, "after": 0,
+-                })
+-                cur = 0
+-            else:
+-                for word in lem_words:
+-                    role, step = role_step(roles, word)
+-                    if role is None:
+-                        continue
+-                    nxt = apply_step(cur, role, step)
+-                    if nxt != cur:
+-                        self.trace.append({
+-                            "box": box, "word": word, "role": role,
+-                            "step": step, "before": cur, "after": nxt,
+-                        })
+-                        cur = nxt
+-            self.state[(box, holder, target)] = cur
+-        return {b: self.state[(b, holder, target)] for b in excited}
+-
+-    # ── ПОСЛЕДОВАТЕЛЬНОСТЬ СОБЫТИЙ (по предложениям) ────────
+-    def feed_events(self, events: List[Dict],
+-                    ) -> Dict[Tuple[str, str, str], int]:
+-        """События [(subject, action, obj)] с НАПРАВЛЕННОСТЬЮ.
+-
+-        Направленность: субъект -> объект (как у хозяина: «кошка доверила
+-        канарейке» меняет доверие кошки к канарейке, а не наоборот).
+-        Возбуждение ящика определяется по слову-носителю (obj или в тексте
+-        события). Событие без глагола из ящика состояния не меняет.
+-        """
+-        self.reset()
+-        for ev in events:
+-            subj = str(ev.get("subject") or "").strip().lower()
+-            obj = str(ev.get("obj") or "").strip().lower()
+-            action = str(ev.get("action") or "").strip().lower()
+-            evidence = str(ev.get("text") or ev.get("evidence") or "")
+-            # какие ящики возбуждены этим событием: по объекту-носителю,
+-            # либо по любому слову-носителю в тексте события
+-            excited = self.world.boxes_for_word(obj)
++        for event in events:
++            evidence = str(event.get("evidence") or event.get("text") or "")
++            excited = self.find_boxes_in_text(evidence)
+             if not excited:
+-                excited = self.find_boxes_in_text(evidence)
+-            if not excited:
+-                continue
++                continue
++            action = str(event.get("action") or "").strip().lower()
++            is_negated = bool(event.get("negated", False))
+             for box in excited:
+                 roles = self.world.box_roles(box)
+                 role, step = role_step(roles, action)
++                patterns = self.world.publicity_matches(evidence, box)
++                if patterns:
++                    pattern = patterns[0]
++                    pattern_role = str(pattern.get("role") or "betray")
++                    if _ROLE_PRIORITY.index(pattern_role) < _ROLE_PRIORITY.index(role or "raise"):
++                        role = pattern_role
++                        step = int(pattern.get("step", -BOX_MAX))
++                    elif role is None:
++                        role = pattern_role
++                        step = int(pattern.get("step", -BOX_MAX))
+                 if role is None:
+                     continue
+-                key = (box, subj, obj)
+-                nxt = apply_step(self.state.get(key, 0), role, step)
++                keys = self._state_keys(box, role, event, context_pair)
++                for key in keys:
++                    if not self._applicable(box, key, event):
++                        self.rejections.append({"box": box, "key": key,
++                                                "reason": "type_mismatch",
++                                                "event": event})
++                        continue
++                    before = self.state.get(key, self._initial(box))
++                    if is_negated:
++                        self.trace.append({
++                            "box": box, "key": key, "role": "negation",
++                            "action": action, "evidence": evidence,
++                            "before": before, "after": before,
++                        })
++                        continue
++                    after = apply_step(before, role, step)
++                    self.state[key] = after
++                    self.trace.append({
++                        "box": box, "key": key, "role": role,
++                        "action": action, "step": step,
++                        "before": before, "after": after,
++                        "evidence": evidence,
++                    })
++                    self._record_threshold(box, key, before, after, event)
++        return dict(self.state)
++
++    def feed_text(self, text: str, holder: Optional[str] = None,
++                  target: Optional[str] = None) -> Dict:
++        """Compatibility text path; production contracts use the event adapter.
++
++        This path keeps the original single-pair convenience API. It reads
++        verbs and patterns from data and replays their token order; typed event
++        behavior is provided by ``feed_events``.
++        """
++        self.reset()
++        pair = ((holder or "actor").strip().lower(),
++                (target or "other").strip().lower())
++        tokens = tokenize(text)
++        excited = self.find_boxes_in_text(text)
++        states = {}
++        for box in excited:
++            roles = self.world.box_roles(box)
++            key = (box, pair[0], pair[1])
++            current = self._initial(box)
++            patterns = self.world.publicity_matches(text, box)
++            pattern_verbs = {tuple(tokenize(term))
++                             for pattern in patterns
++                             for term in _as_list(pattern.get("verbs"))}
++            for index, action in enumerate(tokens):
++                role, step = role_step(roles, action)
++                if any(verb and tuple(tokens[index:index + len(verb)]) == verb
++                       for verb in pattern_verbs):
++                    pattern = patterns[0]
++                    pattern_role = str(pattern.get("role") or "betray")
++                    role = pattern_role
++                    step = int(pattern.get("step", -BOX_MAX))
++                if role is None:
++                    continue
++                before = current
++                current = apply_step(current, role, step)
+                 self.trace.append({
+-                    "box": box, "subj": subj, "obj": obj, "verb": action,
+-                    "role": role, "step": step,
+-                    "before": self.state.get(key, 0), "after": nxt,
++                    "box": box, "key": key, "word": action,
++                    "action": action, "role": role, "step": step,
++                    "before": before, "after": current,
+                 })
+-                self.state[key] = nxt
+-        return dict(self.state)
+-
+-    # ── ОТВЕТ НА ВОПРОС ──────────────────────────────────────
+-    def answer(self, question: str, holder: str = "актор",
+-               target: str = "другой") -> Optional[str]:
+-        """Ответить на вопрос, если он связан с возбуждённым ящиком.
+-
+-        Если в вопросе или тексте есть слово с Key_Box — возбуждаем ящик,
+-        читаем траекторию доверия и объясняем по шагам. Если связи нет —
+-        None (честный отказ, а не выдумка).
+-        """
+-        excited_q = self.find_boxes_in_text(question)
+-        if not excited_q:
++                self._record_threshold(box, key, before, current,
++                                       {"action": action, "evidence": text})
++            self.state[key] = current
++            states[key] = current
++            states[box] = current
++        return states
++
++    # ── ANSWER FROM CONFIGURED STATE ────────────────────────────
++    def answer(self, question: str, holder: Optional[str] = None,
++               target: Optional[str] = None,
++               entity: Optional[str] = None) -> Optional[str]:
++        """Return the trace and current configured threshold labels, or None."""
++        excited = self.find_boxes_in_text(question)
++        if not excited:
+             return None
+-        lines = [f"[ящик возбуждён: {' / '.join(excited_q)}]"]
+-        for step in self.trace:
+-            if step.get("box") not in excited_q:
+-                continue
+-            role = step.get("role")
+-            if role == "betray":
+-                words = "предательство — обнулил доверие"
+-            elif role == "lower":
+-                words = "понизил доверие"
+-            else:
+-                words = "повысил доверие"
+-            lines.append(f"  «{step.get('word') or step.get('verb')}» "
+-                         f"({role}) {words}: {step['before']} -> {step['after']}")
+-        if len(lines) == 1:
+-            lines.append("  (в тексте не нашлось глаголов из ящика)")
+-        return "\n".join(lines)
++        holder = holder.strip().lower() if holder else None
++        target = target.strip().lower() if target else None
++        entity = entity.strip().lower() if entity else None
++        selected = []
++        for key, value in self.state.items():
++            if key[0] not in excited:
++                continue
++            if len(key) == 3 and holder and key[1] != holder:
++                continue
++            if len(key) == 3 and target and key[2] != target:
++                continue
++            if len(key) == 2 and entity and key[1] != entity:
++                continue
++            selected.append((key, value))
++        if not selected:
++            return None
++        lines = []
++        selected_keys = {key for key, _ in selected}
++        for key, value in selected:
++            box = key[0]
++            lines.append(f"{box}: {value}/255 — {self.threshold_label(box, value)}")
++            for record in self.trace:
++                if record.get("key") == key:
++                    lines.append(f"  {record['role']}: {record['before']} -> "
++                                 f"{record['after']} ({record.get('action', '')})")
++            for record in self.threshold_trace:
++                if record.get("key") == key:
++                    lines.append(f"  threshold: {record['before_label']} -> "
++                                 f"{record['label']} ({record['before']} -> "
++                                 f"{record['after']})")
++        return "\n".join(lines) if selected_keys else None
+ 
+ 
+ if __name__ == "__main__":
+-    print("Демонстрация чистого движка ящиков (Boxes/engine.py):")
+-    story = (
+-        "Кошка и канарейка дружили. "
+-        "Кошка поделилась с канарейкой секретом. "
+-        "Канарейка разболтала секрет. "
+-    )
+-    eng = Engine()
+-    states = eng.feed_text(story, holder="кошка", target="канарейка")
+-    print("возбуждённые ящики:", eng.find_boxes_in_text(story))
+-    print("траектория:")
+-    for t in eng.trace:
+-        print(f"  {t['word']} ({t['role']} {t['step']:+d}): "
+-              f"{t['before']} -> {t['after']}")
+-    print("итог доверия кошка->канарейка:", states.get("Доверие"))
+-    print()
+-    print(eng.answer("Почему кошка больше не доверяет канарейке?"))+    from Boxes.demo_cat_canary import main
++    main()
+--- a/Boxes/adapter.py
++++ b/Boxes/adapter.py
+@@ -0,0 +1,28 @@
++"""Thin adapter from extractor records to the standalone Boxes event schema."""
++from __future__ import annotations
++
++from typing import Dict, List, Optional
++
++
++def adapt_events(sentences) -> List[Dict]:
++    """Flatten sentence facts while retaining event order and negation."""
++    output = []
++    for sentence_index, sentence in enumerate(sentences):
++        for event_index, event in enumerate(getattr(sentence, "events", []) or []):
++            output.append({
++                "subject": str(getattr(event, "subject", "") or ""),
++                "action": str(getattr(event, "action", "") or ""),
++                "obj": str(getattr(event, "obj", "") or ""),
++                "negated": bool(getattr(event, "negated", False)),
++                "evidence": str(getattr(event, "evidence", "") or ""),
++                "order": (sentence_index, event_index),
++            })
++    return output
++
++
++def events_from_text(text: str, extractor: Optional[object] = None) -> List[Dict]:
++    """Extract text through the existing parser without changing it."""
++    if extractor is None:
++        from core.extract import SimpleExtractor
++        extractor = SimpleExtractor()
++    return adapt_events(extractor.extract_text(text))
+--- a/Boxes/demo_cat_canary.py
++++ b/Boxes/demo_cat_canary.py
+@@ -0,0 +1,37 @@
++"""Run the CatCanary trust demonstration through extractor events."""
++from __future__ import annotations
++
++import os
++import sys
++
++_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
++if _PROJECT_ROOT not in sys.path:
++    sys.path.insert(0, _PROJECT_ROOT)
++
++from Boxes.adapter import events_from_text
++from Boxes.engine import Engine
++
++
++STORY = (
++    "Кошка поделилась с канарейкой секретом. "
++    "Канарейка рассказала подробности на всю улицу."
++)
++
++
++def main() -> None:
++    engine = Engine()
++    events = events_from_text(STORY)
++    engine.feed_events(events)
++    for record in engine.trace:
++        print(f"{record['box']} {record['role']}: {record['before']} -> "
++              f"{record['after']} ({record['action']})")
++    for record in engine.threshold_trace:
++        print(f"threshold {record['box']}: {record['before_label']} -> "
++              f"{record['label']} ({record['before']} -> {record['after']})")
++    print("answer:")
++    print(engine.answer("Почему кошка больше не доверяет канарейке?",
++                        holder="кошка", target="канарейка"))
++
++
++if __name__ == "__main__":
++    main()
+--- a/tests/test_boxes_contract.py
++++ b/tests/test_boxes_contract.py
+@@ -0,0 +1,227 @@
++"""Data and behavior contracts for the standalone Boxes engine."""
++import json
++from pathlib import Path
++import re
++import tempfile
++import unittest
++
++from Boxes.adapter import events_from_text
++from Boxes.engine import BoxWorld, Engine, tokenize
++
++
++ROOT = Path(__file__).resolve().parents[1]
++BOXES = ROOT / "Boxes"
++CASES = json.loads((BOXES / "data" / "contract_cases.json").read_text(encoding="utf-8"))
++
++
++def events(case_name):
++    return events_from_text(CASES[case_name])
++
++
++def boxes_by_shape(world=None):
++    world = world or BoxWorld()
++    pair_boxes = [(name, body) for name, body in world.boxes.items()
++                  if body.get("scope") == "pair"]
++    entity_boxes = [(name, body) for name, body in world.boxes.items()
++                    if body.get("scope") == "entity"]
++    trust = next(name for name, body in pair_boxes
++                 if "animate" in body.get("applies_to", {}).get("object", []))
++    fidelity = next(name for name, body in pair_boxes
++                    if "abstract" in body.get("applies_to", {}).get("object", []))
++    integrity = entity_boxes[0][0]
++    return trust, fidelity, integrity
++
++
++class BoxDataContracts(unittest.TestCase):
++    def test_exactly_three_configured_production_boxes(self):
++        self.assertEqual(len(BoxWorld().boxes), 3)
++
++    def test_each_box_declares_scope_types_initial_and_thresholds(self):
++        for body in BoxWorld().boxes.values():
++            self.assertIn(body["scope"], {"entity", "pair"})
++            self.assertIn("subject", body["applies_to"])
++            self.assertIn("object", body["applies_to"])
++            self.assertIsInstance(body["initial"], int)
++            self.assertTrue(0 <= body["initial"] <= 255)
++            self.assertTrue(body["thresholds"])
++
++    def test_entity_box_starts_at_configured_maximum(self):
++        _, _, integrity = boxes_by_shape()
++        engine = Engine()
++        self.assertEqual(engine.world.boxes[integrity]["initial"], 255)
++        self.assertEqual(engine.threshold_label(integrity, 255),
++                         engine.world.boxes[integrity]["default_label"])
++
++    def test_role_overlap_requires_explicit_override(self):
++        for name, body in BoxWorld().boxes.items():
++            appearances = {}
++            for role in ("raise", "lower", "betray"):
++                for verb in body.get(role, {}):
++                    appearances.setdefault(verb, set()).add(role)
++            declared = set(body.get("overrides", []))
++            duplicates = {verb for verb, roles in appearances.items() if len(roles) > 1}
++            self.assertLessEqual(duplicates, declared, f"{name}: {duplicates!r}")
++
++    def test_engine_source_has_no_data_vocabulary_literals(self):
++        source = (BOXES / "engine.py").read_text(encoding="utf-8").lower()
++        world = BoxWorld()
++        terms = set()
++        for body in world.boxes.values():
++            for role in ("raise", "lower", "betray"):
++                terms.update(body.get(role, {}).keys())
++        for word, entry in world.words.items():
++            terms.add(word)
++            terms.update(entry.get("synonyms", []))
++        for pattern in world.publicity_phrases:
++            terms.update(pattern.get("verbs", []))
++            terms.update(pattern.get("audience", []))
++        for term in terms:
++            for lemma in tokenize(term):
++                if re.search(r"[\u0430-\u044f\u0451]", lemma):
++                    self.assertNotRegex(
++                        source, rf"(?<![\u0430-\u044f\u0451]){re.escape(lemma)}(?![\u0430-\u044f\u0451])",
++                        f"engine.py contains configured lexical item {lemma!r}")
++
++    def test_new_box_can_be_added_through_data_only(self):
++        new_case = CASES["new_box_test"]
++        with tempfile.TemporaryDirectory() as directory:
++            temp = Path(directory)
++            words_path = temp / "words.json"
++            boxes_path = temp / "boxes.json"
++            types_path = temp / "types.json"
++            words_path.write_text(json.dumps({new_case["word"]: {
++                "Key_Box": [new_case["box"]]}}), encoding="utf-8")
++            boxes_path.write_text(json.dumps({new_case["box"]: {
++                "scope": "entity", "applies_to": {
++                    "subject": [new_case["type"]], "object": [new_case["type"]]},
++                "object_optional": True, "initial": new_case["initial"],
++                "default_label": "ready", "thresholds": [],
++                "raise": {new_case["verb"]: new_case["step"]},
++                "lower": {}, "betray": {},
++            }}), encoding="utf-8")
++            types_path.write_text(json.dumps({new_case["type"]: [new_case["word"]]}),
++                                  encoding="utf-8")
++            world = BoxWorld(str(words_path), str(boxes_path), str(types_path))
++            engine = Engine(world)
++            state = engine.feed_events([{
++                "subject": new_case["word"], "action": new_case["verb"], "obj": "",
++                "evidence": new_case["word"], "negated": False,
++            }])
++            self.assertEqual(state[(new_case["box"], new_case["word"])],
++                             new_case["initial"] + new_case["step"])
++
++
++class ExtractorAdapterContracts(unittest.TestCase):
++    def test_adapter_preserves_event_roles_evidence_and_negation(self):
++        item = events("trust_negated")[1]
++        expected = CASES["adapter_expected"]
++        self.assertEqual(item["subject"], expected["subject"])
++        self.assertEqual(item["action"], expected["action"])
++        self.assertEqual(item["negated"], expected["negated"])
++        for token in BoxWorld().publicity_phrases[0]["audience"]:
++            self.assertIn(tokenize(token)[0], tokenize(item["evidence"]))
++
++
++class TrustPairContracts(unittest.TestCase):
++    def test_public_disclosure_lowers_only_the_existing_pair(self):
++        trust, _, _ = boxes_by_shape()
++        engine = Engine()
++        state = engine.feed_events(events("trust_positive"))
++        pair = (trust, CASES["participants"]["holder"],
++                CASES["participants"]["target"])
++        self.assertEqual(state[pair], 0)
++        self.assertEqual([(step["before"], step["after"]) for step in engine.trace],
++                         [(0, 6), (6, 0)])
++        self.assertEqual([step["label"] for step in engine.threshold_trace],
++                         [engine.threshold_label(trust, 6),
++                          engine.threshold_label(trust, 0)])
++
++    def test_negated_public_disclosure_is_logged_without_mutation(self):
++        trust, _, _ = boxes_by_shape()
++        engine = Engine()
++        state = engine.feed_events(events("trust_negated"))
++        pair = (trust, CASES["participants"]["holder"],
++                CASES["participants"]["target"])
++        self.assertEqual(state[pair], 6)
++        self.assertEqual(engine.trace[-1]["role"], "negation")
++        self.assertEqual(engine.trace[-1]["before"], engine.trace[-1]["after"])
++
++    def test_other_discloser_does_not_change_cat_canary_pair(self):
++        trust, _, _ = boxes_by_shape()
++        engine = Engine()
++        state = engine.feed_events(events("trust_raven"))
++        pair = (trust, CASES["participants"]["holder"],
++                CASES["participants"]["target"])
++        self.assertEqual(state[pair], 6)
++        self.assertEqual(len(engine.trace), 1)
++
++    def test_sharing_food_does_not_excitate_trust_without_carrier(self):
++        trust, _, _ = boxes_by_shape()
++        engine = Engine()
++        state = engine.feed_events(events("trust_food"))
++        self.assertNotIn(trust, engine.find_boxes_in_text(CASES["trust_food"]))
++        self.assertEqual(state, {})
++
++    def test_private_disclosure_does_not_trigger_public_betrayal(self):
++        engine = Engine()
++        state = engine.feed_events(events("trust_private"))
++        trust, _, _ = boxes_by_shape()
++        pair = (trust, CASES["participants"]["holder"],
++                CASES["participants"]["target"])
++        self.assertEqual(state[pair], 6)
++        self.assertEqual([step["role"] for step in engine.trace], ["raise"])
++
++    def test_answer_returns_current_threshold_and_trace(self):
++        trust, _, _ = boxes_by_shape()
++        engine = Engine()
++        engine.feed_events(events("trust_positive"))
++        answer = engine.answer(CASES["trust_question"],
++                               holder=CASES["participants"]["holder"],
++                               target=CASES["participants"]["target"])
++        self.assertIn(engine.threshold_label(trust, 0), answer)
++        self.assertIn("0/255", answer)
++        self.assertIn("0 -> 6", answer)
++        self.assertIsNone(engine.answer(CASES["unrelated_question"]))
++
++
++class PhysicalIntegrityContracts(unittest.TestCase):
++    def test_cylinder_block_heating_then_cracking_crosses_damage_threshold(self):
++        _, _, integrity = boxes_by_shape()
++        engine = Engine()
++        state = engine.feed_events(events("physical_damage"))
++        key = (integrity, CASES["participants"]["entity"])
++        self.assertEqual(state[key], 125)
++        self.assertEqual([step["action"] for step in engine.trace],
++                         CASES["physical_expected_actions"])
++        self.assertEqual(engine.threshold_trace[-1]["label"],
++                         engine.world.boxes[integrity]["thresholds"][-1]["label"])
++        answer = engine.answer(CASES["physical_question"],
++                               entity=CASES["participants"]["entity"])
++        self.assertIn(engine.threshold_trace[-1]["label"], answer)
++
++    def test_integrity_rejects_animate_subject_by_configured_type(self):
++        _, _, integrity = boxes_by_shape()
++        engine = Engine()
++        engine.feed_events(events("animate_control"))
++        self.assertFalse(any(key[0] == integrity for key in engine.state))
++        self.assertTrue(engine.rejections)
++        self.assertTrue(all(item["reason"] == "type_mismatch"
++                            for item in engine.rejections))
++
++    def test_promise_action_changes_word_fidelity_pair_not_integrity(self):
++        _, fidelity, integrity = boxes_by_shape()
++        engine = Engine()
++        state = engine.feed_events(events("promise"))
++        key = (fidelity, CASES["participants"]["holder"], CASES["promise_object"])
++        self.assertEqual(state[key], 138)
++        self.assertFalse(any(key[0] == integrity for key in state))
++
++    @unittest.expectedFailure
++    def test_verbal_noun_overheating_should_yield_ordered_heat_event(self):
++        """Known gap: the nominal form is not normalized to its verb."""
++        actions = [event["action"] for event in events("noun_gap")]
++        self.assertEqual(actions, CASES["physical_expected_actions"])
++
++
++if __name__ == "__main__":
++    unittest.main()
+--- a/tools/project_map_notes.json
++++ b/tools/project_map_notes.json
+@@ -1,22 +1,94 @@
+ {
+-  "brain/framefiller.py": {"status": "заготовка_ждёт_подключения", "note": "ДУМАЛКА: заполнение ролевого каркаса из базы"},
+-  "brain/__init__.py": {"status": "инициализатор_пакета", "note": "пакетный инициализатор"},
+-  "brain/inquiry.py": {"status": "заготовка_ждёт_подключения", "note": "слой вопросов Q1–Q3"},
+-  "brain/lipid2_brain.py": {"status": "рабочий", "note": "мозг-оркестратор: обучение, память, сон"},
+-  "core/__init__.py": {"status": "инициализатор_пакета", "note": "пакетный инициализатор"},
+-  "lang/ru/parser.py": {"status": "заготовка_ждёт_подключения", "note": "понималка: текст -> ролевая структура"},
+-  "lang/ru/speaker.py": {"status": "заготовка_ждёт_подключения", "note": "говорилка: структура -> предложение"},
+-  "core/adapter.py": {"status": "неясно_решение_владельца", "note": "вопрос хозяину: жив ли"},
+-  "core/graph.py": {"status": "рабочий", "note": "граф памяти поверх StorageManager"},
+-  "core/storage.py": {"status": "рабочий", "note": "бинарный storage + типы узлов/связей"},
+-  "data/__init__.py": {"status": "инициализатор_пакета", "note": "пакетный инициализатор"},
+-  "lang/__init__.py": {"status": "инициализатор_пакета", "note": "пакетный инициализатор"},
+-  "lang/ru/__init__.py": {"status": "инициализатор_пакета", "note": "пакетный инициализатор"},
+-  "teachers/__init__.py": {"status": "инициализатор_пакета", "note": "пакетный инициализатор"},
+-  "run.py": {"status": "точка_входа", "note": "запуск GUI"},
+-  "tools/project_map.py": {"status": "инструмент", "note": "генератор карты проекта"},
+-  "ui/__init__.py": {"status": "инициализатор_пакета", "note": "пакетный инициализатор"},
+-  "ui/headless.py": {"status": "скрипт", "note": "скрипт для GUI-тестов"},
+-  "Boxes/engine.py": {"status": "рабочий", "note": "чистый движок ящиков (песочница хозяина)"},
+-  "Boxes/test_boxes_engine.py": {"status": "заготовка_ждёт_подключения", "note": "тесты движка ящиков (песочница)"}
+-}+  "brain/framefiller.py": {
++    "status": "заготовка_ждёт_подключения",
++    "note": "ДУМАЛКА: заполнение ролевого каркаса из базы"
++  },
++  "brain/__init__.py": {
++    "status": "инициализатор_пакета",
++    "note": "пакетный инициализатор"
++  },
++  "brain/inquiry.py": {
++    "status": "заготовка_ждёт_подключения",
++    "note": "слой вопросов Q1–Q3"
++  },
++  "brain/lipid2_brain.py": {
++    "status": "рабочий",
++    "note": "мозг-оркестратор: обучение, память, сон"
++  },
++  "core/__init__.py": {
++    "status": "инициализатор_пакета",
++    "note": "пакетный инициализатор"
++  },
++  "lang/ru/parser.py": {
++    "status": "заготовка_ждёт_подключения",
++    "note": "понималка: текст -> ролевая структура"
++  },
++  "lang/ru/speaker.py": {
++    "status": "заготовка_ждёт_подключения",
++    "note": "говорилка: структура -> предложение"
++  },
++  "core/adapter.py": {
++    "status": "неясно_решение_владельца",
++    "note": "вопрос хозяину: жив ли"
++  },
++  "core/graph.py": {
++    "status": "рабочий",
++    "note": "граф памяти поверх StorageManager"
++  },
++  "core/storage.py": {
++    "status": "рабочий",
++    "note": "бинарный storage + типы узлов/связей"
++  },
++  "data/__init__.py": {
++    "status": "инициализатор_пакета",
++    "note": "пакетный инициализатор"
++  },
++  "lang/__init__.py": {
++    "status": "инициализатор_пакета",
++    "note": "пакетный инициализатор"
++  },
++  "lang/ru/__init__.py": {
++    "status": "инициализатор_пакета",
++    "note": "пакетный инициализатор"
++  },
++  "teachers/__init__.py": {
++    "status": "инициализатор_пакета",
++    "note": "пакетный инициализатор"
++  },
++  "run.py": {
++    "status": "точка_входа",
++    "note": "запуск GUI"
++  },
++  "tools/project_map.py": {
++    "status": "инструмент",
++    "note": "генератор карты проекта"
++  },
++  "ui/__init__.py": {
++    "status": "инициализатор_пакета",
++    "note": "пакетный инициализатор"
++  },
++  "ui/headless.py": {
++    "status": "скрипт",
++    "note": "скрипт для GUI-тестов"
++  },
++  "Boxes/engine.py": {
++    "status": "рабочий",
++    "note": "самостоятельный движок семантических ящиков"
++  },
++  "Boxes/test_boxes_engine.py": {
++    "status": "контракты",
++    "note": "18 сохранённых тестов движка ящиков"
++  },
++  "Boxes/adapter.py": {
++    "status": "adapter",
++    "note": "адаптер событий extractor для ящиков"
++  },
++  "Boxes/demo_cat_canary.py": {
++    "status": "демо",
++    "note": "трасса доверия кошки и канарейки"
++  },
++  "tests/test_boxes_contract.py": {
++    "status": "контракты",
++    "note": "общие контракты Boxes v2"
++  }
++}
+--- a/PRESENTATION.md
++++ b/PRESENTATION.md
+@@ -217,10 +217,10 @@
+ 
+ <!--presnum:numbers-->
+ ```
+-тестов всего:                  1 431
+-контрактных тестов:            1 408
+-файлов с тестами:              108
+-файлов контрактных тестов:     103
++тестов всего:                  1 448
++контрактных тестов:            1 425
++файлов с тестами:              109
++файлов контрактных тестов:     104
+ отношений в реестре:           20
+ отношений у экстрактора:       16
+ отношений дошло до мира:       15
+@@ -232,9 +232,9 @@
+ строк в core/:                 9 647
+ строк в brain/:                10 676
+ строк ядра (core+brain):       20 323
+-строк в tests/:                28 334
+-строк Python всего:            66 671
+-файлов Python всего:           230
++строк в tests/:                28 561
++строк Python всего:            67 139
++файлов Python всего:           233
+ ```
+ 
+ Отношений объявлено больше, чем умеет экстрактор, а до мира доходит меньше,
+--- a/PROJECT_MAP.md
++++ b/PROJECT_MAP.md
+@@ -9,8 +9,10 @@
+ 
+ | файл | каталог | строк | первая строка docstring | статус | импортёры вне tests | прямые тесты-импортёры | пометка |
+ |---|---|---:|---:|---:|---:|---:|---|
+-| `Boxes/engine.py` | `Boxes` | 338 | Boxes/engine.py — ЧИСТЫЙ движок ЯЩИКОВ (активные семантические контуры). | рабочий | 1 | 0 | чистый движок ящиков (песочница хозяина) |
+-| `Boxes/test_boxes_engine.py` | `Boxes` | 154 | Boxes/test_boxes_engine.py — замки чистого движка ящиков. | заготовка_ждёт_подключения | 0 | 0 | тесты движка ящиков (песочница) |
++| `Boxes/adapter.py` | `Boxes` | 28 | Thin adapter from extractor records to the standalone Boxes event schema. | adapter | 1 | 1 | адаптер событий extractor для ящиков |
++| `Boxes/demo_cat_canary.py` | `Boxes` | 37 | Run the CatCanary trust demonstration through extractor events. | демо | 1 | 0 | трасса доверия кошки и канарейки |
++| `Boxes/engine.py` | `Boxes` | 488 | Standalone, data-driven engine for active semantic boxes. | рабочий | 2 | 1 | самостоятельный движок семантических ящиков |
++| `Boxes/test_boxes_engine.py` | `Boxes` | 180 | Boxes/test_boxes_engine.py — замки чистого движка ящиков. | контракты | 0 | 0 | 18 сохранённых тестов движка ящиков |
+ | `brain/__init__.py` | `brain` | 1 | Пакет brain: мозг, сон, эмоции, социальный слой и синапсы. | инициализатор_пакета | 0 | 0 | пакетный инициализатор |
+ | `brain/cast.py` | `brain` | 626 | brain/cast.py — СЛОЙ КАСТА ДЕЙСТВУЮЩИХ ЛИЦ (новый, изолированный). |  | 3 | 2 |  |
+ | `brain/curiosity.py` | `brain` | 469 | brain/curiosity.py — КОРТИЗОЛ КАК ФЛАГ ПОИСКА, ДОФАМИН КАК ПРАВО ЗАПИСИ. |  | 1 | 2 |  |
+@@ -35,7 +37,7 @@
+ | `core/bitsstore.py` | `core` | 263 | core/bitsstore.py — побитовый кэш SDR в ПЕРЕНОСИМОМ бинарном формате. |  | 1 | 1 |  |
+ | `core/cortex.py` | `core` | 570 | core/cortex.py — предиктивный цикл, гомеостаз и гормоны. |  | 2 | 5 |  |
+ | `core/encoder.py` | `core` | 603 | Кодировщики SDR для Lipid-2. |  | 5 | 4 |  |
+-| `core/extract.py` | `core` | 3093 | core/extract.py — Извлечение фактов из простого русского предложения. |  | 5 | 30 |  |
++| `core/extract.py` | `core` | 3093 | core/extract.py — Извлечение фактов из простого русского предложения. |  | 6 | 30 |  |
+ | `core/graph.py` | `core` | 367 | GraphMemory: граф памяти поверх StorageManager (SDR-индекс, синапсы). | рабочий | 3 | 11 | граф памяти поверх StorageManager |
+ | `core/index.py` | `core` | 201 | Индекс SDR-перекрытий. |  | 1 | 0 |  |
+ | `core/lemma.py` | `core` | 243 | Резолвер поверхностных форм слова. |  | 2 | 2 |  |
+@@ -68,6 +70,7 @@
+ | `tests/test_alias_contract.py` | `tests` | 496 | tests/test_alias_contract.py — ВАРИАНТ ИМЕНИ НЕ ЗАВОДИТ ВТОРУЮ СУЩНОСТЬ. |  | 0 | 0 |  |
+ | `tests/test_alias_reading_contract.py` | `tests` | 174 | ВАРИАНТ ИМЕНИ ОБЯЗАН НАХОДИТЬ ЗНАНИЕ ПРИ ЧТЕНИИ. |  | 0 | 0 |  |
+ | `tests/test_bitsstore_contract.py` | `tests` | 310 | Контракт побитового кэша SDR (core/bitsstore.py) и еговязки с кодировщиком. |  | 0 | 0 |  |
++| `tests/test_boxes_contract.py` | `tests` | 227 | Data and behavior contracts for the standalone Boxes engine. | контракты | 0 | 0 | общие контракты Boxes v2 |
+ | `tests/test_byte_confidence_contract.py` | `tests` | 141 | ДЫРА 7 (БАЙТ ДОВЕРИЯ, план 0.4 шаг 1): «уверенность» обязана быть ЦЕЛЫМ |  | 0 | 0 |  |
+ | `tests/test_cast_contract.py` | `tests` | 119 | Слой каста действующих лиц (brain/cast.py): движок сам понимает, КТО есть кто. |  | 0 | 0 |  |
+ | `tests/test_cause_extraction_contract.py` | `tests` | 305 | tests/test_cause_extraction_contract.py — замок очереди G: причина из текста. |  | 0 | 0 |  |
+@@ -205,7 +208,7 @@
+ (`__init__.py`) перечислены в разделе «Пакеты». Список не является
+ рекомендацией удалить файлы; назначение оставлено владельцу.
+ 
+-- `Boxes/test_boxes_engine.py` — заготовка_ждёт_подключения
++- `Boxes/test_boxes_engine.py` — контракты
+ - `brain/framefiller.py` — заготовка_ждёт_подключения
+ - `brain/inquiry.py` — заготовка_ждёт_подключения
+ - `lang/ru/parser.py` — заготовка_ждёт_подключения
+@@ -239,8 +242,10 @@
+ 
+ ## Примечания владельца
+ 
+-- `Boxes/engine.py` — рабочий : чистый движок ящиков (песочница хозяина)
+-- `Boxes/test_boxes_engine.py` — заготовка_ждёт_подключения : тесты движка ящиков (песочница)
++- `Boxes/adapter.py` — adapter : адаптер событий extractor для ящиков
++- `Boxes/demo_cat_canary.py` — демо : трасса доверия кошки и канарейки
++- `Boxes/engine.py` — рабочий : самостоятельный движок семантических ящиков
++- `Boxes/test_boxes_engine.py` — контракты : 18 сохранённых тестов движка ящиков
+ - `brain/__init__.py` — инициализатор_пакета : пакетный инициализатор
+ - `brain/framefiller.py` — заготовка_ждёт_подключения : ДУМАЛКА: заполнение ролевого каркаса из базы
+ - `brain/inquiry.py` — заготовка_ждёт_подключения : слой вопросов Q1–Q3
+@@ -256,6 +261,7 @@
+ - `lang/ru/speaker.py` — заготовка_ждёт_подключения : говорилка: структура -> предложение
+ - `run.py` — точка_входа : запуск GUI
+ - `teachers/__init__.py` — инициализатор_пакета : пакетный инициализатор
++- `tests/test_boxes_contract.py` — контракты : общие контракты Boxes v2
+ - `tools/project_map.py` — инструмент : генератор карты проекта
+ - `ui/__init__.py` — инициализатор_пакета : пакетный инициализатор
+ - `ui/headless.py` — скрипт : скрипт для GUI-тестов
