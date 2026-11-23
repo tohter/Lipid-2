@@ -50,6 +50,24 @@ _BOXES_FILE = os.path.join(_DATA_DIR, "boxes.json")
 # Приоритет ролей: betray сильнее lower, lower сильнее raise.
 _ROLE_PRIORITY = ("betray", "lower", "raise")
 
+# ЗАХАРДКОЖЕННЫЕ ПАТТЕРНЫ ПРЕДАТЕЛЬСТВА (решение хозяина 2026-11-23).
+# Пока движок ловит эти словосочетания как предательство (обнуление доверия).
+# В будущем «рассказать» получит флаг private/public: private -> повышает,
+# public -> обрушивает доверие. Пока паттерн = набор лемм, которые должны
+# встретиться в тексте.
+# ЗАХАРДКОЖЕННЫЕ ПАТТЕРНЫ ПРЕДАТЕЛЬСТВА (решение хозяина 2026-11-23).
+# Пока движок ловит эти СЛОВОСОЧЕТАНИЯ как предательство (обнуление доверия).
+# В будущем «рассказать» получит флаг private/public: private -> повышает
+# доверие, public -> обрушивает. Сейчас паттерн — это набор лемм, которые
+# должны встретиться в тексте (в любом порядке, в одном фрагменте).
+# Ключ — понятное имя; значение — множество обязательных лемм.
+_BETRAY_PHRASES = {
+    "рассказывает на всю улицу": {"рассказывать", "улица"},
+    "на всю улицу": {"улица"},
+    "разболтала на всю улицу": {"разболтать", "улица"},
+    "растрепала на всю улицу": {"растрепать", "улица"},
+}
+
 
 class BoxWorld:
     """Читает и держит данные ящиков и слов-носителей."""
@@ -143,6 +161,20 @@ def apply_step(trust: int, role: Optional[str], step: int) -> int:
     return t
 
 
+def _match_betray_phrases(lem_words: List[str]) -> bool:
+    """Поймать захардкоженный паттерн предательства (например «на всю улицу»).
+
+    Паттерн (значение словаря _BETRAY_PHRASES) = набор обязательных лемм;
+    все они должны встретиться в тексте. Если да — доверие обнуляется
+    (решение хозяина 2026-11-23).
+    """
+    word_set = set(lem_words)
+    for phrase in _BETRAY_PHRASES.values():
+        if phrase <= word_set:
+            return True
+    return False
+
+
 def tokenize(text: str) -> List[str]:
     """Леммы текста: по словам, нижний регистр, без пунктуации.
 
@@ -234,20 +266,29 @@ class Engine:
         self.reset()
         lem_words = tokenize(text)
         excited = self.find_boxes_in_text(text)
+        # захардкоженный паттерн предательства («на всю улицу»): обнуляет доверие
+        betray = _match_betray_phrases(lem_words)
         for box in excited:
             roles = self.world.box_roles(box)
             cur = 0
-            for word in lem_words:
-                role, step = role_step(roles, word)
-                if role is None:
-                    continue
-                nxt = apply_step(cur, role, step)
-                if nxt != cur:
-                    self.trace.append({
-                        "box": box, "word": word, "role": role, "step": step,
-                        "before": cur, "after": nxt,
-                    })
-                    cur = nxt
+            if betray:
+                self.trace.append({
+                    "box": box, "word": "на всю улицу", "role": "betray",
+                    "step": -255, "before": cur, "after": 0,
+                })
+                cur = 0
+            else:
+                for word in lem_words:
+                    role, step = role_step(roles, word)
+                    if role is None:
+                        continue
+                    nxt = apply_step(cur, role, step)
+                    if nxt != cur:
+                        self.trace.append({
+                            "box": box, "word": word, "role": role,
+                            "step": step, "before": cur, "after": nxt,
+                        })
+                        cur = nxt
             self.state[(box, holder, target)] = cur
         return {b: self.state[(b, holder, target)] for b in excited}
 
