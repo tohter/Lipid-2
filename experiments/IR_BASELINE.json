@@ -5,14 +5,6 @@
   "core/morph.py"
  ],
  "seams": {
-  "brain/inquiry.py": [
-   {
-    "module": "core.morph",
-    "line": 38,
-    "nested": false,
-    "demo": false
-   }
-  ],
   "brain/learner.py": [
    {
     "module": "core.extract",
@@ -45,20 +37,6 @@
    {
     "module": "core.morph",
     "line": 33,
-    "nested": false,
-    "demo": false
-   }
-  ],
-  "brain/social_sim.py": [
-   {
-    "module": "core.extract",
-    "line": 42,
-    "nested": false,
-    "demo": false
-   },
-   {
-    "module": "core.morph",
-    "line": 43,
     "nested": false,
     "demo": false
    }
@@ -110,7 +88,7 @@
    },
    {
     "module": "lang.ru.ability",
-    "line": 1602,
+    "line": 1591,
     "nested": true,
     "demo": false
    }
@@ -313,17 +291,17 @@
   ]
  },
  "tests_touching_russian": {
-  "checks_comparing_russian": 1062,
-  "files": 93,
-  "checks_with_russian_message_only": 1004
+  "checks_comparing_russian": 959,
+  "files": 82,
+  "checks_with_russian_message_only": 906
  },
  "totals": {
   "D_debt_files": 3,
   "C_core_reaches_lang": 0,
   "L_lang_files": 10,
-  "S_seam_sites": 8,
+  "S_seam_sites": 5,
   "S_demo_seam_sites": 0,
-  "S_seam_files": 5,
+  "S_seam_files": 3,
   "S_demo_seams_inside_core": 0,
   "S_seams_inside_core": 0,
   "O_output_methods": 6,
@@ -332,9 +310,9 @@
   "X_core_demo": 95,
   "R_neutral_files": 9,
   "Z_language_ruslits": 728,
-  "P_ir_output_price": 1062,
-  "P_ir_output_files": 93,
-  "P_msg_only_checks": 1004,
+  "P_ir_output_price": 959,
+  "P_ir_output_files": 82,
+  "P_msg_only_checks": 906,
   "U_outer_seam_sites": 7,
   "U_outer_seam_files": 6,
   "G_lang_import_sites": 13,

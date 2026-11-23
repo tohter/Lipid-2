@@ -1188,3 +1188,45 @@ Known gap: «треснул после перегрева» не даёт extrac
 ОТЧЁТ/DIFF: Boxes/RESULT_V2.md, Boxes/BOXES_V2.diff; очередь и отметка
 выполнения: Boxes/TASK_LOG.md. Витрина и PROJECT_MAP обновлены штатно.
 =====================================================================
+
+ОЧЕРЕДЬ (2026-11-23; реорганизация: старый соц-симулятор в архив, Boxes — фундамент)
+СТАТУС: ЗАВЕРШЕНО.
+ЗАДАНИЕ (хозяин): новый симулятор строится на Boxes. Старый социальный
+симулятор (social_sim) и всё, что к нему прицеплено, — в архив. Ядро,
+язык, SDR, IR, brain — живы. Тесты: активные (core + Boxes) отдельно от
+устаревших соц-тестов. Обновить структуру проекта и память.
+СДЕЛАНО:
+- brain/social_sim.py, brain/social_boxes.py, brain/synapses.py,
+  brain/inquiry.py -> archive/social_sim/brain/
+- data/social/ (synapses.csv, concepts.json, event_classes.csv) ->
+  archive/social_sim/data_social/
+- tools/goal_riddle.py -> archive/social_sim/
+- 11 соц-тестов -> archive/social_sim/tests/ (test_social_sim_contract,
+  test_social_boxes_contract, test_story_gaps_contract,
+  test_closeness_derive_contract, test_emotion_calibration_contract,
+  test_expect_contract, test_synapses_contract, test_question_contract,
+  test_schemes_contract, test_social_live_contract, test_inquiry_contract)
+- brain/lipid2_brain.py и brain/storyload.py очищены от соц-импортов
+  (social_sim, social_boxes, synapses, inquiry)
+- tests/test_events_contract.py: убран импорт build_cat_canary_simulator
+  и тест test_cat_canary_story_from_data
+- tests/test_relation_read_contract.py: убран тест
+  test_brain_names_refusal_for_both_worlds (AST-проверка social_sim)
+- README_ЭКСПЕРТУ.md, СТРУКТУРА_ПРОЕКТА.md -> archive/stale_docs/
+- PROJECT_MAP.md и PRESENTATION.md перегенерированы штатно
+  (tools/project_map.py, tools/presnum.py --fix)
+- tools/project_map_notes.json: 16 архивных файлов со статусом "архив"
+- Замеры пересняты штатно: S_seam_sites 8->5 (потолок), P 1062/93 ->
+  959/82, msg_only 1004 -> 906, IR_BASELINE.json переснят
+  (tools/langborder.py --json), IR_BOUNDARY.md строка P обновлена
+- tests/test_langborder_contract.py: CEILINGS S_seam_sites 8->5,
+  цена A4 (959, 82), msg_only 906
+- tests/test_presentation_numbers_contract.py: OWNED без README_ЭКСПЕРТУ.md
+БАЗА: до задачи полный прогон 1448 тестов. После: 1278 тестов, 1 отказ
+среды (test_gui_live, нужен Xvfb), 1 expectedFailure (Boxes noun gap
+"перегрев"). Все замерные замки (langborder, presentation, project_map)
+зелёные. clean_world ЧИСТО. Рабочая память не тронута.
+НЕ СДЕЛАНО: README_ЭКСПЕРТУ.md не переписан (ушёл в архив; новый
+документ для эксперта — отдельная задача).
+ОТЧЁТ: коммиты в git (см. git log). Архив: archive/social_sim/.
+=====================================================================

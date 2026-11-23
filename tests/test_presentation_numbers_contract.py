@@ -120,7 +120,7 @@ class TestNumbersMatchMeasure(unittest.TestCase):
     # который читает человек, в проекте не три. Правило то же: любой файл,
     # который человек читает как прозу, обязан быть чистым.
     OWNED = ("tools/presnum.py", "tests/test_presentation_numbers_contract.py",
-             "PRESENTATION.md", "README_ЭКСПЕРТУ.md",
+             "PRESENTATION.md",
              "experiments/corpus_dev.json", "experiments/corpus_heldout.json",
              "experiments/CORPUS_QUALITY.md", "tests/test_role_category_contract.py",
              "tests/test_relcov_contract.py", "tools/relcov.py",

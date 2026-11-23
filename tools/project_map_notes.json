@@ -7,10 +7,6 @@
     "status": "инициализатор_пакета",
     "note": "пакетный инициализатор"
   },
-  "brain/inquiry.py": {
-    "status": "заготовка_ждёт_подключения",
-    "note": "слой вопросов Q1–Q3"
-  },
   "brain/lipid2_brain.py": {
     "status": "рабочий",
     "note": "мозг-оркестратор: обучение, память, сон"
@@ -90,5 +86,69 @@
   "tests/test_boxes_contract.py": {
     "status": "контракты",
     "note": "общие контракты Boxes v2"
+  },
+  "archive/social_sim/brain/inquiry.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/brain/synapses.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/goal_riddle.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/social_boxes.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/social_sim.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/tests/test_closeness_derive_contract.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/tests/test_emotion_calibration_contract.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/tests/test_expect_contract.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/tests/test_question_contract.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/tests/test_schemes_contract.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/tests/test_social_boxes_contract.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/tests/test_social_live_contract.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/tests/test_social_sim_contract.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/tests/test_story_gaps_contract.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/tests/test_synapses_contract.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
+  },
+  "archive/social_sim/tests/test_inquiry_contract.py": {
+    "status": "архив",
+    "note": "соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)"
   }
 }

@@ -13,23 +13,35 @@
 | `Boxes/demo_cat_canary.py` | `Boxes` | 37 | Run the CatCanary trust demonstration through extractor events. | демо | 1 | 0 | трасса доверия кошки и канарейки |
 | `Boxes/engine.py` | `Boxes` | 488 | Standalone, data-driven engine for active semantic boxes. | рабочий | 2 | 1 | самостоятельный движок семантических ящиков |
 | `Boxes/test_boxes_engine.py` | `Boxes` | 180 | Boxes/test_boxes_engine.py — замки чистого движка ящиков. | контракты | 0 | 0 | 18 сохранённых тестов движка ящиков |
-| `brain/__init__.py` | `brain` | 1 | Пакет brain: мозг, сон, эмоции, социальный слой и синапсы. | инициализатор_пакета | 0 | 0 | пакетный инициализатор |
+| `archive/social_sim/brain/inquiry.py` | `archive/social_sim/brain` | 324 | brain/inquiry.py — СЛОЙ ВОПРОСОВ О РАССКАЗЕ (Q1–Q3 эксперта, новый, изолированный). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/brain/synapses.py` | `archive/social_sim/brain` | 252 | brain/synapses.py — теневой слой СИНАПТИЧЕСКИХ дуг (подход босса). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/goal_riddle.py` | `archive/social_sim` | 267 | ЦЕЛЬ ХОЗЯИНА, ЗАФИКСИРОВАННАЯ КАК ПРОГОН (красный тест вместо рассуждений). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/social_boxes.py` | `archive/social_sim` | 133 | brain/social_boxes.py — ЯЩИКИ (активные семантические контуры). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/social_sim.py` | `archive/social_sim` | 1494 | brain/social_sim.py — СОЦИАЛЬНЫЙ симулятор: ожидания, их нарушения, эмоции. | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/tests/test_closeness_derive_contract.py` | `archive/social_sim/tests` | 529 | Контракт ВЕРТИКАЛЬНОГО СРЕЗА: близость/доверие ВЫВОДЯТСЯ из текста. | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/tests/test_emotion_calibration_contract.py` | `archive/social_sim/tests` | 345 | Очередь F — ЗАМЕР эмоции заперт, а молчаливая невозможность — закричала. | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/tests/test_expect_contract.py` | `archive/social_sim/tests` | 218 | tests/test_expect_contract.py — ЗАМОК ОЖИДАНИЯ ИЗ ТЕКСТА (штрих A, задача 34). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/tests/test_inquiry_contract.py` | `archive/social_sim/tests` | 140 | Контракты слоя ВОПРОСОВ О РАССКАЗЕ Q1–Q3 (brain/inquiry.py). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/tests/test_question_contract.py` | `archive/social_sim/tests` | 110 | tests/test_question_contract.py — ЗАМОК РАЗБОРА ВОПРОСА (шаг C из п.29). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/tests/test_schemes_contract.py` | `archive/social_sim/tests` | 165 | tests/test_schemes_contract.py — СХЕМЫ ВЫВОДА КАК ДАННЫЕ (задача 31). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/tests/test_social_boxes_contract.py` | `archive/social_sim/tests` | 219 | Контракт ЯЩИКОВ (активные семантические контуры) — модель хозяина 2026-11-23. | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/tests/test_social_live_contract.py` | `archive/social_sim/tests` | 244 | Три факта рассказа -> близость(1+2) и доверие(3) в ЖИВОМ пути. | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/tests/test_social_sim_contract.py` | `archive/social_sim/tests` | 236 | Контракт СОЦИАЛЬНОГО симулятора (brain/social_sim.py + brain/emotions.py). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/tests/test_story_gaps_contract.py` | `archive/social_sim/tests` | 185 | Narrow red contracts for unresolved story-level gaps. | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `archive/social_sim/tests/test_synapses_contract.py` | `archive/social_sim/tests` | 113 | Контракт теневого слоя СИНАПТИЧЕСКИХ дуг (подход босса, решение владельца). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
+| `brain/__init__.py` | `brain` | 1 | Пакет brain: мозг, сон, эмоции, социальный слой и синапсы. | инициализатор_пакета | 13 | 0 | пакетный инициализатор |
 | `brain/cast.py` | `brain` | 626 | brain/cast.py — СЛОЙ КАСТА ДЕЙСТВУЮЩИХ ЛИЦ (новый, изолированный). |  | 3 | 2 |  |
 | `brain/curiosity.py` | `brain` | 469 | brain/curiosity.py — КОРТИЗОЛ КАК ФЛАГ ПОИСКА, ДОФАМИН КАК ПРАВО ЗАПИСИ. |  | 1 | 2 |  |
-| `brain/emotions.py` | `brain` | 253 | brain/emotions.py — СЛОЙ ЭМОЦИЙ симулятора (черновик, «лёгкая симуляция»). |  | 1 | 2 |  |
+| `brain/emotions.py` | `brain` | 253 | brain/emotions.py — СЛОЙ ЭМОЦИЙ симулятора (черновик, «лёгкая симуляция»). |  | 3 | 0 |  |
 | `brain/framefiller.py` | `brain` | 239 | ДУМАЛКА — заполнение ролевого каркаса из набора понятий. | заготовка_ждёт_подключения | 0 | 1 | ДУМАЛКА: заполнение ролевого каркаса из базы |
 | `brain/impact.py` | `brain` | 253 | brain/impact.py — СЛОЙ «СИЛЫ ВОЗДЕЙСТВИЯ» (новый, изолированный, НЕ трогает |  | 2 | 1 |  |
-| `brain/inquiry.py` | `brain` | 324 | brain/inquiry.py — СЛОЙ ВОПРОСОВ О РАССКАЗЕ (Q1–Q3 эксперта, новый, изолированный). | заготовка_ждёт_подключения | 0 | 1 | слой вопросов Q1–Q3 |
-| `brain/learner.py` | `brain` | 1471 | brain/learner.py — Обучение из текста: предложение -> знание в графе. |  | 4 | 19 |  |
-| `brain/lipid2_brain.py` | `brain` | 2314 | Lipid2Brain: оркестратор обучения, памяти и сна нейроморфного ядра. | рабочий | 9 | 33 | мозг-оркестратор: обучение, память, сон |
-| `brain/question.py` | `brain` | 316 | brain/question.py — РАЗБОР ВОПРОСА ШАБЛОНАМИ (шаг C из п.29). |  | 2 | 2 |  |
-| `brain/simulator.py` | `brain` | 906 | brain/simulator.py — ЧЕРНОВИК симулятора Lipid-2. |  | 7 | 18 |  |
+| `brain/learner.py` | `brain` | 1471 | brain/learner.py — Обучение из текста: предложение -> знание в графе. |  | 5 | 18 |  |
+| `brain/lipid2_brain.py` | `brain` | 2303 | Lipid2Brain: оркестратор обучения, памяти и сна нейроморфного ядра. | рабочий | 10 | 32 | мозг-оркестратор: обучение, память, сон |
+| `brain/question.py` | `brain` | 316 | brain/question.py — РАЗБОР ВОПРОСА ШАБЛОНАМИ (шаг C из п.29). |  | 3 | 1 |  |
+| `brain/simulator.py` | `brain` | 906 | brain/simulator.py — ЧЕРНОВИК симулятора Lipid-2. |  | 10 | 15 |  |
 | `brain/sleep.py` | `brain` | 700 | brain/sleep.py — SLEEP CYCLE: единственный код, где ОПЫТ получает право |  | 4 | 3 |  |
 | `brain/smart_search.py` | `brain` | 177 | brain/smart_search.py — УМНЫЙ ПОИСК (новый, изолированный). |  | 1 | 1 |  |
-| `brain/social_boxes.py` | `brain` | 133 | brain/social_boxes.py — ЯЩИКИ (активные семантические контуры). |  | 1 | 1 |  |
-| `brain/social_sim.py` | `brain` | 1494 | brain/social_sim.py — СОЦИАЛЬНЫЙ симулятор: ожидания, их нарушения, эмоции. |  | 3 | 11 |  |
-| `brain/storyload.py` | `brain` | 297 | brain/storyload.py — витрина без имён рассказов в коде. |  | 1 | 1 |  |
-| `brain/synapses.py` | `brain` | 252 | brain/synapses.py — теневой слой СИНАПТИЧЕСКИХ дуг (подход босса). |  | 1 | 1 |  |
+| `brain/storyload.py` | `brain` | 253 | brain/storyload.py — витрина без имён рассказов в коде. |  | 2 | 0 |  |
 | `brain/thinker.py` | `brain` | 367 | brain/thinker.py — ДОМАШНЯЯ ДУМАЛКА: поиск связи, а не угадывание ответа. |  | 1 | 2 |  |
 | `brain/verb_entails.py` | `brain` | 84 | brain/verb_entails.py — направленное семантическое родство глаголов (ENTAILS). |  | 3 | 1 |  |
 | `core/__init__.py` | `core` | 1 | Пакет core: нейроморфное ядро (SDR, граф, storage, экстрактор). | инициализатор_пакета | 0 | 0 | пакетный инициализатор |
@@ -37,14 +49,14 @@
 | `core/bitsstore.py` | `core` | 263 | core/bitsstore.py — побитовый кэш SDR в ПЕРЕНОСИМОМ бинарном формате. |  | 1 | 1 |  |
 | `core/cortex.py` | `core` | 570 | core/cortex.py — предиктивный цикл, гомеостаз и гормоны. |  | 2 | 5 |  |
 | `core/encoder.py` | `core` | 603 | Кодировщики SDR для Lipid-2. |  | 5 | 4 |  |
-| `core/extract.py` | `core` | 3093 | core/extract.py — Извлечение фактов из простого русского предложения. |  | 6 | 30 |  |
+| `core/extract.py` | `core` | 3093 | core/extract.py — Извлечение фактов из простого русского предложения. |  | 8 | 28 |  |
 | `core/graph.py` | `core` | 367 | GraphMemory: граф памяти поверх StorageManager (SDR-индекс, синапсы). | рабочий | 3 | 11 | граф памяти поверх StorageManager |
 | `core/index.py` | `core` | 201 | Индекс SDR-перекрытий. |  | 1 | 0 |  |
 | `core/lemma.py` | `core` | 243 | Резолвер поверхностных форм слова. |  | 2 | 2 |  |
 | `core/logchannel.py` | `core` | 186 | core/logchannel.py — канал статуса: чем система занята ПРЯМО СЕЙЧАС. |  | 8 | 2 |  |
 | `core/morph.py` | `core` | 605 | core/morph.py — Морфологический слой: леммы, части речи, падежи, границы предложений. |  | 15 | 7 |  |
 | `core/records.py` | `core` | 1518 | core/records.py — правила ЗАПИСИ и СЛИЯНИЯ записей об одной сущности. |  | 9 | 19 |  |
-| `core/schemes.py` | `core` | 435 | core/schemes.py — СХЕМЫ ВЫВОДА КАК ДАННЫЕ (шаг 1 из архитектуры п.29). |  | 3 | 2 |  |
+| `core/schemes.py` | `core` | 435 | core/schemes.py — СХЕМЫ ВЫВОДА КАК ДАННЫЕ (шаг 1 из архитектуры п.29). |  | 4 | 1 |  |
 | `core/sdr.py` | `core` | 194 | Модуль Восприятия (SDR-Парсер) для проекта Липид-2. |  | 6 | 4 |  |
 | `core/storage.py` | `core` | 310 | StorageManager: бинарное хранилище графа (узлы, типы, синапсы). | рабочий | 7 | 5 | бинарный storage + типы узлов/связей |
 | `core/synapses.py` | `core` | 53 | core/synapses.py: исходящие синапсы узла как СПИСОК рёбер. |  | 2 | 0 |  |
@@ -76,7 +88,6 @@
 | `tests/test_cause_extraction_contract.py` | `tests` | 305 | tests/test_cause_extraction_contract.py — замок очереди G: причина из текста. |  | 0 | 0 |  |
 | `tests/test_certainty_contract.py` | `tests` | 194 | Ответ обязан называть свою достоверность: гипотеза — вслух, знание — прямо. |  | 0 | 0 |  |
 | `tests/test_clean_world_contract.py` | `tests` | 507 | Контракт миграции накопленных данных (tools/clean_world.py). |  | 0 | 0 |  |
-| `tests/test_closeness_derive_contract.py` | `tests` | 529 | Контракт ВЕРТИКАЛЬНОГО СРЕЗА: близость/доверие ВЫВОДЯТСЯ из текста. |  | 0 | 0 |  |
 | `tests/test_compare_learn_contract.py` | `tests` | 148 | КОНТРАКТ: СРАВНЕНИЕ + ОБЛАДАНИЕ + ДООБУЧЕНИЕ ИЗ ВОПРОСА. |  | 0 | 0 |  |
 | `tests/test_context_interpretation_contract.py` | `tests` | 139 | ДЫРА 7 шаг 2 (КОНТЕКСТ И ИНТЕРПРЕТАЦИЯ, план 0.4): запись несёт, ГДЕ и В |  | 0 | 0 |  |
 | `tests/test_coordination_contract.py` | `tests` | 236 | КОНТРАКТ: ВТОРОЕ СКАЗУЕМОЕ ПРИ СОЮЗЕ (П3а). |  | 0 | 0 |  |
@@ -89,10 +100,8 @@
 | `tests/test_dug_edge_reaches_thinker_contract.py` | `tests` | 253 | КОНТРАКТ: «ДОБЫТОЕ УЧИТЕЛЕМ РЕБРО ОБЯЗАНО ДОЙТИ ДО ДУМАЛКИ». |  | 0 | 0 |  |
 | `tests/test_e2e_verdict_contract.py` | `tests` | 265 | КОНТРАКТ: решающие меры сквозного прогона п.6 (tools/e2e_verdict.py). |  | 0 | 0 |  |
 | `tests/test_eat_verb_contract.py` | `tests` | 262 | КОНТРАКТ, ОЧЕРЕДЬ C: «ЕСТЬ» ВЫПАДАЕТ ИЗ ГРАФА (SUBORDINATE_TASK.md, п.9.3). |  | 0 | 0 |  |
-| `tests/test_emotion_calibration_contract.py` | `tests` | 345 | Очередь F — ЗАМЕР эмоции заперт, а молчаливая невозможность — закричала. |  | 0 | 0 |  |
-| `tests/test_events_contract.py` | `tests` | 155 | tests/test_events_contract.py — ЗАМОК РАЗДЕЛЕНИЯ СТАТИКИ И СОБЫТИЙ (задача 32). |  | 0 | 0 |  |
+| `tests/test_events_contract.py` | `tests` | 148 | tests/test_events_contract.py — ЗАМОК РАЗДЕЛЕНИЯ СТАТИКИ И СОБЫТИЙ (задача 32). |  | 0 | 0 |  |
 | `tests/test_evidence_link_contract.py` | `tests` | 271 | Свидетельство обязано быть СВЯЗЬЮ с достоверностью, а не счётчиком слова. |  | 0 | 0 |  |
-| `tests/test_expect_contract.py` | `tests` | 218 | tests/test_expect_contract.py — ЗАМОК ОЖИДАНИЯ ИЗ ТЕКСТА (штрих A, задача 34). |  | 0 | 0 |  |
 | `tests/test_experience_choice_contract.py` | `tests` | 381 | КОНТРАКТ (п.26): ВЕС ОПЫТА НЕ ВЫБИРАЕТ ОПРЕДЕЛЕНИЕ, а выбор сейчас — это |  | 0 | 0 |  |
 | `tests/test_fact_fate_contract.py` | `tests` | 366 | СУДЬБА ВЫСКАЗЫВАНИЯ: закон / событие / вымысел — НЕ ХРАНИТЬ ЛОЖЬ В БАЗЕ. |  | 0 | 0 |  |
 | `tests/test_framefiller_contract.py` | `tests` | 333 | КОНТРАКТ: КИРПИЧ 5 «ДУМАЛКА» — ЗАПОЛНЕНИЕ КАРКАСА ИЗ НАБОРА ПОНЯТИЙ. |  | 0 | 0 |  |
@@ -105,11 +114,10 @@
 | `tests/test_hierarchy_determinism_contract.py` | `tests` | 232 | КОНТРАКТ (п.A-остаток3): ПОРОЖДЕНИЕ ИЕРАРХИИ НЕ ЗАВИСИТ ОТ ПОРЯДКА КАНАЛОВ. |  | 0 | 0 |  |
 | `tests/test_hormone_gate_contract.py` | `tests` | 261 | КОНТРАКТ: кортизол — РАБОЧИЙ ФЛАГ ПОИСКА, дофамин — РАЗРЕШЕНИЕ ПИСАТЬ. |  | 0 | 0 |  |
 | `tests/test_impact_contract.py` | `tests` | 196 | Контракты слоя «СИЛЫ ВОЗДЕЙСТВИЯ» (brain/impact.py). |  | 0 | 0 |  |
-| `tests/test_inquiry_contract.py` | `tests` | 140 | Контракты слоя ВОПРОСОВ О РАССКАЗЕ Q1–Q3 (brain/inquiry.py). |  | 0 | 0 |  |
 | `tests/test_k_recipient_contract.py` | `tests` | 133 | КОНТРАКТ: предлог «к/ко» — адресат, а не место. |  | 0 | 0 |  |
 | `tests/test_kinship_contract.py` | `tests` | 263 | КОНТРАКТ: РОДСТВЕННЫЕ СВЯЗИ ЧЕРЕЗ ДРУГУЮ СУЩНОСТЬ (хозяйский заказ 02.11). |  | 0 | 0 |  |
 | `tests/test_kinship_edge_contract.py` | `tests` | 353 | КОНТРАКТ ФАЗЫ 2: родительный определитель оставляет после себя РЕБРО. |  | 0 | 0 |  |
-| `tests/test_langborder_contract.py` | `tests` | 1136 | Контракт границы языка (очередь, IR-блок, шаг A0). |  | 0 | 0 |  |
+| `tests/test_langborder_contract.py` | `tests` | 1137 | Контракт границы языка (очередь, IR-блок, шаг A0). |  | 0 | 0 |  |
 | `tests/test_learning_contract.py` | `tests` | 699 | Контракт обучения: текст -> знание, и НИКАКОЙ тихой порчи известного. |  | 0 | 0 |  |
 | `tests/test_lemma_service_contract.py` | `tests` | 598 | КОНТРАКТ ЯЗЫКОВЫХ СЛУЖБ ЯДРА (шаги A2.2 и A2.3 границы языка) |  | 0 | 0 |  |
 | `tests/test_lineage_contract.py` | `tests` | 605 | КОНТРАКТ: подтверждением считается ОТДЕЛЬНОЕ ПРОИСХОЖДЕНИЕ, а не новый |  | 0 | 0 |  |
@@ -127,18 +135,16 @@
 | `tests/test_project_map_contract.py` | `tests` | 66 | Contracts for the deterministic AST-only project map. |  | 0 | 0 |  |
 | `tests/test_pronouns_contract.py` | `tests` | 98 | Слой местоимений (lang/ru/pronouns.py): привязка притяжательных к антецеденту. |  | 0 | 0 |  |
 | `tests/test_provenance_scalar_contract.py` | `tests` | 204 | КОНТРАКТ П1b: СКАЛЯР ПРОИСХОЖДЕНИЯ ОБЯЗАН ОТРАЖАТЬ ПОСЛЕДНЕЕ ДОКАЗАТЕЛЬСТВО. |  | 0 | 0 |  |
-| `tests/test_question_contract.py` | `tests` | 110 | tests/test_question_contract.py — ЗАМОК РАЗБОРА ВОПРОСА (шаг C из п.29). |  | 0 | 0 |  |
 | `tests/test_question_subject_contract.py` | `tests` | 198 | Замок п. F2: вопрос обязан искать ТОТ ЖЕ узел, который создаёт обучение. |  | 0 | 0 |  |
 | `tests/test_recall_contract.py` | `tests` | 248 | Контрактные тесты узнавания: память обязана находить сущность по ЛЮБОЙ форме. |  | 0 | 0 |  |
 | `tests/test_records_contract.py` | `tests` | 219 | Контракт записи об entity: что вообще имеет право называться знанием. |  | 0 | 0 |  |
 | `tests/test_relation_naming_contract.py` | `tests` | 139 | КОНТРАКТ ИМЕНОВАНИЯ СВЯЗЕЙ (решение хозяина 0.1/0.3). |  | 0 | 0 |  |
-| `tests/test_relation_read_contract.py` | `tests` | 305 | КОНТРАКТ ДЫРЫ F: ОТНОШЕНИЕ, КОТОРОЕ МИР ПИШЕТ, А СПРОСИТЬ НЕЧЕМ. |  | 0 | 0 |  |
+| `tests/test_relation_read_contract.py` | `tests` | 274 | КОНТРАКТ ДЫРЫ F: ОТНОШЕНИЕ, КОТОРОЕ МИР ПИШЕТ, А СПРОСИТЬ НЕЧЕМ. |  | 0 | 0 |  |
 | `tests/test_relcov_contract.py` | `tests` | 105 | Замок на ИЗМЕРИТЕЛЬ tools/relcov.py. До 01.11 у этой меры тестов не было |  | 0 | 0 |  |
 | `tests/test_remaining_prepositions_contract.py` | `tests` | 116 | Remaining prepositions: named refusals preserve facts about the main clause. |  | 0 | 0 |  |
 | `tests/test_repeat_witness_contract.py` | `tests` | 388 | Пересказ НЕ подтверждает. Достоверность растёт только от ОТДЕЛЬНОГО |  | 0 | 0 |  |
 | `tests/test_reverse_query_contract.py` | `tests` | 294 | КОНТРАКТ П2: ОБРАТНЫЙ ЗАПРОС. «КТО ССЫЛАЕТСЯ НА ЭТО СЛОВО». |  | 0 | 0 |  |
 | `tests/test_role_category_contract.py` | `tests` | 130 | РОЛЬ НЕ ЕСТ КАК КАТЕГОРИЯ. Замок на ложь, которую ничто другое не мерит. |  | 0 | 0 |  |
-| `tests/test_schemes_contract.py` | `tests` | 165 | tests/test_schemes_contract.py — СХЕМЫ ВЫВОДА КАК ДАННЫЕ (задача 31). |  | 0 | 0 |  |
 | `tests/test_sdr_contract.py` | `tests` | 323 | Контрактные тесты на слой SDR. |  | 0 | 0 |  |
 | `tests/test_segmenter_contract.py` | `tests` | 253 | test_segmenter_contract.py — замок IR A2.4: разбор текста приносит язык. |  | 0 | 0 |  |
 | `tests/test_shared_tail_contract.py` | `tests` | 202 | ОБЩИЙ ХВОСТ — НЕ ТОЖДЕСТВО. |  | 0 | 0 |  |
@@ -146,18 +152,13 @@
 | `tests/test_simulator_contract.py` | `tests` | 162 | Контракт СИМУЛЯТОРА (brain/simulator.py) — механизм вывода «почему». |  | 0 | 1 |  |
 | `tests/test_sleep_contract.py` | `tests` | 747 | КОНТРАКТ SLEEP CYCLE (очередь memory.txt, п.23-доработка, P1). |  | 0 | 0 |  |
 | `tests/test_smart_search_contract.py` | `tests` | 110 | УМНЫЙ ПОИСК (brain/smart_search.py): вывод НЕЯВНЫХ связей из определений базы. |  | 0 | 0 |  |
-| `tests/test_social_boxes_contract.py` | `tests` | 219 | Контракт ЯЩИКОВ (активные семантические контуры) — модель хозяина 2026-11-23. |  | 0 | 0 |  |
-| `tests/test_social_live_contract.py` | `tests` | 244 | Три факта рассказа -> близость(1+2) и доверие(3) в ЖИВОМ пути. |  | 0 | 0 |  |
-| `tests/test_social_sim_contract.py` | `tests` | 236 | Контракт СОЦИАЛЬНОГО симулятора (brain/social_sim.py + brain/emotions.py). |  | 0 | 0 |  |
 | `tests/test_speaker_contract.py` | `tests` | 115 | КОНТРАКТ: ГОВОРИЛКА-КОНСТРУКТОР (кирпич №1 по плану советчиков). |  | 0 | 0 |  |
 | `tests/test_speaker_extend_contract.py` | `tests` | 143 | КОНТРАКТ: ГОВОРИЛКА-КОНСТРУКТОР, расширение на примеры 2/3/4 |  | 0 | 0 |  |
 | `tests/test_static_hygiene.py` | `tests` | 523 | Статическая проверка исходников: мёртвый код и «обещание без реализации». |  | 0 | 0 |  |
 | `tests/test_step_rule_contract.py` | `tests` | 196 | КОНТРАКТ П4: ОБХОД ОБЯЗАН УМЕТЬ ОТКАЗАТЬ (правило шага). |  | 0 | 0 |  |
-| `tests/test_story_gaps_contract.py` | `tests` | 185 | Narrow red contracts for unresolved story-level gaps. |  | 0 | 0 |  |
 | `tests/test_story_kinship_contract.py` | `tests` | 91 | A learned definition is a rule, not a prewritten answer about a story. |  | 0 | 0 |  |
 | `tests/test_subordinate_contract.py` | `tests` | 358 | КОНТРАКТ: ПРИДАТОЧНЫЕ (очередь, п.18). |  | 0 | 0 |  |
 | `tests/test_success_is_a_written_record_contract.py` | `tests` | 286 | КОНТРАКТ: УСПЕХ КАНАЛА = ВОШЕДШАЯ ЗАПИСЬ, А НЕ НЕПУСТОЙ ОТВЕТ. |  | 0 | 0 |  |
-| `tests/test_synapses_contract.py` | `tests` | 113 | Контракт теневого слоя СИНАПТИЧЕСКИХ дуг (подход босса, решение владельца). |  | 0 | 0 |  |
 | `tests/test_teacher_definition_contract.py` | `tests` | 150 | ДЫРА 5 «ПРОБЕЛ УЧИТЕЛЯ»: определения учителя не идут через extract_text. |  | 0 | 0 |  |
 | `tests/test_teacher_prompt_contract.py` | `tests` | 198 | КОНТРАКТ ПРОМПТА ЛОКАЛЬНОГО УЧИТЕЛЯ (п.A-остаток2). |  | 0 | 0 |  |
 | `tests/test_teacher_relation_contract.py` | `tests` | 190 | УЧИТЕЛЬ ОБЯЗАН УМЕТЬ СКАЗАТЬ «КТО КОМУ ПРИХОДИТСЯ», а не только «КТО ЧЕМУ». |  | 0 | 0 |  |
@@ -184,7 +185,6 @@
 | `tools/fasttext_probe.py` | `tools` | 146 | FastTextEncoder — ПОДКЛАСС EmbeddingEncoder, меняется ТОЛЬКО источник |  | 0 | 0 |  |
 | `tools/genitive_theft.py` | `tools` | 135 | РОДИТЕЛЬНЫЙ ОПРЕДЕЛИТЕЛЬ ПРИ ПОДЛЕЖАЩЕМ — что он крадёт и где. |  | 0 | 0 |  |
 | `tools/genitive_writer.py` | `tools` | 116 | РОДИТЕЛЬНЫЙ ПРИ СУЩЕСТВИТЕЛЬНОМ — доходит ли дело до выбора отношения. |  | 0 | 0 |  |
-| `tools/goal_riddle.py` | `tools` | 267 | ЦЕЛЬ ХОЗЯИНА, ЗАФИКСИРОВАННАЯ КАК ПРОГОН (красный тест вместо рассуждений). |  | 0 | 0 |  |
 | `tools/golden_corpus.py` | `tools` | 365 | tools/golden_corpus.py — метрика качества экстрактора (очередь, пункт A). |  | 0 | 2 |  |
 | `tools/kinship_mark_check.py` | `tools` | 266 | ЗАМЕР ПЕРЕД МЕХАНИЗМОМ В: достаточна ли иерархия как метка родства. |  | 0 | 0 |  |
 | `tools/langborder.py` | `tools` | 723 | ГРАНИЦА ЯЗЫКА: кто и где смешивает русский с языконейтральным ядром. |  | 1 | 1 |  |
@@ -209,8 +209,23 @@ Production-модули без импортёров вне `tests/` и `tools/`;
 рекомендацией удалить файлы; назначение оставлено владельцу.
 
 - `Boxes/test_boxes_engine.py` — контракты
+- `archive/social_sim/brain/inquiry.py` — архив
+- `archive/social_sim/brain/synapses.py` — архив
+- `archive/social_sim/goal_riddle.py` — архив
+- `archive/social_sim/social_boxes.py` — архив
+- `archive/social_sim/social_sim.py` — архив
+- `archive/social_sim/tests/test_closeness_derive_contract.py` — архив
+- `archive/social_sim/tests/test_emotion_calibration_contract.py` — архив
+- `archive/social_sim/tests/test_expect_contract.py` — архив
+- `archive/social_sim/tests/test_inquiry_contract.py` — архив
+- `archive/social_sim/tests/test_question_contract.py` — архив
+- `archive/social_sim/tests/test_schemes_contract.py` — архив
+- `archive/social_sim/tests/test_social_boxes_contract.py` — архив
+- `archive/social_sim/tests/test_social_live_contract.py` — архив
+- `archive/social_sim/tests/test_social_sim_contract.py` — архив
+- `archive/social_sim/tests/test_story_gaps_contract.py` — архив
+- `archive/social_sim/tests/test_synapses_contract.py` — архив
 - `brain/framefiller.py` — заготовка_ждёт_подключения
-- `brain/inquiry.py` — заготовка_ждёт_подключения
 - `lang/ru/parser.py` — заготовка_ждёт_подключения
 - `lang/ru/speaker.py` — заготовка_ждёт_подключения
 - `run.py` — точка_входа
@@ -232,6 +247,8 @@ Production-модули без импортёров вне `tests/` и `tools/`;
 ## Модули `core/` и `brain/` без прямого теста-импортёра
 
 - `brain/__init__.py`
+- `brain/emotions.py`
+- `brain/storyload.py`
 - `core/__init__.py`
 - `core/index.py`
 - `core/synapses.py`
@@ -246,9 +263,24 @@ Production-модули без импортёров вне `tests/` и `tools/`;
 - `Boxes/demo_cat_canary.py` — демо : трасса доверия кошки и канарейки
 - `Boxes/engine.py` — рабочий : самостоятельный движок семантических ящиков
 - `Boxes/test_boxes_engine.py` — контракты : 18 сохранённых тестов движка ящиков
+- `archive/social_sim/brain/inquiry.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/brain/synapses.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/goal_riddle.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/social_boxes.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/social_sim.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/tests/test_closeness_derive_contract.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/tests/test_emotion_calibration_contract.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/tests/test_expect_contract.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/tests/test_inquiry_contract.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/tests/test_question_contract.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/tests/test_schemes_contract.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/tests/test_social_boxes_contract.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/tests/test_social_live_contract.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/tests/test_social_sim_contract.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/tests/test_story_gaps_contract.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
+- `archive/social_sim/tests/test_synapses_contract.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
 - `brain/__init__.py` — инициализатор_пакета : пакетный инициализатор
 - `brain/framefiller.py` — заготовка_ждёт_подключения : ДУМАЛКА: заполнение ролевого каркаса из базы
-- `brain/inquiry.py` — заготовка_ждёт_подключения : слой вопросов Q1–Q3
 - `brain/lipid2_brain.py` — рабочий : мозг-оркестратор: обучение, память, сон
 - `core/__init__.py` — инициализатор_пакета : пакетный инициализатор
 - `core/adapter.py` — неясно_решение_владельца : вопрос хозяину: жив ли
