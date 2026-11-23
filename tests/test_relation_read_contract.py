@@ -217,37 +217,6 @@ class TestSchemeCanAskAnyRelation(unittest.TestCase):
                          f"нечитаемое отношение не имеет права называться "
                          f"отсутствием ребра: {text!r}")
 
-    def test_brain_names_refusal_for_both_worlds(self):
-        """
-        ОДИН поглощатель на ДВА мира, и это ПРОВЕРКА, а не пожелание.
-
-        brain/simulator.py и brain/social_sim.py сводят ход схемы в ответ
-        РАЗНЫМИ кодами. Если второй скажет своими строками «walk.missing»,
-        social-мир потеряет различие «прибор сломан» / «связи нет», и ни
-        одна проверка про статику этого не увидит — она про другой модуль.
-
-        ИЩЕМ ВЫЗОВ В АСТ, а не вхождение слова: имя живёт и в import, и
-        поиск по тексту файла остаётся зелёным при удалённом вызове (это
-        было измерено мутацией — урок 74).
-        """
-        import ast as _ast
-        import brain.social_sim as ss
-        tree = _ast.parse(open(ss.__file__, encoding="utf-8").read())
-        calls = [n for n in _ast.walk(tree)
-                 if isinstance(n, _ast.Call)
-                 and getattr(n.func, "id", None) == "absorb_walk"]
-        self.assertTrue(calls,
-                        msg="social_sim не вызывает absorb_walk:social-мир "
-                            "сводит отказ схемы своими строками")
-        # и не сводит его по-старому руками
-        hand = [n for n in _ast.walk(tree)
-                if isinstance(n, _ast.Attribute) and n.attr == "missing"
-                and isinstance(n.value, _ast.Attribute)
-                and n.value.attr == "chain"]
-        self.assertEqual([], hand,
-                         msg="social_sim кладёт walk.missing руками — "
-                             "unreadable туда не попадёт")
-
     def test_table_of_six_names_is_gone(self):
         """Схема обязана уметь прочитать ЛЮБОЕ имя реестра, а не шесть
         записанных в Python. Это и есть форма доступа: иначе следующее

@@ -17,7 +17,6 @@ import unittest
 
 from brain.learner import Learner
 from brain.simulator import Simulator
-from brain.social_sim import build_cat_canary_simulator
 from core.extract import SimpleExtractor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -133,12 +132,6 @@ class TestStoryLivesInData(unittest.TestCase):
             with open(os.path.join(EXP, name), encoding="utf-8") as fh:
                 w = json.load(fh)
             self.assertNotIn("events", w, f"{name}: события попали в статику")
-
-    def test_cat_canary_story_from_data(self):
-        sim = build_cat_canary_simulator()
-        self.assertEqual(len(sim.events), 4)
-        self.assertEqual(sim.events[-1].action, "съесть")
-        self.assertTrue(sim.why_acted("кошка", "съесть").ok)
 
     def test_simulator_reads_learned_events(self):
         """Симулятор читает события, записанные ОБУЧЕНИЕМ."""

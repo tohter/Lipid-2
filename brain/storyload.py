@@ -81,7 +81,10 @@ def _title(data: dict, path: str) -> str:
 # возвратом к той самой ошибке, которую исправляет задача 35A.
 _HANDLERS: Dict[str, tuple] = {
     "why_stopped": ("brain.simulator", "Simulator", "events"),
-    "why_acted": ("brain.social_sim", "SocialSimulator", "script"),
+    # Социальный режим (why_acted / SocialSimulator) ушёл в archive/ вместе со
+    # старым симулятором. Новый социальный движок строится на Boxes/ ящиках и
+    # будет подключён сюда, когда станет готов. Пока мир с why_acted честно
+    # сообщает, что такой симулятор ещё не пересобран.
 }
 
 
@@ -226,59 +229,12 @@ def build_simulator(src: StorySource,
     cls = getattr(importlib.import_module(module_name), cls_name)
 
     if how == "script":
-        # СОЦИАЛЬНЫЙ порядок вызовов. Ожидания читаются ДО сценария: просьба
-        # обязана родиться раньше нарушения, иначе её нарушитель окажется
-        # «родившимся» до самой просьбы и нарушение молча не засчитается.
-        sim = cls(world)
-        if hasattr(sim, "load_expectations"):
-            sim.load_expectations(world)
-        script = []
-        story = _load_json(src.story_path) if src.story_path else None
-        if story:
-            script = [s for s in (story.get("script") or [])
-                      if isinstance(s, dict)]
-        if not script:
-            script = [s for s in (world.get("script") or [])
-                      if isinstance(s, dict)]
-        if not script:
-            # Фоллбэк на буквальную динамику: если script нет, но у мира есть
-            # события (их пишет Learner из текста) — социальному симулятору
-            # нужны директивы event (он нарушение строит через act, а не через
-            # load_events). Ожидания при этом читаются ДО сценария (вызов
-            # load_expectations выше): просьба обязана родиться раньше
-            # нарушения, иначе нарушитель окажется «родившимся» до самой
-            # просьбы и нарушение молча не засчитается.
-            from brain.social_sim import RIPEN_TICKS
-            defaults = {"$between_ticks": RIPEN_TICKS}
-            defaults.update(params or {})
-            world_events = [e for e in (world.get("events") or [])
-                            if isinstance(e, dict)]
-            if world_events:
-                script = [{"do": "event",
-                           "subject": e.get("subject", ""),
-                           "action": e.get("action", ""),
-                           "obj": e.get("obj", ""),
-                           "text": e.get("evidence", "")}
-                          for e in world_events]
-                sim.load_script(script)
-                return sim, ""
-            return sim, ("у социального мира нет ни секции script, ни событий — "
-                         "ни просьбы, ни нарушения, спрашивать не про что")
-        # ЗНАЧЕНИЯ плейсхолдеров. Рассказ пишет «n": "$between_ticks», а число
-        # приходит снаружи (так тесты варят выдержку, не трогая данные). Если
-        # подстановки нет, берём дефолт из social_sim, а не придумываем своё:
-        # иначе окно и тесты симулировали бы разные рассказы молча.
-        from brain.social_sim import RIPEN_TICKS
-        defaults = {"$between_ticks": RIPEN_TICKS}
-        defaults.update(params or {})
-        for d in script:
-            if isinstance(d.get("n"), str) and d["n"].startswith("$"):
-                if d["n"] not in defaults:
-                    return sim, (f"в рассказе плейсхолдер {d['n']}, а значения "
-                                 f"для него нет")
-                d["n"] = int(defaults[d["n"]])
-        sim.load_script(script)
-        return sim, ""
+        # СОЦИАЛЬНЫЙ режим ушёл в archive/ вместе со старым симулятором.
+        # Новый социальный движок строится на Boxes/ ящиках; как только он
+        # будет готов, здесь появится его загрузчик. Пока честно сообщаем,
+        # что строить ещё нечего.
+        return None, ("социальный симулятор пересобирается на Boxes/ящиках — "
+                      "этот мир пока не играется")
 
     if how == "events":
         sim = cls(world)
