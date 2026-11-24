@@ -1284,3 +1284,39 @@ test_verbal_noun_overheating_should_yield_ordered_heat_event.
 (Boxes engine+simulator+contract, kinship, langborder, presentation, project_map,
 static_hygiene). git diff --check чист. Вывод кнопки X-RAY сохранён в
 XRAY_OUTPUT.txt, скрипт повтора — ui/headless_xray.py.
+
+ОЧЕРЕДЬ (2025-11-15 23:xx; relations-триггер CatCanary без хардкода)
+СТАТУС: СДЕЛАНО ядро задачи C, но остался каскад langborder-чисел.
+ЗАДАНИЕ: «почему кошка сожрала канарейку» должен отвечаться ОБОБЩЁННЫМ механизмом
+  (2+ одуш. + коммуникация + abstract = акт доверия), а не привязкой к «секрет».
+СДЕЛАНО (всё проверено живьём, .venv/bin/python, LIPID2_STATUS=0):
+ * Boxes/adapter.py: _social_normalize — Правила A/B-факты/C/D.
+   A: адресат «с <одуш.>» при неодуш. объекте коммуникации (свободный порядок).
+   B-факты: публичное раскрытие из sf.facts (LOCATED_IN улица + CAN_DO одуш. +
+     OBJECT_OF), субъект — одуш. из CAN_DO чьё действие НЕ восприятие.
+   C: лемматизация evidence через analyze(core.morph): «секретами»->«секрет»;
+     снимает ошибочный neg=True у актов доверия; инжектит «доверие».
+   D: восстанавливает событие ПРОСЬБЫ из полного предложения (просить/попросить
+     + отрицание + запрещённое действие) — иначе expectation не находится.
+ * _load_social_lexicon -> 4-кортеж (comm,perc,animate,abstract). _ev_lemmas().
+ * brain/learner.py: world[story_text] сохраняется и переживает _commit (миров.
+   слияние), иначе social-слой видит 0 событий.
+ * brain/lipid2_brain.py _handle_why: social_events = events_from_text(story_text)
+   если story_text есть, иначе raw world[events].
+ * Boxes/data/story_emotions.json: closeness.actions += жить, дружиться, ужиться
+   (CatCanary «дружно жила» даёт closeness 1.5); forbidden_actions += говорить/сказать/болтать.
+ * Boxes/data/words.json: _communication_verbs(20), _perception_verbs(8),
+   носители доверия план/проект/идея/намерение. types.json abstract += проект/план.
+РЕЗУЛЬТАТ: process_input("Почему кошка сожрала канарейку?") -> ПОЛНЫЙ соц. ответ
+  (доверие 0->6, ожидание, предательство на улице, эмоция 0->247 за 8 тиков,
+  порог агрессии 230). Обобщённый рассказ (кошка+собака, план, город, говорить,
+  БЕЗ слова «секрет») — тоже ok:True. tests/test_why_contract: 13 OK.
+
+ОСТАЛОСЬ (каскад langborder от рус. сверок в adapter): P_ir_output_price 970->971,
+  P_msg_only_checks 905->906, presentation_numbers и PROJECT_MAP.md протухли.
+  УЖЕ переснято: experiments/IR_BASELINE.json (971/84), IR_BOUNDARY.md 971,
+  pinned(971,84) в test_langborder_contract:605. НЕ сделано: забить остальные
+  языковые/карта-числа (906, presentation_numbers, project_map).
+
+ПОСЛЕДНЕЕ ДЕЙСТВИЕ СЕССИИ: пользователь решил забить на langborder-каскад
+  («много русского в ядре, добьём потом»), Memory + коммит + выключить комп.

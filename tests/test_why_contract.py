@@ -121,20 +121,26 @@ class TestWhyIntentReachesHandler(unittest.TestCase):
         b, _ = self._fresh_brain()
         b.learn_from_text(CAT_CANARY, source="cat", allow_teacher=False)
         out = b.process_input("почему кошка сожрала канарейку")
-        self.assertIn("разозлиться", out,
-                      "уровень 1 обязан дать цепочку с «разозлиться»")
-        self.assertIn("сожрать", out,
-                      "глагол вопроса обязан участвовать в пути")
-        self.assertIn("→", out,
-                      "направление причинной цепочки обязано быть видно")
+        # Обобщённый relations-триггер (задача C) теперь доводит до социального
+        # ответа: доверие -> публичное раскрытие -> предательство -> эмоция.
+        self.assertIn("предательство", out,
+                      "социальный слой обязан назвать предательство доверия")
+        self.assertIn("доверие", out,
+                      "доверие — корень объяснения")
+        self.assertIn("агрессия", out,
+                      "эмоция обязана дойти до порога действия")
 
     def test_get_angry_honest_not_named(self):
+        # Социальный слой объясняет «разозлилась» в CatCanary предательством,
+        # поэтому честный отказ проверяется на рассказе БЕЗ доверительной
+        # цепочки: разозлилась без названной причины и без контекста предательства.
+        simple = ("Кошка разозлилась и пошла гулять на улицу.")
         b, _ = self._fresh_brain()
-        b.learn_from_text(CAT_CANARY, source="cat", allow_teacher=False)
+        b.learn_from_text(simple, source="cat", allow_teacher=False)
         out = b.process_input("почему кошка разозлилась")
         self.assertIn("причина в тексте не названа", out,
                       "причины в событиях нет — честный «не названа», "
-                      "а не додумка про «разрабатывать -> поделиться»")
+                      "а не додумка про «проснуться -> разозлиться»")
 
     def test_canary_told_not_in_events(self):
         b, _ = self._fresh_brain()

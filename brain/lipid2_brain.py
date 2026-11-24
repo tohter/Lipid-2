@@ -1575,9 +1575,23 @@ class Lipid2Brain:
         # направленного доверия, нарушения и временного роста эмоции. Этот
         # слой остаётся экспериментальным в Boxes; если его цепочки не
         # хватает, ниже работает прежний честный ответ по событиям.
+        #
+        # МИР хранит сырые события extractor'а, а relations-триггер Boxes
+        # (обобщённый, без «секрета») живёт в adapter: исправляет адресата,
+        # восстанавливает публичное раскрытие из придаточного и просьбу из
+        # полного предложения. Поэтому социальный слой пересобирает события
+        # из сохранённого текста рассказа через Boxes.adapter.events_from_text.
         from Boxes.story_simulator import StoryEmotionSimulator
+        story_text = world.get("story_text") or ""
+        social_events = events
+        if story_text.strip():
+            try:
+                from Boxes.adapter import events_from_text
+                social_events = events_from_text(story_text)
+            except Exception:
+                social_events = events
         social_result = StoryEmotionSimulator().why_acted(
-            events, subject, action, obj, question=text)
+            social_events, subject, action, obj, question=text)
         if social_result.ok:
             self._say(f"почему: {action} -> социальная причина по ящикам и эмоциям")
             return f"[Lipid-2]: {social_result.as_text()}"

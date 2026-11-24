@@ -685,6 +685,12 @@ class Learner:
         self._apply_aliases_to_entities(entities, alias_map, rep)
         self._canonicalize_participants(entities, alias_map, rep)
 
+        # Полный текст рассказа сохраняется в мир: социальный слой
+        # (Boxes.adapter.events_from_text) пересобирает события с обобщённым
+        # relations-триггером (исправление адресата, восстановление
+        # придаточного и просьбы), а brain хранит только сырые события.
+        world["story_text"] = story_text
+
         self._commit(world, resolved=list(rep.learned_concepts)
                      + list(rep.learned_actions) + list(rep.retracted_unknown))
         # КАСТ ДЕЙСТВУЮЩИХ ЛИЦ (двухфазность, одобрена хозяином): после
@@ -892,6 +898,11 @@ class Learner:
         for key in resolved:
             if key in fu and key not in (world.get("unknown_words") or {}):
                 del fu[key]
+        # Полный текст рассказа переживает слияние: это состояние последней
+        # истории, нужное социальному слою (Boxes.adapter пересобирает из него
+        # события с обобщённым relations-триггером). Аналогично world["cast"].
+        if world.get("story_text"):
+            fresh["story_text"] = world["story_text"]
         self.save_world(fresh)
 
     def _store_cast(self, world: dict, text: str, source: str,

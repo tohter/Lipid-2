@@ -185,11 +185,19 @@ class BoxWorld:
     @staticmethod
     def _has_audience_after(tokens: Sequence[str], verb: Sequence[str],
                             audience: Sequence[str]) -> bool:
+        # Русский порядок слов свободен: обстоятельство аудитории может стоять
+        # и ПОСЛЕ глагола («рассказал на всю улицу»), и ДО него
+        # («на всю улицу рассказывает»). Ищем аудиторию в пределах предложения
+        # относительно позиции глагола в любую сторону.
         if not audience:
             return False
         for start in BoxWorld._find_sequences(tokens, verb):
             begin = start + len(verb)
-            if next(BoxWorld._find_sequences(tokens[begin:], audience), None) is not None:
+            if next(BoxWorld._find_sequences(tokens[begin:], audience),
+                    None) is not None:
+                return True
+            if next(BoxWorld._find_sequences(tokens[:start], audience),
+                    None) is not None:
                 return True
         return False
 
