@@ -9,10 +9,10 @@
 
 | файл | каталог | строк | первая строка docstring | статус | импортёры вне tests | прямые тесты-импортёры | пометка |
 |---|---|---:|---:|---:|---:|---:|---|
-| `Boxes/adapter.py` | `Boxes` | 28 | Thin adapter from extractor records to the standalone Boxes event schema. | adapter | 3 | 1 | адаптер событий extractor для ящиков |
+| `Boxes/adapter.py` | `Boxes` | 161 | Thin adapter from extractor records to the standalone Boxes event schema. | adapter | 4 | 1 | адаптер событий extractor для ящиков |
 | `Boxes/demo_cat_canary.py` | `Boxes` | 37 | Run the CatCanary trust demonstration through extractor events. | демо | 1 | 0 | трасса доверия кошки и канарейки |
 | `Boxes/engine.py` | `Boxes` | 578 | Standalone, data-driven engine for active semantic boxes. | рабочий | 3 | 1 | самостоятельный движок семантических ящиков |
-| `Boxes/story_simulator.py` | `Boxes` | 247 | Tick-based social explanation built on active Boxes and brain.emotions. | экспериментальный_симулятор | 2 | 0 | социальная причина через Boxes и эмоции по тикам |
+| `Boxes/story_simulator.py` | `Boxes` | 331 | Tick-based social explanation built on active Boxes and brain.emotions. | экспериментальный_симулятор | 3 | 0 | социальная причина через Boxes и эмоции по тикам |
 | `Boxes/test_boxes_engine.py` | `Boxes` | 180 | Boxes/test_boxes_engine.py — замки чистого движка ящиков. | контракты | 0 | 0 | 18 сохранённых тестов движка ящиков |
 | `Boxes/test_story_simulator.py` | `Boxes` | 65 | Contracts for tick-based emotional explanations through active Boxes. | контракты | 0 | 0 | проверки социальной симуляции и эмоциональной причины |
 | `archive/social_sim/brain/inquiry.py` | `archive/social_sim/brain` | 324 | brain/inquiry.py — СЛОЙ ВОПРОСОВ О РАССКАЗЕ (Q1–Q3 эксперта, новый, изолированный). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
@@ -39,11 +39,11 @@
 | `brain/impact.py` | `brain` | 253 | brain/impact.py — СЛОЙ «СИЛЫ ВОЗДЕЙСТВИЯ» (новый, изолированный, НЕ трогает |  | 2 | 1 |  |
 | `brain/learner.py` | `brain` | 1471 | brain/learner.py — Обучение из текста: предложение -> знание в графе. |  | 5 | 18 |  |
 | `brain/lipid2_brain.py` | `brain` | 2314 | Lipid2Brain: оркестратор обучения, памяти и сна нейроморфного ядра. | рабочий | 11 | 32 | мозг-оркестратор: обучение, память, сон |
-| `brain/question.py` | `brain` | 316 | brain/question.py — РАЗБОР ВОПРОСА ШАБЛОНАМИ (шаг C из п.29). |  | 3 | 1 |  |
+| `brain/question.py` | `brain` | 319 | brain/question.py — РАЗБОР ВОПРОСА ШАБЛОНАМИ (шаг C из п.29). |  | 3 | 1 |  |
 | `brain/simulator.py` | `brain` | 906 | brain/simulator.py — ЧЕРНОВИК симулятора Lipid-2. |  | 11 | 15 |  |
 | `brain/sleep.py` | `brain` | 700 | brain/sleep.py — SLEEP CYCLE: единственный код, где ОПЫТ получает право |  | 4 | 3 |  |
 | `brain/smart_search.py` | `brain` | 177 | brain/smart_search.py — УМНЫЙ ПОИСК (новый, изолированный). |  | 1 | 1 |  |
-| `brain/storyload.py` | `brain` | 253 | brain/storyload.py — витрина без имён рассказов в коде. |  | 2 | 0 |  |
+| `brain/storyload.py` | `brain` | 312 | brain/storyload.py — витрина без имён рассказов в коде. |  | 2 | 0 |  |
 | `brain/thinker.py` | `brain` | 367 | brain/thinker.py — ДОМАШНЯЯ ДУМАЛКА: поиск связи, а не угадывание ответа. |  | 1 | 2 |  |
 | `brain/verb_entails.py` | `brain` | 84 | brain/verb_entails.py — направленное семантическое родство глаголов (ENTAILS). |  | 4 | 1 |  |
 | `core/__init__.py` | `core` | 1 | Пакет core: нейроморфное ядро (SDR, граф, storage, экстрактор). | инициализатор_пакета | 0 | 0 | пакетный инициализатор |
@@ -56,7 +56,7 @@
 | `core/index.py` | `core` | 201 | Индекс SDR-перекрытий. |  | 1 | 0 |  |
 | `core/lemma.py` | `core` | 243 | Резолвер поверхностных форм слова. |  | 2 | 2 |  |
 | `core/logchannel.py` | `core` | 186 | core/logchannel.py — канал статуса: чем система занята ПРЯМО СЕЙЧАС. |  | 8 | 2 |  |
-| `core/morph.py` | `core` | 605 | core/morph.py — Морфологический слой: леммы, части речи, падежи, границы предложений. |  | 15 | 7 |  |
+| `core/morph.py` | `core` | 605 | core/morph.py — Морфологический слой: леммы, части речи, падежи, границы предложений. |  | 16 | 7 |  |
 | `core/records.py` | `core` | 1518 | core/records.py — правила ЗАПИСИ и СЛИЯНИЯ записей об одной сущности. |  | 9 | 19 |  |
 | `core/schemes.py` | `core` | 435 | core/schemes.py — СХЕМЫ ВЫВОДА КАК ДАННЫЕ (шаг 1 из архитектуры п.29). |  | 4 | 1 |  |
 | `core/sdr.py` | `core` | 194 | Модуль Восприятия (SDR-Парсер) для проекта Липид-2. |  | 6 | 4 |  |
@@ -119,7 +119,7 @@
 | `tests/test_k_recipient_contract.py` | `tests` | 133 | КОНТРАКТ: предлог «к/ко» — адресат, а не место. |  | 0 | 0 |  |
 | `tests/test_kinship_contract.py` | `tests` | 263 | КОНТРАКТ: РОДСТВЕННЫЕ СВЯЗИ ЧЕРЕЗ ДРУГУЮ СУЩНОСТЬ (хозяйский заказ 02.11). |  | 0 | 0 |  |
 | `tests/test_kinship_edge_contract.py` | `tests` | 353 | КОНТРАКТ ФАЗЫ 2: родительный определитель оставляет после себя РЕБРО. |  | 0 | 0 |  |
-| `tests/test_langborder_contract.py` | `tests` | 1137 | Контракт границы языка (очередь, IR-блок, шаг A0). |  | 0 | 0 |  |
+| `tests/test_langborder_contract.py` | `tests` | 1146 | Контракт границы языка (очередь, IR-блок, шаг A0). |  | 0 | 0 |  |
 | `tests/test_learning_contract.py` | `tests` | 699 | Контракт обучения: текст -> знание, и НИКАКОЙ тихой порчи известного. |  | 0 | 0 |  |
 | `tests/test_lemma_service_contract.py` | `tests` | 598 | КОНТРАКТ ЯЗЫКОВЫХ СЛУЖБ ЯДРА (шаги A2.2 и A2.3 границы языка) |  | 0 | 0 |  |
 | `tests/test_lineage_contract.py` | `tests` | 605 | КОНТРАКТ: подтверждением считается ОТДЕЛЬНОЕ ПРОИСХОЖДЕНИЕ, а не новый |  | 0 | 0 |  |
@@ -199,8 +199,9 @@
 | `tools/static_past_check.py` | `tools` | 203 | ПРОХОДИТ ЛИ СТАТИКА ПРОШЕДШЕГО ВРЕМЕНИ В МИР — замер перед механизмом В. |  | 0 | 0 |  |
 | `tools/story_without_lesson.py` | `tools` | 146 | ИСТОРИЯ БЕЗ УРОКА ОПРЕДЕЛЕНИЙ — что даёт один рассказ. |  | 0 | 0 |  |
 | `ui/__init__.py` | `ui` | 1 | Пакет ui: графический интерфейс и headless-прогон. | инициализатор_пакета | 0 | 0 | пакетный инициализатор |
-| `ui/app_gui.py` | `ui` | 1450 | ui/app_gui.py — окно Lipid-2: вкладки «Обучение» и «Симуляция». |  | 4 | 3 |  |
-| `ui/headless.py` | `ui` | 481 | ui/headless.py — собрать окно, отработать событиям и закрыть без человека. | скрипт | 0 | 0 | скрипт для GUI-тестов |
+| `ui/app_gui.py` | `ui` | 1491 | ui/app_gui.py — окно Lipid-2: вкладки «Обучение» и «Симуляция». |  | 5 | 3 |  |
+| `ui/headless.py` | `ui` | 496 | ui/headless.py — собрать окно, отработать событиям и закрыть без человека. | скрипт | 1 | 0 | скрипт для GUI-тестов |
+| `ui/headless_xray.py` | `ui` | 130 | ui/headless_xray.py — собрать настоящее окно, загрузить соц. рассказ кошки и | инструмент | 0 | 0 | headless-повтор эксперимента через окно: вывод кнопки X-RAY в файл |
 | `ui/presenter.py` | `ui` | 282 | ui/presenter.py — логика окна без Tkinter. |  | 2 | 3 |  |
 
 ## Сироты
@@ -231,7 +232,7 @@ Production-модули без импортёров вне `tests/` и `tools/`;
 - `lang/ru/parser.py` — заготовка_ждёт_подключения
 - `lang/ru/speaker.py` — заготовка_ждёт_подключения
 - `run.py` — точка_входа
-- `ui/headless.py` — скрипт
+- `ui/headless_xray.py` — инструмент
 
 ## Пакеты
 
@@ -301,3 +302,4 @@ Production-модули без импортёров вне `tests/` и `tools/`;
 - `tools/project_map.py` — инструмент : генератор карты проекта
 - `ui/__init__.py` — инициализатор_пакета : пакетный инициализатор
 - `ui/headless.py` — скрипт : скрипт для GUI-тестов
+- `ui/headless_xray.py` — инструмент : headless-повтор эксперимента через окно: вывод кнопки X-RAY в файл

@@ -602,9 +602,15 @@ class TestPriceIsKnown(unittest.TestCase):
         # ровно +15 сверок, +0 сообщений, +0 файлов (оба файла уже платили).
         # 996/83 -> 994/83: прежние два замка LOCATED_IN для спорных групп
         # заменены проверкой отказа по зависимому слову из входной фразы.
-        self.assertEqual((checked, files), (959, 82),
+        self.assertEqual((checked, files), (965, 83),
                          f"цена A4 = ({checked}, {files}), а в IR_BOUNDARY.md "
-                         f"написано (959, 82) — обнови документ СЕЙЧАС")
+                         f"написано (965, 83) — обнови документ СЕЙЧАС")
+        # 2026-11-24: 959/82 -> 965/83. Протухло при внедрении Boxes:
+        # tests/test_boxes_contract.py (новый файл в tests/) платит пофайлово
+        # ровно (6 сравнений, 0 сообщений) — замер price_of_ir_output по этому
+        # файлу, прирост целиком принадлежит ему (Boxes/test_story_simulator.py
+        # и Boxes/test_boxes_engine.py в tests/ НЕ входят, langborder их не
+        # считает). Снимок переснят tools/langborder.py --json.
         # 2026-11-23: 1062/93 -> 959/82. Соц-слой (11 тестов + social_sim
         # + inquiry + synapses) ушёл в archive/. В ценах: -103 русских сверок,
         # -11 файлов tests/. Уменьшение — реорганизация, потолки не двинулись.
@@ -761,6 +767,9 @@ class TestPriceIsKnown(unittest.TestCase):
         # 975 -> 981 (кирпич «у X Y»): tests/test_u_phrase_contract.py дал
         # ровно +6 проверок, где русское только в msg= — та же пофайловая
         # дельта, что у цены выхода. Снято той же мерой.
+        # 2026-11-24: msg_only НЕ двинулся (906) на внедрении Boxes —
+        # tests/test_boxes_contract.py платит (6 сравнений, 0 сообщений),
+        # пофайловый замер; сравнение цены выросло (см. выше), msg-only нет.
         self.assertEqual(msg_only, 906,
                          f"проверок только-с-сообщением {msg_only}, а в "
                          f"ожидается 906 — сверь с живым замером и IR_BASELINE.json, "

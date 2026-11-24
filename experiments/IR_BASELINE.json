@@ -88,7 +88,7 @@
    },
    {
     "module": "lang.ru.ability",
-    "line": 1591,
+    "line": 1602,
     "nested": true,
     "demo": false
    }
@@ -291,8 +291,8 @@
   ]
  },
  "tests_touching_russian": {
-  "checks_comparing_russian": 959,
-  "files": 82,
+  "checks_comparing_russian": 965,
+  "files": 83,
   "checks_with_russian_message_only": 906
  },
  "totals": {
@@ -310,8 +310,8 @@
   "X_core_demo": 95,
   "R_neutral_files": 9,
   "Z_language_ruslits": 728,
-  "P_ir_output_price": 959,
-  "P_ir_output_files": 82,
+  "P_ir_output_price": 965,
+  "P_ir_output_files": 83,
   "P_msg_only_checks": 906,
   "U_outer_seam_sites": 7,
   "U_outer_seam_files": 6,

@@ -254,9 +254,9 @@ class PhysicalIntegrityContracts(unittest.TestCase):
         self.assertEqual(state[key], 138)
         self.assertFalse(any(key[0] == integrity for key in state))
 
-    @unittest.expectedFailure
     def test_verbal_noun_overheating_should_yield_ordered_heat_event(self):
-        """Known gap: the nominal form is not normalized to its verb."""
+        """Deverbal noun "перегрев" is normalized to the verb "перегреться"
+        and ordered before the main action (Boxes.adapter)."""
         actions = [event["action"] for event in events("noun_gap")]
         self.assertEqual(actions, CASES["physical_expected_actions"])
 

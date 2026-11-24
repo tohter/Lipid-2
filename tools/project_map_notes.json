@@ -55,6 +55,10 @@
     "status": "точка_входа",
     "note": "запуск GUI"
   },
+  "ui/headless_xray.py": {
+    "status": "инструмент",
+    "note": "headless-повтор эксперимента через окно: вывод кнопки X-RAY в файл"
+  },
   "tools/project_map.py": {
     "status": "инструмент",
     "note": "генератор карты проекта"
