@@ -291,6 +291,9 @@ def answer(text, sims):
                                f"«{scheme.handler}», который требует схема "
                                f"«{name}»")
             continue
+        set_question = getattr(sim, "set_question", None)
+        if callable(set_question):
+            set_question(q.text)
         if not scheme.args:
             res.missing.append(f"схема «{name}» не объявила args — непонятно, "
                                "с чем её вызывать")

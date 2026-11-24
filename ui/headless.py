@@ -171,7 +171,9 @@ def run_checks(_unused=None) -> list:
               "combobox рассказа пуст при найденных рассказах")
         # Демонстрационный мир обязан собраться: это проверка, что подбор
         # класса симулятора идёт из данных мира, а не из имени файла.
-        app.story_combo.current(0)
+        target_index = next((i for i, story in enumerate(app.stories)
+                             if "why_acted" in story.handlers), 0)
+        app.story_combo.current(target_index)
         app.do_load_story()
         for _ in range(80):
             pump(2)
@@ -180,12 +182,12 @@ def run_checks(_unused=None) -> list:
         check(app.story_loaded is not None,
               "рассказ не загрузился: " + app.story_state.cget("text"))
         if app.story_loaded:
-            check(app.story_loaded_index == 0,
+            check(app.story_loaded_index == target_index,
                   "индекс загруженного рассказа не совпал с выбранным")
-            src = app.stories[0]
-            q = ("Почему кошка съела канарейку?"
-                 if "social" in " ".join(src.scheme_names)
-                 else "Почему пожар погас?")
+            src = app.stories[target_index]
+            is_social_story = "why_acted" in src.handlers
+            q = ("Почему кошка сожрала канарейку?"
+                 if is_social_story else "Почему пожар погас?")
             app.story_entry.insert("1.0", q)
             app.do_ask_story()
             for _ in range(80):
@@ -195,8 +197,21 @@ def run_checks(_unused=None) -> list:
                     break
             chat = app.story_chat.get("1.0", "end")
             check(("ты: " + q) in chat, "вопрос рассказа не виден в чате")
-            check("потому что" in chat,
-                  "симулятор не ответил через окно: " + chat[-300:])
+            expected_answer = ("предательством доверия" if is_social_story
+                               else "потому что")
+            check(expected_answer in chat,
+                  "симулятор не ответил через окно: " + chat[-500:])
+            if is_social_story:
+                check("ярость" in chat,
+                      "ответ не связал раскрытие секрета с яростью: "
+                      + chat[-500:])
+                check(app.story_xray_btn.cget("state") == "normal",
+                      "кнопка X-Ray не включилась после ответа")
+                xray = app.do_show_story_xray()
+                for fragment in ("триггер relations", "Доверие[кошка → канарейка]",
+                                 "t8", "предательство → рост эмоции → действие"):
+                    check(fragment in xray,
+                          "рентген не показал %r: %s" % (fragment, xray[-600:]))
 
     # отказ без загруженного рассказа обязан быть СЛОВАМИ, а не тишиной
     app.story_loaded = None

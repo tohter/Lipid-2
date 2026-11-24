@@ -72,9 +72,10 @@ class BoxDataContracts(unittest.TestCase):
         for word, entry in world.words.items():
             terms.add(word)
             terms.update(entry.get("synonyms", []))
-        for pattern in world.publicity_phrases:
+        for pattern in world.publicity_patterns:
             terms.update(pattern.get("verbs", []))
-            terms.update(pattern.get("audience", []))
+        for audience in world.audience_types.values():
+            terms.update(audience)
         for term in terms:
             for lemma in tokenize(term):
                 if re.search(r"[\u0430-\u044f\u0451]", lemma):
@@ -118,8 +119,7 @@ class ExtractorAdapterContracts(unittest.TestCase):
         self.assertEqual(item["subject"], expected["subject"])
         self.assertEqual(item["action"], expected["action"])
         self.assertEqual(item["negated"], expected["negated"])
-        for token in BoxWorld().publicity_phrases[0]["audience"]:
-            self.assertIn(tokenize(token)[0], tokenize(item["evidence"]))
+        self.assertIn("улица", tokenize(item["evidence"]))
 
 
 class TrustPairContracts(unittest.TestCase):
@@ -183,8 +183,46 @@ class TrustPairContracts(unittest.TestCase):
         self.assertIn("0 -> 6", answer)
         self.assertIsNone(engine.answer(CASES["unrelated_question"]))
 
+    def test_verb_target_object_reverses_pair_direction(self):
+        trust, _, _ = boxes_by_shape()
+        engine = Engine()
+        state = engine.feed_events(events("trust_slap_direction"))
+        forward = (trust, "кошка", "канарейка")
+        reverse = (trust, "канарейка", "кошка")
+        self.assertEqual(state[forward], 6)
+        self.assertEqual(state[reverse], 0)
+        self.assertEqual(engine.trace[-1]["key"], reverse)
+
+    def test_audience_members_trigger_public_betrayal(self):
+        trust, _, _ = boxes_by_shape()
+        for case_name in ("trust_public_whole_street", "trust_public_all",
+                          "trust_public_neighbors", "trust_public_city"):
+            with self.subTest(case=case_name):
+                engine = Engine()
+                state = engine.feed_events(events(case_name))
+                self.assertEqual(state[(trust, "кошка", "канарейка")], 0)
+                self.assertEqual(engine.trace[-1]["role"], "betray")
+
 
 class PhysicalIntegrityContracts(unittest.TestCase):
+    def test_repair_targets_event_object_entity(self):
+        _, _, integrity = boxes_by_shape()
+        engine = Engine()
+        state = engine.feed_events(events("repair_direction"))
+        self.assertEqual(state[(integrity, "блок")], 195)
+        self.assertEqual([step["after"] for step in engine.trace], [160, 195])
+
+    def test_unknown_artifact_is_logged_for_teacher_without_state_change(self):
+        _, _, integrity = boxes_by_shape()
+        engine = Engine()
+        state = engine.feed_events(events("unknown_artifact"))
+        self.assertEqual(state, {})
+        unknown = [row for row in engine.trace if row["role"] == "unknown_type"]
+        self.assertTrue(unknown)
+        self.assertEqual(unknown[0]["entity"], "двигатель")
+        self.assertEqual(unknown[0]["teacher_question"]["recipient"], "Teacher")
+        self.assertEqual(unknown[0]["teacher_question"]["entity"], "двигатель")
+        self.assertNotIn("двигатель", sum(engine.world.types.values(), []))
     def test_cylinder_block_heating_then_cracking_crosses_damage_threshold(self):
         _, _, integrity = boxes_by_shape()
         engine = Engine()

@@ -83,6 +83,14 @@
     "status": "демо",
     "note": "трасса доверия кошки и канарейки"
   },
+  "Boxes/story_simulator.py": {
+    "status": "экспериментальный_симулятор",
+    "note": "социальная причина через Boxes и эмоции по тикам"
+  },
+  "Boxes/test_story_simulator.py": {
+    "status": "контракты",
+    "note": "проверки социальной симуляции и эмоциональной причины"
+  },
   "tests/test_boxes_contract.py": {
     "status": "контракты",
     "note": "общие контракты Boxes v2"

@@ -1514,7 +1514,7 @@ class Lipid2Brain:
         return None
 
     def _handle_why(self, text: str) -> Optional[str]:
-        """«Почему/зачем X сделал Y» — честный уровень 1.
+        """«Почему/зачем X сделал Y» — социальная симуляция, затем уровень 1.
 
         Причинная цепочка из СОБЫТИЙ рассказа (world['events']), без учителей
         и без записи в базу — это первая ступень обоих советчиков (вслепую
@@ -1540,6 +1540,17 @@ class Lipid2Brain:
 
         world = self._load_world()
         events = [e for e in (world.get("events") or []) if isinstance(e, dict)]
+        # Социальная причина требует не только соседних событий, но и
+        # направленного доверия, нарушения и временного роста эмоции. Этот
+        # слой остаётся экспериментальным в Boxes; если его цепочки не
+        # хватает, ниже работает прежний честный ответ по событиям.
+        from Boxes.story_simulator import StoryEmotionSimulator
+        social_result = StoryEmotionSimulator().why_acted(
+            events, subject, action, obj, question=text)
+        if social_result.ok:
+            self._say(f"почему: {action} -> социальная причина по ящикам и эмоциям")
+            return f"[Lipid-2]: {social_result.as_text()}"
+
         matched = [e for e in events
                    if verbs_match(action, e.get("action"))
                    and (not subject or e.get("subject") == subject)]

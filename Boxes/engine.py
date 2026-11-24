@@ -53,6 +53,16 @@ def tokenize(text: str) -> List[str]:
     return out
 
 
+def _surface_tokens(text: str) -> List[str]:
+    return re.findall(r"[а-яёa-z0-9]+", (text or "").lower())
+
+
+def _action_step(value) -> int:
+    if isinstance(value, dict):
+        value = value.get("step", 0)
+    return int(value)
+
+
 def _as_list(value) -> List[str]:
     if value is None:
         return []
@@ -78,7 +88,8 @@ class BoxWorld:
         self.types_path = types_path or _TYPES_FILE
         self.words = self._load(self.words_path)
         box_data = self._load(self.boxes_path)
-        self.publicity_phrases = box_data.pop("publicity_phrases", [])
+        self.publicity_patterns = box_data.pop("publicity_patterns", [])
+        self.audience_types = box_data.pop("audience_types", {})
         self.boxes = box_data
         self.types = self._load(self.types_path)
         self._word_index = self._build_word_index()
@@ -159,18 +170,10 @@ class BoxWorld:
                 for box in boxes:
                     if box in self.boxes and box not in excited:
                         excited.append(box)
-        for pattern in self.publicity_phrases:
-            verbs = [tuple(tokenize(term)) for term in _as_list(pattern.get("verbs"))]
-            audience = tuple(tokenize(" ".join(_as_list(pattern.get("audience")))))
-            matched = any(
-                any(self._find_sequences(tokens, verb))
-                and self._has_audience_after(tokens, verb, audience)
-                for verb in verbs if verb
-            )
-            if matched:
-                for box in _as_list(pattern.get("boxes")):
-                    if box in self.boxes and box not in excited:
-                        excited.append(box)
+        for pattern in self.publicity_matches(text):
+            for box in _as_list(pattern.get("boxes")):
+                if box in self.boxes and box not in excited:
+                    excited.append(box)
         return excited
 
     def boxes_for_word(self, word: str) -> List[str]:
@@ -186,7 +189,7 @@ class BoxWorld:
             return False
         for start in BoxWorld._find_sequences(tokens, verb):
             begin = start + len(verb)
-            if any(BoxWorld._find_sequences(tokens[begin:], audience)):
+            if next(BoxWorld._find_sequences(tokens[begin:], audience), None) is not None:
                 return True
         return False
 
@@ -198,9 +201,28 @@ class BoxWorld:
         roles = {}
         for role in _ROLE_PRIORITY:
             table = body.get(role)
-            roles[role] = ({str(verb): int(step) for verb, step in table.items()}
+            roles[role] = ({str(verb): _action_step(value)
+                            for verb, value in table.items()}
                            if isinstance(table, dict) else {})
         return roles
+
+    def action_config(self, box: str, action: str) -> Optional[dict]:
+        """Return one data-defined action's role, step, target and activation."""
+        body = self.boxes.get(box)
+        if not isinstance(body, dict):
+            return None
+        for role in _ROLE_PRIORITY:
+            table = body.get(role) or {}
+            if action not in table:
+                continue
+            raw = table[action]
+            config = dict(raw) if isinstance(raw, dict) else {"step": raw}
+            config["role"] = role
+            config["step"] = int(config.get("step", 0))
+            config.setdefault("target", "subject")
+            config.setdefault("activate_without_carrier", False)
+            return config
+        return None
 
     def type_of(self, entity: str) -> Optional[str]:
         key = self._terms(entity)
@@ -208,17 +230,34 @@ class BoxWorld:
         return found[0] if found else None
 
     def publicity_matches(self, text: str, box: Optional[str] = None) -> List[dict]:
-        """Return configured public patterns present in one event's evidence."""
+        """Match a configured action and any member of its audience type."""
         tokens = tokenize(text)
+        surfaces = _surface_tokens(text)
         matches = []
-        for pattern in self.publicity_phrases:
+        for pattern in self.publicity_patterns:
             boxes = _as_list(pattern.get("boxes"))
             if box is not None and box not in boxes:
                 continue
-            verbs = [tuple(tokenize(term)) for term in _as_list(pattern.get("verbs"))]
-            audience = tuple(tokenize(" ".join(_as_list(pattern.get("audience")))))
-            if any(self._has_audience_after(tokens, verb, audience)
-                   for verb in verbs if verb):
+            verb_terms = [tuple(tokenize(term))
+                          for term in _as_list(pattern.get("verbs"))
+                          if tokenize(term)]
+            has_verb = any(any(self._find_sequences(tokens, term))
+                           for term in verb_terms)
+            audience_name = str(pattern.get("audience_type") or "")
+            audience_terms = _as_list(self.audience_types.get(audience_name))
+            has_audience = False
+            for term in audience_terms:
+                lemma_term = tuple(tokenize(term))
+                surface_term = tuple(_surface_tokens(term))
+                if (any(self._has_audience_after(tokens, verb, lemma_term)
+                        for verb in verb_terms if lemma_term)
+                        or any(self._has_audience_after(surfaces, verb, surface_term)
+                               for verb in [tuple(_surface_tokens(v)) for v in
+                                            _as_list(pattern.get("verbs"))]
+                               if surface_term)):
+                    has_audience = True
+                    break
+            if has_verb and has_audience:
                 matches.append(pattern)
         return matches
 
@@ -229,7 +268,7 @@ def role_step(box_roles: Dict[str, Dict[str, int]], action: str
     for role in _ROLE_PRIORITY:
         table = box_roles.get(role) or {}
         if action in table:
-            return role, int(table[action])
+            return role, _action_step(table[action])
     return None, 0
 
 
@@ -254,12 +293,14 @@ class Engine:
         self.trace: List[Dict] = []
         self.threshold_trace: List[Dict] = []
         self.rejections: List[Dict] = []
+        self._pattern_target = None
 
     def reset(self) -> None:
         self.state.clear()
         self.trace = []
         self.threshold_trace = []
         self.rejections = []
+        self._pattern_target = None
 
     # ── EXCITED BOX DISCOVERY ──────────────────────────────────
     def find_boxes_in_text(self, text: str) -> List[str]:
@@ -292,17 +333,20 @@ class Engine:
                     event: Dict) -> bool:
         body = self.world.boxes[box]
         applies = body.get("applies_to") or {}
-        subject_type = state_key[1]
-        if not self._allowed(subject_type, _as_list(applies.get("subject")),
-                             self.world):
-            return False
         if body.get("scope") == "pair":
-            object_type = state_key[2]
-            return self._allowed(object_type, _as_list(applies.get("object")),
-                                 self.world)
-        event_object = str(event.get("obj") or "").strip().lower()
-        return self._allowed(event_object, _as_list(applies.get("object")),
-                             self.world, optional=bool(body.get("object_optional")))
+            if self._pattern_target == "existing_pair":
+                subject_type = self.world.type_of(state_key[1])
+                object_type = self.world.type_of(state_key[2])
+            else:
+                subject_type = self.world.type_of(str(event.get("subject") or ""))
+                object_type = self.world.type_of(str(event.get("obj") or ""))
+            return (subject_type in set(_as_list(applies.get("subject")))
+                    and object_type in set(_as_list(applies.get("object"))))
+        config = self.world.action_config(box, str(event.get("action") or "")) or {}
+        target = config.get("target", "subject")
+        entity = str(event.get(target) or "").strip().lower()
+        return self._allowed(entity, _as_list(applies.get(target)), self.world,
+                             optional=bool(body.get("object_optional")) and target == "object")
 
     def _state_keys(self, box: str, role: str, event: Dict,
                     context_pair: Optional[Tuple[str, str]]) -> List[Tuple[str, ...]]:
@@ -310,21 +354,24 @@ class Engine:
         subject = str(event.get("subject") or "").strip().lower()
         obj = str(event.get("obj") or "").strip().lower()
         if body.get("scope") == "entity":
-            return [(box, subject)] if subject else []
+            config = self.world.action_config(box, str(event.get("action") or "")) or {}
+            target = config.get("target", "subject")
+            entity = subject if target == "subject" else obj
+            return [(box, entity)] if entity else []
         if body.get("scope") != "pair":
             return []
-        if role != "betray":
+        pattern_target = getattr(self, "_pattern_target", None)
+        if role == "betray" and pattern_target == "existing_pair":
+            return sorted(key for key in self.state
+                          if len(key) == 3 and key[0] == box and key[2] == subject)
+        config = self.world.action_config(box, str(event.get("action") or "")) or {}
+        if role != "betray" or pattern_target != "existing_pair":
             if context_pair:
                 return [(box, context_pair[0], context_pair[1])]
-            return [(box, subject, obj)] if subject and obj else []
-        # A betrayal by a current pair member lowers trust toward that member.
-        keys = [key for key in self.state
-                if len(key) == 3 and key[0] == box and key[2] == subject]
-        if context_pair and context_pair[1] == subject:
-            contextual = (box, context_pair[0], context_pair[1])
-            if contextual in self.state and contextual not in keys:
-                keys.append(contextual)
-        return sorted(keys)
+            if not subject or not obj:
+                return []
+            return [(box, subject, obj)]
+        return []
 
     def _record_threshold(self, box: str, key: Tuple[str, ...],
                           before: int, after: int, event: Dict) -> None:
@@ -348,31 +395,73 @@ class Engine:
         negated event is retained in the trace but cannot mutate box state.
         """
         self.reset()
+        unknown_logged = set()
         for event in events:
             evidence = str(event.get("evidence") or event.get("text") or "")
             excited = self.find_boxes_in_text(evidence)
-            if not excited:
-                continue
             action = str(event.get("action") or "").strip().lower()
+            excited = list(excited)
+            for box in self.world.boxes:
+                config = self.world.action_config(box, action)
+                if config and config.get("activate_without_carrier") and box not in excited:
+                    excited.append(box)
             is_negated = bool(event.get("negated", False))
             for box in excited:
                 roles = self.world.box_roles(box)
                 role, step = role_step(roles, action)
                 patterns = self.world.publicity_matches(evidence, box)
+                self._pattern_target = None
                 if patterns:
                     pattern = patterns[0]
                     pattern_role = str(pattern.get("role") or "betray")
                     if _ROLE_PRIORITY.index(pattern_role) < _ROLE_PRIORITY.index(role or "raise"):
                         role = pattern_role
                         step = int(pattern.get("step", -BOX_MAX))
+                        self._pattern_target = pattern.get("target")
                     elif role is None:
                         role = pattern_role
                         step = int(pattern.get("step", -BOX_MAX))
+                        self._pattern_target = pattern.get("target")
                 if role is None:
                     continue
+                config = self.world.action_config(box, action) or {}
                 keys = self._state_keys(box, role, event, context_pair)
+                if not keys and self.world.boxes[box].get("scope") == "entity":
+                    target_role = config.get("target", "subject")
+                    entity = str(event.get(target_role) or "").strip().lower()
+                    if entity and self.world.type_of(entity) is None:
+                        marker = (box, entity)
+                        if marker not in unknown_logged:
+                            unknown_logged.add(marker)
+                            self.trace.append({
+                                "box": box, "key": (box, entity),
+                                "role": "unknown_type", "action": action,
+                                "entity": entity, "before": None, "after": None,
+                                "teacher_question": {"recipient": "Teacher",
+                                                     "request": "entity_type",
+                                                     "entity": entity},
+                                "evidence": evidence,
+                            })
+                        continue
                 for key in keys:
                     if not self._applicable(box, key, event):
+                        if self.world.boxes[box].get("scope") == "entity":
+                            target_role = config.get("target", "subject")
+                            entity = str(event.get(target_role) or "").strip().lower()
+                            if entity and self.world.type_of(entity) is None:
+                                marker = (box, entity)
+                                if marker not in unknown_logged:
+                                    unknown_logged.add(marker)
+                                    self.trace.append({
+                                        "box": box, "key": key,
+                                        "role": "unknown_type", "action": action,
+                                        "entity": entity, "before": None, "after": None,
+                                        "teacher_question": {"recipient": "Teacher",
+                                                             "request": "entity_type",
+                                                             "entity": entity},
+                                        "evidence": evidence,
+                                    })
+                                continue
                         self.rejections.append({"box": box, "key": key,
                                                 "reason": "type_mismatch",
                                                 "event": event})
@@ -394,6 +483,7 @@ class Engine:
                         "evidence": evidence,
                     })
                     self._record_threshold(box, key, before, after, event)
+        self._pattern_target = None
         return dict(self.state)
 
     def feed_text(self, text: str, holder: Optional[str] = None,

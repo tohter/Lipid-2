@@ -1,27 +1,5 @@
 {
   "_comment": "Active semantic boxes. Each box declares its storage scope, applicable participant types, initial integer value, threshold labels, and verb effects. Publicity patterns are configuration, not engine vocabulary.",
-  "publicity_phrases": [
-    {
-      "boxes": [
-        "Доверие"
-      ],
-      "role": "betray",
-      "step": -255,
-      "verbs": [
-        "рассказывать",
-        "рассказать",
-        "разболтать",
-        "растрепать",
-        "раскрыть",
-        "выдать"
-      ],
-      "audience": [
-        "на",
-        "весь",
-        "улица"
-      ]
-    }
-  ],
   "Доверие": {
     "scope": "pair",
     "applies_to": {
@@ -49,30 +27,91 @@
       }
     ],
     "raise": {
-      "поделиться": 6,
-      "доверить": 8,
-      "доверять": 6,
-      "довериться": 8,
-      "вверить": 8,
-      "признаться": 5,
-      "помочь": 4,
-      "поддержать": 4,
-      "сказать_правду": 5
+      "поделиться": {
+        "step": 6,
+        "target": "subject"
+      },
+      "доверить": {
+        "step": 8,
+        "target": "subject"
+      },
+      "доверять": {
+        "step": 6,
+        "target": "subject"
+      },
+      "довериться": {
+        "step": 8,
+        "target": "subject"
+      },
+      "вверить": {
+        "step": 8,
+        "target": "subject"
+      },
+      "признаться": {
+        "step": 5,
+        "target": "subject"
+      },
+      "помочь": {
+        "step": 4,
+        "target": "subject"
+      },
+      "поддержать": {
+        "step": 4,
+        "target": "subject"
+      },
+      "сказать_правду": {
+        "step": 5,
+        "target": "subject"
+      }
     },
     "lower": {
-      "разглашать": -55,
-      "раскрыть": -60,
-      "разгласить": -60,
-      "проболтаться": -60,
-      "обмануть": -40,
-      "солгать": -40,
-      "подвести": -50
+      "разглашать": {
+        "step": -55,
+        "target": "object"
+      },
+      "раскрыть": {
+        "step": -60,
+        "target": "object"
+      },
+      "разгласить": {
+        "step": -60,
+        "target": "object"
+      },
+      "проболтаться": {
+        "step": -60,
+        "target": "subject"
+      },
+      "обмануть": {
+        "step": -40,
+        "target": "object"
+      },
+      "солгать": {
+        "step": -40,
+        "target": "object"
+      },
+      "подвести": {
+        "step": -50,
+        "target": "object",
+        "activate_without_carrier": true
+      }
     },
     "betray": {
-      "предать": -255,
-      "выдать": -255,
-      "разболтать": -255,
-      "растрепать": -255
+      "предать": {
+        "step": -255,
+        "target": "object"
+      },
+      "выдать": {
+        "step": -255,
+        "target": "object"
+      },
+      "разболтать": {
+        "step": -255,
+        "target": "object"
+      },
+      "растрепать": {
+        "step": -255,
+        "target": "object"
+      }
     }
   },
   "Верность слову": {
@@ -102,14 +141,32 @@
       }
     ],
     "raise": {
-      "выполнить": 10,
-      "сдержать": 12,
-      "сдержать_слово": 12
+      "выполнить": {
+        "step": 10,
+        "target": "subject"
+      },
+      "сдержать": {
+        "step": 12,
+        "target": "subject"
+      },
+      "сдержать_слово": {
+        "step": 12,
+        "target": "subject"
+      }
     },
     "lower": {
-      "нарушить": -70,
-      "подвести": -60,
-      "обмануть": -60
+      "нарушить": {
+        "step": -70,
+        "target": "subject"
+      },
+      "подвести": {
+        "step": -60,
+        "target": "object"
+      },
+      "обмануть": {
+        "step": -60,
+        "target": "object"
+      }
     },
     "betray": {}
   },
@@ -141,18 +198,83 @@
       }
     ],
     "raise": {
-      "починить": 35,
-      "склеить": 25,
-      "восстановить": 60
+      "починить": {
+        "step": 35,
+        "target": "object",
+        "activate_without_carrier": true
+      },
+      "склеить": {
+        "step": 25,
+        "target": "object",
+        "activate_without_carrier": true
+      },
+      "восстановить": {
+        "step": 60,
+        "target": "object",
+        "activate_without_carrier": true
+      }
     },
     "lower": {
-      "перегреться": -35,
-      "треснуть": -95,
-      "расколоться": -120,
-      "перегреть": -35,
-      "ударить": -45,
-      "износиться": -50
+      "перегреться": {
+        "step": -35,
+        "target": "subject",
+        "activate_without_carrier": true
+      },
+      "треснуть": {
+        "step": -95,
+        "target": "subject",
+        "activate_without_carrier": true
+      },
+      "расколоться": {
+        "step": -120,
+        "target": "subject",
+        "activate_without_carrier": true
+      },
+      "перегреть": {
+        "step": -35,
+        "target": "object",
+        "activate_without_carrier": true
+      },
+      "ударить": {
+        "step": -45,
+        "target": "object",
+        "activate_without_carrier": true
+      },
+      "износиться": {
+        "step": -50,
+        "target": "subject",
+        "activate_without_carrier": true
+      }
     },
     "betray": {}
+  },
+  "publicity_patterns": [
+    {
+      "boxes": [
+        "Доверие"
+      ],
+      "role": "betray",
+      "step": -255,
+      "target": "existing_pair",
+      "verbs": [
+        "рассказывать",
+        "рассказать",
+        "разболтать",
+        "растрепать",
+        "раскрыть",
+        "выдать"
+      ],
+      "audience_type": "публика"
+    }
+  ],
+  "audience_types": {
+    "публика": [
+      "улица",
+      "всем",
+      "все",
+      "соседи",
+      "сосед",
+      "город"
+    ]
   }
 }

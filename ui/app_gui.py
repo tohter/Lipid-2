@@ -290,6 +290,8 @@ class Lipid2GUI:
         self.stories = []               # [brain.storyload.StorySource]
         self.story_loaded = None        # {ключ: <Simulator>} | None
         self.story_loaded_index = None  # индекс загруженного в self.stories
+        self.story_xray_text = ""
+        self.story_xray_window = None
         self.ask_enabled = False
         self.experience_enabled = True
 
@@ -601,6 +603,12 @@ class Lipid2GUI:
                                         font=("DejaVu Sans", 9, "bold"),
                                         padx=12, pady=3)
         self.story_load_btn.pack(side="left", padx=(6, 0))
+        self.story_xray_btn = tk.Button(
+            bar, text="X-Ray", command=self.do_show_story_xray,
+            state="disabled", bg=BG_PANEL, fg=FG, relief="flat", bd=0,
+            cursor="hand2", font=("DejaVu Sans", 9, "bold"),
+            padx=12, pady=3)
+        self.story_xray_btn.pack(side="left", padx=(6, 0))
 
         self.story_state = tk.Label(panel, text="рассказ не загружен", bg=BG,
                                     fg=KIND_COLORS["warn"], anchor="w", justify="left",
@@ -692,6 +700,8 @@ class Lipid2GUI:
 
     def _after_story_load(self, idx, sim, err):
         self._set_story_busy(False)
+        self.story_xray_text = ""
+        self.story_xray_btn.config(state="disabled")
         if sim is None:
             self.story_loaded = None
             self.story_loaded_index = None
@@ -740,12 +750,39 @@ class Lipid2GUI:
                 res = ask_story(text, loaded)
             except Exception as exc:
                 self._ui_q.put(("story_chat",
-                                "вопрос не обработан: %s: %s"
-                                % (type(exc).__name__, exc)))
+                                ("вопрос не обработан: %s: %s"
+                                 % (type(exc).__name__, exc), "")))
                 return
-            self._ui_q.put(("story_chat", res.as_text()))
+            xray = next((getattr(sim, "last_xray", "")
+                         for sim in loaded.values()
+                         if getattr(sim, "last_xray", "")), "")
+            self._ui_q.put(("story_chat", (res.as_text(), xray)))
 
         threading.Thread(target=work, daemon=True).start()
+
+    def do_show_story_xray(self):
+        """Show the latest causal trace for the selected story answer."""
+        if not self.story_xray_text:
+            self._story_say("рентген появится после ответа симулятора",
+                            error=True)
+            return ""
+        if (self.story_xray_window is not None
+                and self.story_xray_window.winfo_exists()):
+            self.story_xray_window.lift()
+            return self.story_xray_text
+        window = tk.Toplevel(self.root)
+        self.story_xray_window = window
+        window.title("X-Ray — ход вычислений")
+        window.geometry("850x650")
+        view = scrolledtext.ScrolledText(
+            window, wrap="word", bg=BG_INPUT, fg=FG,
+            font=("DejaVu Sans Mono", 10), insertbackground=FG,
+            relief="flat", padx=10, pady=8)
+        view.pack(fill="both", expand=True)
+        view.insert("1.0", self.story_xray_text)
+        make_readonly(view)
+        self._style_text(view)
+        return self.story_xray_text
 
     # ═══════════════════════════════════════════════════
     #  Вкладка «Сон» — витрина SLEEP CYCLE (очередь п.23-доработка)
@@ -1270,8 +1307,12 @@ class Lipid2GUI:
             elif kind == "story":
                 self._after_story_load(*payload)
             elif kind == "story_chat":
+                answer, xray = payload
                 self._append(self.story_chat, time.time(), KIND_ANSWER,
-                             payload)
+                             answer)
+                self.story_xray_text = xray
+                self.story_xray_btn.config(
+                    state="normal" if xray else "disabled")
             elif kind == "sleep_chat":
                 self._append(self.sleep_chat, time.time(), KIND_ANSWER, payload)
                 self._refresh_sleep_tab()

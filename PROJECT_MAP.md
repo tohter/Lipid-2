@@ -9,10 +9,12 @@
 
 | файл | каталог | строк | первая строка docstring | статус | импортёры вне tests | прямые тесты-импортёры | пометка |
 |---|---|---:|---:|---:|---:|---:|---|
-| `Boxes/adapter.py` | `Boxes` | 28 | Thin adapter from extractor records to the standalone Boxes event schema. | adapter | 1 | 1 | адаптер событий extractor для ящиков |
+| `Boxes/adapter.py` | `Boxes` | 28 | Thin adapter from extractor records to the standalone Boxes event schema. | adapter | 3 | 1 | адаптер событий extractor для ящиков |
 | `Boxes/demo_cat_canary.py` | `Boxes` | 37 | Run the CatCanary trust demonstration through extractor events. | демо | 1 | 0 | трасса доверия кошки и канарейки |
-| `Boxes/engine.py` | `Boxes` | 488 | Standalone, data-driven engine for active semantic boxes. | рабочий | 2 | 1 | самостоятельный движок семантических ящиков |
+| `Boxes/engine.py` | `Boxes` | 578 | Standalone, data-driven engine for active semantic boxes. | рабочий | 3 | 1 | самостоятельный движок семантических ящиков |
+| `Boxes/story_simulator.py` | `Boxes` | 247 | Tick-based social explanation built on active Boxes and brain.emotions. | экспериментальный_симулятор | 2 | 0 | социальная причина через Boxes и эмоции по тикам |
 | `Boxes/test_boxes_engine.py` | `Boxes` | 180 | Boxes/test_boxes_engine.py — замки чистого движка ящиков. | контракты | 0 | 0 | 18 сохранённых тестов движка ящиков |
+| `Boxes/test_story_simulator.py` | `Boxes` | 65 | Contracts for tick-based emotional explanations through active Boxes. | контракты | 0 | 0 | проверки социальной симуляции и эмоциональной причины |
 | `archive/social_sim/brain/inquiry.py` | `archive/social_sim/brain` | 324 | brain/inquiry.py — СЛОЙ ВОПРОСОВ О РАССКАЗЕ (Q1–Q3 эксперта, новый, изолированный). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
 | `archive/social_sim/brain/synapses.py` | `archive/social_sim/brain` | 252 | brain/synapses.py — теневой слой СИНАПТИЧЕСКИХ дуг (подход босса). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
 | `archive/social_sim/goal_riddle.py` | `archive/social_sim` | 267 | ЦЕЛЬ ХОЗЯИНА, ЗАФИКСИРОВАННАЯ КАК ПРОГОН (красный тест вместо рассуждений). | архив | 0 | 0 | соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes) |
@@ -32,23 +34,23 @@
 | `brain/__init__.py` | `brain` | 1 | Пакет brain: мозг, сон, эмоции, социальный слой и синапсы. | инициализатор_пакета | 13 | 0 | пакетный инициализатор |
 | `brain/cast.py` | `brain` | 626 | brain/cast.py — СЛОЙ КАСТА ДЕЙСТВУЮЩИХ ЛИЦ (новый, изолированный). |  | 3 | 2 |  |
 | `brain/curiosity.py` | `brain` | 469 | brain/curiosity.py — КОРТИЗОЛ КАК ФЛАГ ПОИСКА, ДОФАМИН КАК ПРАВО ЗАПИСИ. |  | 1 | 2 |  |
-| `brain/emotions.py` | `brain` | 253 | brain/emotions.py — СЛОЙ ЭМОЦИЙ симулятора (черновик, «лёгкая симуляция»). |  | 3 | 0 |  |
+| `brain/emotions.py` | `brain` | 253 | brain/emotions.py — СЛОЙ ЭМОЦИЙ симулятора (черновик, «лёгкая симуляция»). |  | 4 | 0 |  |
 | `brain/framefiller.py` | `brain` | 239 | ДУМАЛКА — заполнение ролевого каркаса из набора понятий. | заготовка_ждёт_подключения | 0 | 1 | ДУМАЛКА: заполнение ролевого каркаса из базы |
 | `brain/impact.py` | `brain` | 253 | brain/impact.py — СЛОЙ «СИЛЫ ВОЗДЕЙСТВИЯ» (новый, изолированный, НЕ трогает |  | 2 | 1 |  |
 | `brain/learner.py` | `brain` | 1471 | brain/learner.py — Обучение из текста: предложение -> знание в графе. |  | 5 | 18 |  |
-| `brain/lipid2_brain.py` | `brain` | 2303 | Lipid2Brain: оркестратор обучения, памяти и сна нейроморфного ядра. | рабочий | 10 | 32 | мозг-оркестратор: обучение, память, сон |
+| `brain/lipid2_brain.py` | `brain` | 2314 | Lipid2Brain: оркестратор обучения, памяти и сна нейроморфного ядра. | рабочий | 11 | 32 | мозг-оркестратор: обучение, память, сон |
 | `brain/question.py` | `brain` | 316 | brain/question.py — РАЗБОР ВОПРОСА ШАБЛОНАМИ (шаг C из п.29). |  | 3 | 1 |  |
-| `brain/simulator.py` | `brain` | 906 | brain/simulator.py — ЧЕРНОВИК симулятора Lipid-2. |  | 10 | 15 |  |
+| `brain/simulator.py` | `brain` | 906 | brain/simulator.py — ЧЕРНОВИК симулятора Lipid-2. |  | 11 | 15 |  |
 | `brain/sleep.py` | `brain` | 700 | brain/sleep.py — SLEEP CYCLE: единственный код, где ОПЫТ получает право |  | 4 | 3 |  |
 | `brain/smart_search.py` | `brain` | 177 | brain/smart_search.py — УМНЫЙ ПОИСК (новый, изолированный). |  | 1 | 1 |  |
 | `brain/storyload.py` | `brain` | 253 | brain/storyload.py — витрина без имён рассказов в коде. |  | 2 | 0 |  |
 | `brain/thinker.py` | `brain` | 367 | brain/thinker.py — ДОМАШНЯЯ ДУМАЛКА: поиск связи, а не угадывание ответа. |  | 1 | 2 |  |
-| `brain/verb_entails.py` | `brain` | 84 | brain/verb_entails.py — направленное семантическое родство глаголов (ENTAILS). |  | 3 | 1 |  |
+| `brain/verb_entails.py` | `brain` | 84 | brain/verb_entails.py — направленное семантическое родство глаголов (ENTAILS). |  | 4 | 1 |  |
 | `core/__init__.py` | `core` | 1 | Пакет core: нейроморфное ядро (SDR, граф, storage, экстрактор). | инициализатор_пакета | 0 | 0 | пакетный инициализатор |
 | `core/actions.py` | `core` | 195 | core/actions.py — ЕДИНЫЙ справочник действий (глаголов) и их профилей. |  | 4 | 4 |  |
 | `core/bitsstore.py` | `core` | 263 | core/bitsstore.py — побитовый кэш SDR в ПЕРЕНОСИМОМ бинарном формате. |  | 1 | 1 |  |
 | `core/cortex.py` | `core` | 570 | core/cortex.py — предиктивный цикл, гомеостаз и гормоны. |  | 2 | 5 |  |
-| `core/encoder.py` | `core` | 603 | Кодировщики SDR для Lipid-2. |  | 5 | 4 |  |
+| `core/encoder.py` | `core` | 603 | Кодировщики SDR для Lipid-2. |  | 4 | 4 |  |
 | `core/extract.py` | `core` | 3093 | core/extract.py — Извлечение фактов из простого русского предложения. |  | 8 | 28 |  |
 | `core/graph.py` | `core` | 367 | GraphMemory: граф памяти поверх StorageManager (SDR-индекс, синапсы). | рабочий | 3 | 11 | граф памяти поверх StorageManager |
 | `core/index.py` | `core` | 201 | Индекс SDR-перекрытий. |  | 1 | 0 |  |
@@ -82,7 +84,7 @@
 | `tests/test_alias_contract.py` | `tests` | 496 | tests/test_alias_contract.py — ВАРИАНТ ИМЕНИ НЕ ЗАВОДИТ ВТОРУЮ СУЩНОСТЬ. |  | 0 | 0 |  |
 | `tests/test_alias_reading_contract.py` | `tests` | 174 | ВАРИАНТ ИМЕНИ ОБЯЗАН НАХОДИТЬ ЗНАНИЕ ПРИ ЧТЕНИИ. |  | 0 | 0 |  |
 | `tests/test_bitsstore_contract.py` | `tests` | 310 | Контракт побитового кэша SDR (core/bitsstore.py) и еговязки с кодировщиком. |  | 0 | 0 |  |
-| `tests/test_boxes_contract.py` | `tests` | 227 | Data and behavior contracts for the standalone Boxes engine. | контракты | 0 | 0 | общие контракты Boxes v2 |
+| `tests/test_boxes_contract.py` | `tests` | 265 | Data and behavior contracts for the standalone Boxes engine. | контракты | 0 | 0 | общие контракты Boxes v2 |
 | `tests/test_byte_confidence_contract.py` | `tests` | 141 | ДЫРА 7 (БАЙТ ДОВЕРИЯ, план 0.4 шаг 1): «уверенность» обязана быть ЦЕЛЫМ |  | 0 | 0 |  |
 | `tests/test_cast_contract.py` | `tests` | 119 | Слой каста действующих лиц (brain/cast.py): движок сам понимает, КТО есть кто. |  | 0 | 0 |  |
 | `tests/test_cause_extraction_contract.py` | `tests` | 305 | tests/test_cause_extraction_contract.py — замок очереди G: причина из текста. |  | 0 | 0 |  |
@@ -182,7 +184,6 @@
 | `tools/e2e_gui.py` | `tools` | 266 | Сквозной прогон п.6 «выучил -> вспомнил» через окно. |  | 0 | 0 |  |
 | `tools/e2e_live_teacher.py` | `tools` | 238 | ЧЕСТНЫЙ сквозной прогон с ЖИВЫМ Учителем (llama.cpp @8080). |  | 0 | 0 |  |
 | `tools/e2e_verdict.py` | `tools` | 169 | Решающая логика сквозного прогона п.6 — ВЫНЕСЕНА ИЗ tools/e2e_gui.py. |  | 1 | 1 |  |
-| `tools/fasttext_probe.py` | `tools` | 146 | FastTextEncoder — ПОДКЛАСС EmbeddingEncoder, меняется ТОЛЬКО источник |  | 0 | 0 |  |
 | `tools/genitive_theft.py` | `tools` | 135 | РОДИТЕЛЬНЫЙ ОПРЕДЕЛИТЕЛЬ ПРИ ПОДЛЕЖАЩЕМ — что он крадёт и где. |  | 0 | 0 |  |
 | `tools/genitive_writer.py` | `tools` | 116 | РОДИТЕЛЬНЫЙ ПРИ СУЩЕСТВИТЕЛЬНОМ — доходит ли дело до выбора отношения. |  | 0 | 0 |  |
 | `tools/golden_corpus.py` | `tools` | 365 | tools/golden_corpus.py — метрика качества экстрактора (очередь, пункт A). |  | 0 | 2 |  |
@@ -209,6 +210,7 @@ Production-модули без импортёров вне `tests/` и `tools/`;
 рекомендацией удалить файлы; назначение оставлено владельцу.
 
 - `Boxes/test_boxes_engine.py` — контракты
+- `Boxes/test_story_simulator.py` — контракты
 - `archive/social_sim/brain/inquiry.py` — архив
 - `archive/social_sim/brain/synapses.py` — архив
 - `archive/social_sim/goal_riddle.py` — архив
@@ -262,7 +264,9 @@ Production-модули без импортёров вне `tests/` и `tools/`;
 - `Boxes/adapter.py` — adapter : адаптер событий extractor для ящиков
 - `Boxes/demo_cat_canary.py` — демо : трасса доверия кошки и канарейки
 - `Boxes/engine.py` — рабочий : самостоятельный движок семантических ящиков
+- `Boxes/story_simulator.py` — экспериментальный_симулятор : социальная причина через Boxes и эмоции по тикам
 - `Boxes/test_boxes_engine.py` — контракты : 18 сохранённых тестов движка ящиков
+- `Boxes/test_story_simulator.py` — контракты : проверки социальной симуляции и эмоциональной причины
 - `archive/social_sim/brain/inquiry.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
 - `archive/social_sim/brain/synapses.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)
 - `archive/social_sim/goal_riddle.py` — архив : соц-слой, ушёл в архив 2026-11-23 (реорганизация под Boxes)

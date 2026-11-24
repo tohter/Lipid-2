@@ -81,11 +81,64 @@ def _title(data: dict, path: str) -> str:
 # возвратом к той самой ошибке, которую исправляет задача 35A.
 _HANDLERS: Dict[str, tuple] = {
     "why_stopped": ("brain.simulator", "Simulator", "events"),
-    # Социальный режим (why_acted / SocialSimulator) ушёл в archive/ вместе со
-    # старым симулятором. Новый социальный движок строится на Boxes/ ящиках и
-    # будет подключён сюда, когда станет готов. Пока мир с why_acted честно
-    # сообщает, что такой симулятор ещё не пересобран.
+    "why_acted": ("Boxes.story_simulator", "StoryEmotionSimulator", "box_events"),
 }
+
+
+class _BoxStoryAdapter:
+    """Expose the Box story runner through the common scheme question API."""
+
+    def __init__(self, events, world):
+        from core.schemes import load_schemes
+        self.events = events
+        self.schemes = load_schemes(world)
+        self.last_xray = ""
+        self.question = ""
+
+    def set_question(self, text):
+        self.question = str(text or "")
+
+    def why_acted(self, subject, action):
+        from Boxes.story_simulator import StoryEmotionSimulator
+        runner = StoryEmotionSimulator()
+        result = runner.why_acted(self.events, subject, action,
+                                 question=self.question)
+        self.last_xray = runner.xray_text(subject, action, result)
+        return result
+
+
+def _box_events_from_story(path: Optional[str], world: dict) -> List[dict]:
+    """Read event records or extract ordered events from a legacy script."""
+    from Boxes.adapter import events_from_text
+
+    data = _load_json(path) if path else None
+    if isinstance(data, dict):
+        records = data.get("events")
+        if isinstance(records, list) and records:
+            return [event for event in records if isinstance(event, dict)]
+        script = data.get("script")
+        if isinstance(script, list):
+            output = []
+            for item in script:
+                if not isinstance(item, dict) or item.get("do") != "event":
+                    continue
+                evidence = str(item.get("text") or "").strip()
+                extracted = events_from_text(evidence) if evidence else []
+                if extracted:
+                    for event in extracted:
+                        event["order"] = (len(output),) + tuple(event.get("order", ()))
+                        output.append(event)
+                elif item.get("subject") and item.get("action"):
+                    output.append({
+                        "subject": item["subject"], "action": item["action"],
+                        "obj": item.get("obj", ""),
+                        "negated": bool(item.get("negated", False)),
+                        "evidence": evidence, "order": (len(output), 0),
+                    })
+            if output:
+                return output
+    return [event for event in world.get("events", [])
+            if isinstance(event, dict)]
 
 
 def handler_of(world: dict) -> Optional[str]:
@@ -235,6 +288,12 @@ def build_simulator(src: StorySource,
         # что строить ещё нечего.
         return None, ("социальный симулятор пересобирается на Boxes/ящиках — "
                       "этот мир пока не играется")
+
+    if how == "box_events":
+        events = _box_events_from_story(src.story_path, world)
+        if not events:
+            return None, "у мира нет извлечённых событий для Boxes-симулятора"
+        return _BoxStoryAdapter(events, world), ""
 
     if how == "events":
         sim = cls(world)
