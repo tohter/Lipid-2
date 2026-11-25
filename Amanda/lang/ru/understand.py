@@ -103,21 +103,23 @@ def understand(text: str, base: Dict) -> List[dict]:
             vlem = canon
             vi = toks.index(v)
 
-            # субъект: ближайшее ОДУШЕВЛЁННОЕ сущ. в им.падеже ПЕРЕД глаголом
-            subject = None
-            for t in reversed(toks[:vi]):
-                if (t["pos"] in _NOUN_POS and t["case"] == "nomn"
-                        and t["animacy"] == "anim"):
-                    subject = t["lemma"]
-                    break
-            # если одушевлённого нет — любое им.сущ. перед глаголом
-            if subject is None:
-                for t in reversed(toks[:vi]):
-                    if t["pos"] in _NOUN_POS and t["case"] == "nomn":
-                        subject = t["lemma"]
-                        break
-            if subject is None or subject not in eid:
+            # субъект: ВСЕ им. сущ. в им.падеже ПЕРЕД глаголом
+            # (поддержка координации «и»: «кошка и канарейка жили» -> оба)
+            pre_idxs = [i for i in range(vi)
+                        if toks[i]["pos"] in _NOUN_POS
+                        and toks[i]["case"] == "nomn"]
+            pre = [toks[i] for i in pre_idxs]
+            anim_pre = [p for p in pre if p["animacy"] == "anim"] or pre
+            if len(pre_idxs) >= 2:
+                joined = any(t["lemma"] == "и"
+                             for t in toks[pre_idxs[0]:pre_idxs[-1]])
+            else:
+                joined = False
+            subjects = [p["lemma"] for p in anim_pre if p["lemma"] in eid]
+            if not subjects:
                 continue            # субъект не знаем — не выдумываем
+            if not joined:
+                subjects = subjects[-1:]   # только ближайший (прежнее поведение)
 
             # получатель: сущ. в твор.падеже после предлога «с»
             recipient = None
@@ -144,6 +146,17 @@ def understand(text: str, base: Dict) -> List[dict]:
                     if recipient is not None:
                         break
 
+            # дательный получатель «кому»: доверила канарейке, вверил ежу
+            # (одушевлённое сущ. в дат.падеже, после глагола; fallback после
+            # «с+твор.» и анафоры)
+            if recipient is None:
+                for k in range(vi + 1, len(toks)):
+                    if (toks[k]["pos"] in _NOUN_POS
+                            and toks[k]["case"] == "datv"
+                            and toks[k]["animacy"] == "anim"):
+                        recipient = toks[k]["lemma"]
+                        break
+
             # объект: ближайшее сущ. в винительном падеже ПОСЛЕ глагола
             obj = None
             for k in range(vi + 1, len(toks)):
@@ -152,17 +165,19 @@ def understand(text: str, base: Dict) -> List[dict]:
                     obj = toks[k]["lemma"]
                     break
 
-            ev = {
-                "subject": eid.get(subject, 0),
-                "action": eid[vlem],
-                "verb_word": v["word"],   # сырая форма глагола (для перевёрб-отрицания)
-                "obj": eid.get(obj, 0) if obj else 0,
-                "recipient": eid.get(recipient, 0) if recipient else 0,
-                "about": eid.get(about, 0) if about else 0,
-                "text": sent,
-                "negated": negated,
-            }
-            events.append(ev)
+            # событие НА КАЖДОГО участника при координации «и»
+            for subject in subjects:
+                ev = {
+                    "subject": eid.get(subject, 0),
+                    "action": eid[vlem],
+                    "verb_word": v["word"],  # сырая форма глагола
+                    "obj": eid.get(obj, 0) if obj else 0,
+                    "recipient": eid.get(recipient, 0) if recipient else 0,
+                    "about": eid.get(about, 0) if about else 0,
+                    "text": sent,
+                    "negated": negated,
+                }
+                events.append(ev)
 
     return events
 
