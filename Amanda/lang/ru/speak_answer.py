@@ -11,7 +11,8 @@ lang/ru/speak_answer.py — ГОВОРИЛКА Amanda (русский слой).
 говорилка: инлектит леммы через pymorphy3, согласует глагол прошедшего
 времени с родом субъекта («кошка СЪЕЛА», «канарейка РАЗБОЛТАЛА»).
 
-Вход:  speak_answer(who, what, reason, closeness) — леммы + причина.
+Вход:  speak_answer(struct, verb_lem, status) — структура причины + глагол
+       вопроса/события + статус честного ответа.
 Выход: человеческое русское предложение-объяснение.
 """
 from typing import Optional
@@ -42,6 +43,8 @@ def _infl(lemma: str, grams) -> str:
 
 def _gender_of(lemma: str) -> Optional[str]:
     """Род существительного: masc/femn/neut/None."""
+    if not lemma:
+        return None
     p = _M.parse(lemma)[0]
     return p.tag.gender
 
@@ -59,25 +62,56 @@ def _noun_acc(lemma: str) -> str:
     return _infl(lemma, ["acc", "sg"])
 
 
-def speak_answer(who: str, what: str, reason: str,
-                 old_trust: int = 0, closeness: int = 0) -> str:
-    """Собрать объяснение «почему who сожрал(а) what» человеческим текстом.
+def _refusal(struct: Optional[dict], verb_lem: str, status: str) -> str:
+    """Честный отказ, когда причины движок не вывел.
 
-    reason: 'betrayal' — предательство (по умолчанию); иначе — агрессия.
+    БЕЗ «предала»/«разболтала» — по требованию контракта H1/H2/H3/H4.
     """
+    who = (struct or {}).get("who", "") or ""
+    what = (struct or {}).get("what", "") or ""
+    g = _gender_of(who)
+    ate = _verb_past(verb_lem or "сожрать", g)
+    who_n = _infl(who, ["nom"]) if who else ""
+    what_a = _noun_acc(what) if what else ""
+    act = f"{who_n} {ate} {what_a}".strip()
+    if status == "no_event":
+        base = (f"Не могу объяснить, почему {who_n} {ate} {what_a}: "
+                if act else "Не могу объяснить: ")
+        return base + "в рассказе этого события не было."
+    return ("Не могу объяснить причину: история рассказана, но я не вывел "
+            "ни предательства, ни накопленной злости, которые привели бы "
+            "к этому действию.")
+
+
+def speak_answer(struct: Optional[dict], verb_lem: str,
+                 status: str = "explained") -> str:
+    """Собрать объяснение «почему who VERB what» человеческим текстом.
+
+    struct   — структура из engine.answer_why:
+               {type:'betrayal', who, what, about, old_trust, closeness}
+               либо {type:'aggression', bad, anger_threshold}, либо None.
+    verb_lem — глагол из вопроса/события (например «сожрать»), НЕ зашит.
+    status   — 'explained' | 'no_reason' | 'no_event' — статус честного
+               ответа из simulate.ask.
+    """
+    if status in ("no_reason", "no_event"):
+        return _refusal(struct, verb_lem, status)
+    who = (struct or {}).get("who", "") or ""
+    what = (struct or {}).get("what", "") or ""
     g = _gender_of(who)               # род агрессора (кошка -> femn)
-    ate = _verb_past("сожрать", g)    # сожрал / сожрала
+    ate = _verb_past(verb_lem or "сожрать", g)  # сожрал / сожрала
     who_n = _infl(who, ["nom"])
     what_a = _noun_acc(what)          # канарейка -> канарейку
 
-    if reason == "betrayal":
+    if (struct or {}).get("type") == "betrayal":
         bg = _gender_of(what)         # род предателя (канарейка -> femn)
         blabbed = _verb_past("разболтать", bg)  # разболтал / разболтала
         secret = "секрет"
         trust_fall = (" Доверие рухнуло: было %d, стало 0."
-                      % old_trust) if old_trust else ""
+                      % struct.get("old_trust", 0)) \
+            if struct.get("old_trust") else ""
         close_note = (" Обида близкого оказалась слишком сильной."
-                      if closeness else "")
+                      if struct.get("closeness") else "")
         return ("%s %s %s, потому что %s %s на всю улицу "
                 "доверенный ей %s.%s%s"
                 % (who_n, ate, what_a, what, blabbed, secret,

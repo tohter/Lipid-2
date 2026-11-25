@@ -155,6 +155,7 @@ def understand(text: str, base: Dict) -> List[dict]:
             ev = {
                 "subject": eid.get(subject, 0),
                 "action": eid[vlem],
+                "verb_word": v["word"],   # сырая форма глагола (для перевёрб-отрицания)
                 "obj": eid.get(obj, 0) if obj else 0,
                 "recipient": eid.get(recipient, 0) if recipient else 0,
                 "about": eid.get(about, 0) if about else 0,

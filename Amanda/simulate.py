@@ -7,7 +7,6 @@ simulate.py — СБОРКА движения: русский текст -> со
 чтобы не дублировать логику сборки. Вся настройка — в базе данных
 (Amanda/data/lipid_base.json); движок читает из бинарника .amnda.
 """
-import json
 import os
 import tempfile
 
@@ -81,18 +80,30 @@ def _build_engine() -> ActiveEngine:
 def ask(text: str) -> dict:
     """Разделить текст на историю и вопрос, прогнать историю, ответить.
 
-    Возвращает {history, question, lines, report, answer} — где answer уже
-    человеческий русский текст через говорилку."""
+    Возвращает {history, question, lines, report, answer, answer_status,
+    events}. answer — человеческий русский текст (или честный отказ).
+    answer_status: 'explained' | 'no_reason' | 'no_event'.
+
+    ЧЕСТНОСТЬ: ответ строится ТОЛЬКО из того, что движок реально вывел
+    (eng.reasons). Дефолтной причины «betrayal» НЕТ. Если причины нет —
+    честный отказ, без «предала»/«разболтала».
+    """
     history, questions = split_hist_question(text)
     eng = _build_engine()
+    events = []
     # прогоняем историю (если она есть) — пополняем мир
     if history:
         events = understand(history, _ctx(eng))
         eng.feed(events)
-    # вопрос -> структура ответа
+
+    # вопрос -> структурный ответ
+    status = "no_event"
     answer = None
-    if questions:
-        qlemmas = lemmas_of(questions[0])
+    struct = None
+    # одиночный вопрос без истории тоже считаем вопросом (честный отказ)
+    qtext = questions[0] if questions else (text if "?" in text else "")
+    if qtext:
+        qlemmas = lemmas_of(qtext)
         who = what = None
         for e in eng.animated:
             l = eng.label(e)
@@ -101,26 +112,45 @@ def ask(text: str) -> dict:
                     who = l
                 else:
                     what = l
-        if who and what:
-            # ищем структуру причины
-            reason = "betrayal"
-            old_trust = 0
-            closeness = 0
-            for r in eng.reasons:
-                if eng.label(r["who"]) == who and eng.label(r["betrayer"]) == what:
-                    reason = "betrayal"
-                    old_trust = r.get("old_trust", 0)
-                    pair = (min(r["who"], r["betrayer"]),
-                            max(r["who"], r["betrayer"]))
-                    closeness = eng.state.closeness.get(pair, 0)
-                    break
-            answer = speak_answer(who, what, reason, old_trust, closeness)
+        # глагол из вопроса/события (не зашит): первое действие-лемма
+        verb_lem = None
+        for l in qlemmas:
+            meta = eng.base["entities"].get(l, {})
+            if meta.get("kind") == "action":
+                verb_lem = l
+                break
+        # событие вопроса случилось в истории?
+        happened = any(
+            eng.label(ev.get("action")) == verb_lem for ev in events)
+        if not (happened and who and what):
+            status = "no_event"
+        else:
+            wid = eng.eid.get(who)
+            hid = eng.eid.get(what)
+            struct = eng.answer_why(wid, hid) if (wid and hid) else None
+            if struct:
+                status = "explained"
+            else:
+                status = "no_reason"
+        if verb_lem is None:
+            verb_lem = "сожрать"
+        if struct:
+            # структура из ядра в числах; говорилке нужны леммы-метки
+            struct = dict(struct)
+            struct["who"] = eng.label(struct["who"])
+            struct["what"] = eng.label(struct["what"])
+        else:
+            # причины нет — для честного отказа передаём участников вопроса
+            struct = {"who": who, "what": what}
+        answer = speak_answer(struct, verb_lem, status)
     return {
         "history": history,
         "question": questions[0] if questions else "",
         "lines": eng.lines,
         "report": eng.report(),
         "answer": answer,
+        "answer_status": status,
+        "events": events,
     }
 
 

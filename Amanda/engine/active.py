@@ -175,9 +175,14 @@ class ActiveEngine:
             })
             self.state.add_good(subj, 50)
             self.state.add_good(recipient, 100)
-            self.lines.append(
-                f"trust: {self.label(subj)} -> {self.label(recipient)} "
-                f"доверие {spec['step']} на «{self.label(about)}»")
+            if about:
+                self.lines.append(
+                    f"trust: {self.label(subj)} -> {self.label(recipient)} "
+                    f"доверие {spec['step']} на «{self.label(about)}»")
+            else:
+                self.lines.append(
+                    f"trust: {self.label(subj)} -> {self.label(recipient)} "
+                    f"доверие {spec['step']} на доверенное")
             return True
 
         # глагол betray + public — предательство: обрушиваем доверие
@@ -201,16 +206,25 @@ class ActiveEngine:
                     cl = self.state.closeness.get(pair, 0)
                     mult = 1.0 + cl / 100.0
                 anger = int(self.betray_anger * mult)
+                applied = min(255, anger)      # применённый дельта (с клипом)
                 self.state.add_bad(owner, anger)
                 self.state.add_good(owner, -anger // 4)
                 self.reasons.append({
                     "type": "betrayal", "who": owner, "betrayer": betrayer,
                     "about": about, "old_trust": old,
                 })
-                self.lines.append(
-                    f"trust: ПРЕДАТЕЛЬСТВО {self.label(betrayer)} разболтал "
-                    f"«{self.label(about)}» на публику -> "
-                    f"доверие {self.label(owner)} падает до 0, злость +{anger}")
+                if about:
+                    self.lines.append(
+                        f"trust: ПРЕДАТЕЛЬСТВО {self.label(betrayer)} "
+                        f"разболтал «{self.label(about)}» на публику -> "
+                        f"доверие {self.label(owner)} падает до 0, "
+                        f"злость +{applied}")
+                else:
+                    self.lines.append(
+                        f"trust: ПРЕДАТЕЛЬСТВО {self.label(betrayer)} "
+                        f"разболтал доверенное на публику -> "
+                        f"доверие {self.label(owner)} падает до 0, "
+                        f"злость +{applied}")
                 betrayed = True
             if betrayed:
                 return True
@@ -253,36 +267,49 @@ class ActiveEngine:
                             f"не разглашать доверенное")
                         break
 
-    def answer_why(self, who: int, what: int) -> str:
-        """Ответ на вопрос «почему кто сожрал что» из журнала причин."""
-        who_l = self.label(who)
-        what_l = self.label(what)
-        # ищем зафиксированное предательство
+    def answer_why(self, who: int, what: int) -> Optional[dict]:
+        """Структурный ответ на «почему кто сожрал что» из журнала причин.
+
+        Возвращает СТРУКТУРУ {type, who, what, about, old_trust, closeness},
+        либо None — причины движок не вывел. Русский текст собирает
+        lang/ru/speak_answer; в ядре русских шаблонов нет."""
         for r in self.reasons:
             if r["who"] == who and r["betrayer"] == what:
-                return (f"{who_l.capitalize()} сожрала {what_l}, потому что "
-                        f"{what_l} предала её: разболтала на всю улицу "
-                        f"секрет «{self.label(r['about'])}», который {who_l} "
-                        f"доверила ей. Доверие рухнуло (было {r['old_trust']}, "
-                        f"стало 0), обида близкого оказалась слишком сильной.")
+                pair = (min(r["who"], r["betrayer"]),
+                        max(r["who"], r["betrayer"]))
+                closeness = self.state.closeness.get(pair, 0)
+                return {
+                    "type": "betrayal",
+                    "who": who, "what": what,
+                    "about": r.get("about", 0),
+                    "old_trust": r.get("old_trust", 0),
+                    "closeness": closeness,
+                }
         if self.state.mood_of(who)["bad"] >= self.anger_threshold:
-            return (f"{who_l.capitalize()} сожрала {what_l}: у неё накопилась "
-                    f"сильная злость ({self.state.mood_of(who)['bad']}) после "
-                    f"предательства.")
-        return f"{who_l.capitalize()} сожрала {what_l}."
-        """Ожидание неразглашения из просьбы «не рассказывать»."""
-        vlem = self.lemma.get(verb, "")
-        if vlem in self.request_actions:
-            has_neg = any(n in text for n in self.negation)
-            has_forb = any(f in text for f in self.forbidden)
-            if has_neg and has_forb:
-                for r in self.state.relations:
-                    if r["entity"] == subj and r["expectation"] is None:
-                        r["expectation"] = {"keep_secret": True}
-                        self.lines.append(
-                            f"relations: ожидание {self.label(subj)} — "
-                            f"не разглашать доверенное")
-                        break
+            return {
+                "type": "aggression",
+                "who": who, "what": what,
+                "bad": self.state.mood_of(who)["bad"],
+                "anger_threshold": self.anger_threshold,
+            }
+        return None
+
+    # ── перевёрб-отрицание (данные из базы: маркеры + варианты) ────────
+    def _is_verb_negated(self, text: str, vlem: str, verb_word: str) -> bool:
+        """Отрицание ИМЕННО этого глагола в тексте события.
+
+        Флаг negated в понималке построчно (один на предложение), поэтому
+        «поделилась ... не рассказывать» помечает отрицанием ВСЕ глаголы.
+        Здесь проверяем, стоит ли маркер отрицания сразу ПЕРЕД словом
+        этого глагола (verb_word — сырая форма события)."""
+        import re
+        words = [w for w in re.split(r"[^\wЁё]+", text.lower()) if w]
+        for i in range(1, len(words)):
+            if words[i - 1] in self.negation:
+                # следующее слово — сам глагол (любая форма) или его лемма
+                if words[i] == verb_word.lower() or words[i] == vlem:
+                    return True
+        return False
 
     # ── главный вход: активный проход по событиям ──────────────────────
     def feed(self, events: List[dict]):
@@ -294,6 +321,16 @@ class ActiveEngine:
             # активный триггер relations (объект ИЛИ получатель)
             self._on_relations(subj, obj, verb,
                                ev.get("recipient", ev.get("obj", 0)))
+            vlem_f = self.lemma.get(verb, "")
+            verb_word = ev.get("verb_word", vlem_f)
+            # отрицание ИМЕННО этого глагола: доверие/агрессию не применяем
+            negated = self._is_verb_negated(text, vlem_f, verb_word)
+            if negated:
+                self.lines.append(
+                    f"отрицание: {vlem_f} (neg) — шаги доверия/агрессии не "
+                    f"применяются")
+                self._on_expectation(subj, verb, text)
+                continue
             # активный триггер доверия: предмет с key_box + получатель
             about = ev.get("about", 0)
             recipient = ev.get("recipient", ev.get("obj", 0))

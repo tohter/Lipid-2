@@ -113,7 +113,8 @@ def main():
               and rel["expectation"] == {"keep_secret": True}
               for rel in r["relations"]))
     print("\nИТОГ:", "ВСЁ ОК ✓" if ok else "ЕСТЬ ПРОБЛЕМЫ ✗")
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

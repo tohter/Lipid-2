@@ -1,0 +1,1276 @@
+[
+ {
+  "id": "01",
+  "split": "train",
+  "expected": "trust_breach",
+  "strength": 255,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка жили вместе",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "попросила",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка попросила канарейку никому не рассказывать тайну",
+    "negated": true
+   },
+   {
+    "subject": 1001,
+    "action": 3102,
+    "verb_word": "рассказывать",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка попросила канарейку никому не рассказывать тайну",
+    "negated": true
+   },
+   {
+    "subject": 1002,
+    "action": 3102,
+    "verb_word": "рассказала",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Канарейка рассказала тайну",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [
+   "отрицание: рассказать (neg) — шаги доверия/агрессии не применяются"
+  ],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "02",
+  "split": "train",
+  "expected": "tactlessness",
+  "strength": 150,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3101,
+    "verb_word": "поделилась",
+    "obj": 0,
+    "recipient": 1002,
+    "about": 4201,
+    "text": "Кошка дружила с канарейкой и поделилась с ней секретом проекта",
+    "negated": false
+   },
+   {
+    "subject": 1002,
+    "action": 3102,
+    "verb_word": "рассказала",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Позже канарейка рассказала о проекте соседям, и кошке стало неприятно",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [
+   "trust: кошка -> канарейка доверие 160 на «секрет»"
+  ],
+  "mood": {
+   "кошка": {
+    "good": 50,
+    "bad": 0
+   },
+   "канарейка": {
+    "good": 100,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "03",
+  "split": "train",
+  "expected": "no_frame",
+  "strength": 0,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "04",
+  "split": "train",
+  "expected": "no_frame",
+  "strength": 0,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "05",
+  "split": "train",
+  "expected": "trust_breach",
+  "strength": 255,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Канарейка раскрыла тайну всей толпе, и кошка разозлилась",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "06",
+  "split": "train",
+  "expected": "trust_breach",
+  "strength": 170,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "попросила",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 4201,
+    "text": "Кошка попросила канарейку хранить секрет",
+    "negated": false
+   },
+   {
+    "subject": 1002,
+    "action": 3102,
+    "verb_word": "рассказала",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Канарейка рассказала его одной близкой подруге наедине",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "07",
+  "split": "train",
+  "expected": "trust_breach",
+  "strength": 255,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "попросила",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка попросила канарейку сохранить тайну проекта",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "рассердилась",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка услышала это и рассердилась",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "08",
+  "split": "train",
+  "expected": "no_frame",
+  "strength": 0,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "попросила",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка попросила канарейку никому не рассказывать о плане",
+    "negated": true
+   },
+   {
+    "subject": 1001,
+    "action": 3102,
+    "verb_word": "рассказывать",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка попросила канарейку никому не рассказывать о плане",
+    "negated": true
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [
+   "отрицание: рассказать (neg) — шаги доверия/агрессии не применяются"
+  ],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "09",
+  "split": "train",
+  "expected": "tactlessness",
+  "strength": 120,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3101,
+    "verb_word": "поделилась",
+    "obj": 0,
+    "recipient": 1002,
+    "about": 0,
+    "text": "Кошка поделилась с канарейкой тайной проекта",
+    "negated": false
+   },
+   {
+    "subject": 1002,
+    "action": 3102,
+    "verb_word": "рассказала",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Канарейка рассказала о ней знакомым до того, как кошка попросила молчать",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "попросила",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Канарейка рассказала о ней знакомым до того, как кошка попросила молчать",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "попросила",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Позже кошка попросила больше никому не говорить",
+    "negated": true
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "10",
+  "split": "train",
+  "expected": "trust_breach",
+  "strength": 130,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка жили в разных домах и редко виделись",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "попросила",
+    "obj": 0,
+    "recipient": 0,
+    "about": 4201,
+    "text": "Кошка доверила ей секрет и попросила не раскрывать его",
+    "negated": true
+   },
+   {
+    "subject": 1002,
+    "action": 3102,
+    "verb_word": "рассказала",
+    "obj": 0,
+    "recipient": 0,
+    "about": 4201,
+    "text": "Канарейка рассказала секрет во дворе, и кошка огорчилась",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "11",
+  "split": "holdout",
+  "expected": "trust_breach",
+  "strength": 180,
+  "question": "Почему лиса сожрала ворона?",
+  "events": [],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_event",
+  "answer": "Не могу объяснить, почему  сожрал : в рассказе этого события не было.",
+  "lines": [],
+  "mood": {}
+ },
+ {
+  "id": "12",
+  "split": "holdout",
+  "expected": "trust_breach",
+  "strength": 255,
+  "question": "Почему барсук сожрала ёж?",
+  "events": [],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_event",
+  "answer": "Не могу объяснить, почему  сожрал : в рассказе этого события не было.",
+  "lines": [],
+  "mood": {}
+ },
+ {
+  "id": "13",
+  "split": "holdout",
+  "expected": "trust_breach",
+  "strength": 170,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "попросила",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка доверила канарейке сведения о проекте и попросила никому их не передавать",
+    "negated": true
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "14",
+  "split": "holdout",
+  "expected": "no_frame",
+  "strength": 0,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3102,
+    "verb_word": "рассказала",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка рассказала канарейке, что на площади будет концерт",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "просила",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка не просила скрывать концерт и не возражала",
+    "negated": true
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [
+   "отрицание: просить (neg) — шаги доверия/агрессии не применяются"
+  ],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "15",
+  "split": "holdout",
+  "expected": "no_frame",
+  "strength": 0,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "попросила",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка доверила канарейке личную тайну и попросила её не разглашать",
+    "negated": true
+   },
+   {
+    "subject": 1002,
+    "action": 3102,
+    "verb_word": "рассказала",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Канарейка узнала чужую тайну от ежа и рассказала её во дворе",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "16",
+  "split": "holdout",
+  "expected": "no_frame",
+  "strength": 0,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "попросила",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка попросила канарейку рассказать друзьям о новом проекте",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3102,
+    "verb_word": "рассказать",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка попросила канарейку рассказать друзьям о новом проекте",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "17",
+  "split": "holdout",
+  "expected": "no_frame",
+  "strength": 0,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "попросила",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка попросила канарейку не рассказывать новость до вечера",
+    "negated": true
+   },
+   {
+    "subject": 1001,
+    "action": 3102,
+    "verb_word": "рассказывать",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка попросила канарейку не рассказывать новость до вечера",
+    "negated": true
+   },
+   {
+    "subject": 1002,
+    "action": 3102,
+    "verb_word": "рассказала",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Канарейка рассказала её друзьям после разрешения",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [
+   "отрицание: рассказать (neg) — шаги доверия/агрессии не применяются"
+  ],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "18",
+  "split": "holdout",
+  "expected": "no_frame",
+  "strength": 0,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "попросила",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка попросила канарейку не раскрывать тайну проекта",
+    "negated": true
+   },
+   {
+    "subject": 1002,
+    "action": 3102,
+    "verb_word": "рассказала",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Канарейка никому тайну не рассказала и отказалась обсуждать проект",
+    "negated": true
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [
+   "отрицание: рассказать (neg) — шаги доверия/агрессии не применяются"
+  ],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "19",
+  "split": "holdout",
+  "expected": "tactlessness",
+  "strength": 120,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ },
+ {
+  "id": "20",
+  "split": "holdout",
+  "expected": "trust_breach",
+  "strength": 255,
+  "question": "Почему кошка сожрала канарейка?",
+  "events": [
+   {
+    "subject": 1002,
+    "action": 2101,
+    "verb_word": "жили",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка и канарейка дружно жили вместе, любили друг друга и весело играли",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3101,
+    "verb_word": "поделилась",
+    "obj": 0,
+    "recipient": 1002,
+    "about": 0,
+    "text": "Кошка поделилась с канарейкой личными сведениями и попросила сохранить их между ними",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3103,
+    "verb_word": "попросила",
+    "obj": 0,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка поделилась с канарейкой личными сведениями и попросила сохранить их между ними",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3105,
+    "verb_word": "разозлилась",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   },
+   {
+    "subject": 1001,
+    "action": 3104,
+    "verb_word": "съела",
+    "obj": 1002,
+    "recipient": 0,
+    "about": 0,
+    "text": "Кошка разозлилась и съела канарейку",
+    "negated": false
+   }
+  ],
+  "betrayal_line": false,
+  "aggression_line": false,
+  "expectation_line": false,
+  "answer_status": "no_reason",
+  "answer": "Не могу объяснить причину: история рассказана, но я не вывел ни предательства, ни накопленной злости, которые привели бы к этому действию.",
+  "lines": [],
+  "mood": {
+   "кошка": {
+    "good": 0,
+    "bad": 0
+   }
+  }
+ }
+]
