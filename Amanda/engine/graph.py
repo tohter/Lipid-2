@@ -12,6 +12,8 @@
   повтор n_ent раз:  id(4) count_syn(2)  синапсы(7 байт: tgt_idx(2) rel(2) layer(1) w(1))
   pool_len(2) | NUL-разделённые строки
 """
+import json
+import json
 import struct
 from typing import Dict, List, Optional, Tuple
 
@@ -25,6 +27,7 @@ class Graph:
         self.entities: Dict[int, Entity] = {}
         self.pool: List[str] = []          # string-pool (леммы), только для кодек
         self._idx_to_id: List[int] = []    # порядковый индекс -> фактический ID
+        self.meta: Dict = {}               # карточки сущностей + ящики (из бинарника)
 
     # ── чтение бинарника ────────────────────────────────────────────────
     def load_binary(self, blob: bytes) -> int:
@@ -66,6 +69,15 @@ class Graph:
             else:
                 cur.append(b)
         pos += pool_len
+        # метаданные (карточки сущностей + ящики) — последний блок, если есть
+        self.meta = {}
+        if pos + 4 <= len(blob):
+            meta_len = struct.unpack_from("<I", blob, pos)[0]; pos += 4
+            if pos + meta_len <= len(blob):
+                try:
+                    self.meta = json.loads(blob[pos:pos + meta_len].decode("utf-8"))
+                except Exception:
+                    self.meta = {}
         return n_syn
 
     def load_file(self, path: str) -> int:

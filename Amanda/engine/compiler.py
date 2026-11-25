@@ -121,6 +121,21 @@ def compile_to_binary(data: Dict) -> bytes:
     out += struct.pack("<H", len(pool_bytes))
     out += pool_bytes
 
+    # метаданные: карточки сущностей + ящики (всё, что нужно движку, кроме графа)
+    meta = {
+        "entities": {
+            lem: meta
+            for lem, meta in data.get("entities", {}).items()
+            if isinstance(meta, dict)
+        },
+        "boxes": data.get("boxes", {}),
+        "triggers": data.get("triggers", []),
+        "publicity": data.get("publicity", {}),
+    }
+    meta_bytes = json.dumps(meta, ensure_ascii=False).encode("utf-8")
+    out += struct.pack("<I", len(meta_bytes))
+    out += meta_bytes
+
     return bytes(out)
 
 
