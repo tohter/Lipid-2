@@ -66,7 +66,13 @@ def understand(text: str, base: Dict) -> List[dict]:
     eid = base.get("eid", {})          # лемма -> id
     key_box_words = set(base.get("key_box_words", []))  # секрет, тайна
     comm_verbs = set(base.get("comm_verbs", []))        # поделиться, рассказать...
+    variants = base.get("variants", {}) # лемма-вариант -> каноническая лемма
     events: List[dict] = []
+    def _canon(lem: str) -> str:
+        """Сводит лемму к канонической из базы (видовые пары и т.п.)."""
+        if lem in eid:
+            return lem
+        return variants.get(lem, lem)
 
     for sent in split_sentences(text):
         toks = [_tag(w) for w in _words(sent)]
@@ -78,47 +84,78 @@ def understand(text: str, base: Dict) -> List[dict]:
         if not verbs:
             continue                      # нет глагола — не событие
 
-        # ── субъект: первое одушевлённое существительное (им. падеж) ──
-        subject = None
-        for t in toks:
-            if t["pos"] in _NOUN_POS and t["case"] == "nomn" and t["animacy"] == "anim":
-                subject = t["lemma"]
-                break
-        # если нет одушевлённого в им. — берём первое существительное им.падежа
-        if subject is None:
-            for t in toks:
-                if t["pos"] in _NOUN_POS and t["case"] == "nomn":
-                    subject = t["lemma"]
-                    break
-        if subject is None or subject not in eid:
-            continue                      # субъект не знаем — не выдумываем
+        # ── для каждого глагола: субъект = ближайшее сущ. (им.) перед ним ────
+        negated = any(t["lemma"] in ("не", "никто", "ни", "никому")
+                      for t in toks)
 
-        # ── объект/соучастник: после предлога «с» в твор. падеже ─────
-        recipient = None
-        for i, t in enumerate(toks):
-            if (i > 0 and toks[i - 1]["lemma"] == _COMP_PREP
-                    and t["pos"] in _NOUN_POS and t["case"] == "ablt"):
-                recipient = t["lemma"]
-                break
-        # ── предмет доверия: слово с key_box (секрет/тайна) ──────────
+        # предмет доверия (по всему предложению): слово с key_box
         about = None
         for t in toks:
             if t["lemma"] in key_box_words:
                 about = t["lemma"]
                 break
 
-        # ── отрицание в ТЕКУЩЕМ предложении ────────────────────────────
-        negated = any(t["lemma"] in ("не", "никто", "ни", "никому")
-                      for t in toks)
-
         for v in verbs:
             vlem = v["lemma"]
-            if vlem not in eid:
-                continue                  # глагол вне базы — пропускаем
+            canon = _canon(vlem)
+            if canon not in eid:
+                continue            # глагол вне базы — пропускаем
+            vlem = canon
+            vi = toks.index(v)
+
+            # субъект: ближайшее ОДУШЕВЛЁННОЕ сущ. в им.падеже ПЕРЕД глаголом
+            subject = None
+            for t in reversed(toks[:vi]):
+                if (t["pos"] in _NOUN_POS and t["case"] == "nomn"
+                        and t["animacy"] == "anim"):
+                    subject = t["lemma"]
+                    break
+            # если одушевлённого нет — любое им.сущ. перед глаголом
+            if subject is None:
+                for t in reversed(toks[:vi]):
+                    if t["pos"] in _NOUN_POS and t["case"] == "nomn":
+                        subject = t["lemma"]
+                        break
+            if subject is None or subject not in eid:
+                continue            # субъект не знаем — не выдумываем
+
+            # получатель: сущ. в твор.падеже после предлога «с»
+            recipient = None
+            for k in range(vi + 1, len(toks)):
+                if (k > 0 and toks[k - 1]["lemma"] == _COMP_PREP
+                        and toks[k]["pos"] in _NOUN_POS
+                        and toks[k]["case"] == "ablt"):
+                    recipient = toks[k]["lemma"]
+                    break
+            # анафора: «с ней / с ним / с нею» -> последнее анимированное сущ.
+            if recipient is None:
+                # «с ней» может стоять как ПОСЛЕ, так и ПЕРЕД глаголом
+                for window in (range(vi + 1, len(toks)),
+                               range(0, vi)):
+                    for k in window:
+                        if (k > 0 and toks[k - 1]["lemma"] == _COMP_PREP
+                                and toks[k]["pos"] == "NPRO"):
+                            for t2 in reversed(toks[:vi]):
+                                if (t2["pos"] in _NOUN_POS
+                                        and t2["animacy"] == "anim"):
+                                    recipient = t2["lemma"]
+                                    break
+                            break
+                    if recipient is not None:
+                        break
+
+            # объект: ближайшее сущ. в винительном падеже ПОСЛЕ глагола
+            obj = None
+            for k in range(vi + 1, len(toks)):
+                if (toks[k]["pos"] in _NOUN_POS
+                        and toks[k]["case"] == "accs"):
+                    obj = toks[k]["lemma"]
+                    break
+
             ev = {
                 "subject": eid.get(subject, 0),
                 "action": eid[vlem],
-                "obj": eid.get(recipient, 0) if recipient else 0,
+                "obj": eid.get(obj, 0) if obj else 0,
                 "recipient": eid.get(recipient, 0) if recipient else 0,
                 "about": eid.get(about, 0) if about else 0,
                 "text": sent,
@@ -132,3 +169,8 @@ def understand(text: str, base: Dict) -> List[dict]:
 # ── определение флага аудитории (private/public) для движка ─────────────
 def is_public(text: str) -> bool:
     return any(p in text.lower() for p in _PUBLIC_PREFIXES)
+
+# ── леммы слов текста (для поиска сущностей в вопросе) ─────────────────
+def lemmas_of(text: str) -> set:
+    """Множество лемм всех слов текста (для вопроса/запроса)."""
+    return {_tag(w)["lemma"] for w in _words(text) if _tag(w)["lemma"]}

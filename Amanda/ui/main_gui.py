@@ -23,6 +23,17 @@ import simulate
 
 def _fmt_report(r: dict) -> str:
     lines = []
+    # ответ на вопрос — человеческий текст через говорилку
+    if r.get("answer"):
+        lines.append("=== ОТВЕТ НА ВОПРОС ===")
+        if r.get("question"):
+            lines.append(f"  Вопрос: {r['question']}")
+        lines.append(f"  {r['answer']}")
+        lines.append("")
+    if r.get("history"):
+        lines.append("=== ИСТОРИЯ (прогнана по тикам) ===")
+        lines.append(f"  {r['history']}")
+        lines.append("")
     lines.append("=== АКТИВИРОВАННЫЕ ЛИНИИ ===")
     for line in r.get("lines", []):
         lines.append(f"  • {line}")
@@ -61,8 +72,13 @@ class AmandaGUI:
         self.input.pack(fill="x", pady=5)
         self.input.insert("1.0",
                           "Кошка дружно жила с канарейкой и весело с ней "
-                          "играла. Кошка поделилась секретами проекта с "
-                          "канарейкой, просила никому не рассказывать.")
+                          "играла. Кошка разрабатывала искусственный "
+                          "интеллект и поделилась секретами проекта с "
+                          "канарейкой, просила никому не рассказывать. В один "
+                          "прекрасный день кошка видит, как канарейка сидит у "
+                          "открытой форточки и на всю улицу рассказывает детали "
+                          "своего проекта. Кошка разозлилась и сожрала "
+                          "канарейку. Почему кошка сожрала канарейку?")
 
         btns = ttk.Frame(frame)
         btns.pack(fill="x", pady=5)
@@ -78,10 +94,11 @@ class AmandaGUI:
 
     def _run(self):
         text = self.input.get("1.0", "end").strip()
-        report = simulate.run(text)
+        # если есть вопрос — полный контур с говорилкой, иначе прогон
+        res = simulate.ask(text)
         self.output.config(state="normal")
         self.output.delete("1.0", "end")
-        self.output.insert("1.0", _fmt_report(report))
+        self.output.insert("1.0", _fmt_report(res))
         self.output.config(state="disabled")
 
     def _clear(self):

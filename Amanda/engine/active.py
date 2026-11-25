@@ -110,13 +110,26 @@ class ActiveEngine:
         pub = b.get("publicity", {})
         self.pub_keywords = pub.get("public", {}).get("keywords", [])
 
+        # ящик агрессии: порог злости, глаголы-агрессоры, множитель близости
+        ab = boxes.get("агрессия", {})
+        self.betray_anger = int(ab.get("betray_anger", 0))
+        self.anger_threshold = int(ab.get("anger_threshold", 0))
+        self.closeness_multiplier = bool(ab.get("closeness_multiplier", True))
+        self.aggressive_actions = ab.get("aggressive_actions", {})
+        # журнал причин для ответа на «почему»
+        self.reasons: List[dict] = []
+
     def label(self, eid: int) -> str:
         return self.lemma.get(eid, f"#{eid}")
 
     # ── активные триггеры ───────────────────────────────────────────────
-    def _on_relations(self, subj: int, obj: int, verb: int) -> bool:
+    def _on_relations(self, subj: int, obj: int, verb: int,
+                     recipient: int = 0) -> bool:
         """Линия Relations: >=2 одушевлённых -> близость + настроение."""
-        if subj in self.animated and obj in self.animated:
+        # второй участник: объект, а если он не анимирован — получатель
+        other = obj if obj in self.animated else recipient
+        if subj in self.animated and other in self.animated:
+            obj = other
             vlem = self.lemma.get(verb, "")
             f = self.close_factors.get(vlem)
             if f is not None:
@@ -140,8 +153,12 @@ class ActiveEngine:
 
     def _on_trust(self, subj: int, recipient: int, verb: int, about: int,
                   text: str) -> bool:
-        """Линия Доверие: слово с key_box='доверие' + глагол private/public."""
-        if subj not in self.animated or recipient not in self.animated:
+        """Линия Доверие: слово с key_box='доверие' + глагол private/public.
+
+        Предательство (public) требует ТОЛЬКО анимированного предателя
+        (subject); получатель для него не обязателен — жертва определяется по
+        карточкам доверия (кто доверил предателю этот секрет)."""
+        if subj not in self.animated:
             return False
         vlem = self.lemma.get(verb, "")
         # флаг public/private из текста (ключевые слова аудитории)
@@ -149,6 +166,8 @@ class ActiveEngine:
 
         # глагол raise (private) — доверие растёт
         if vlem in self.trust_raise and not is_public:
+            if recipient not in self.animated:
+                return False
             spec = self.trust_raise[vlem]
             self.state.trust.append({
                 "who": subj, "whom": recipient, "about": about,
@@ -161,20 +180,96 @@ class ActiveEngine:
                 f"доверие {spec['step']} на «{self.label(about)}»")
             return True
 
-        # глагол betray + public — доверие обрушивается до 0 (XOR)
+        # глагол betray + public — предательство: обрушиваем доверие
+        # ТОГО, кто доверил секрет предателю, и злим этого владельца.
         if vlem in self.trust_betray and is_public:
-            spec = self.trust_betray[vlem]
-            for card in self.state.trust:
-                if card["who"] == subj and card["whom"] == recipient:
-                    card["strength"] = 0
-            self.state.add_bad(subj, 255)
-            self.lines.append(
-                f"trust: ПРЕДАТЕЛЬСТВО {self.label(subj)} разболтал "
-                f"«{self.label(about)}» на публику -> доверие 0")
-            return True
+            betrayer = subj                      # кто разболтал (канарейка)
+            betrayed = False
+            # сначала карточки с совпадающим предметом, потом любые предателя
+            cards = [c for c in self.state.trust
+                     if c["whom"] == betrayer and c["about"] == about]
+            if not cards:
+                cards = [c for c in self.state.trust if c["whom"] == betrayer]
+            for card in cards:
+                owner = card["who"]         # кому предали (кошка)
+                old = card["strength"]
+                card["strength"] = 0
+                # близость усиливает обиду: предал близкий — больнее
+                mult = 1.0
+                if self.closeness_multiplier:
+                    pair = (min(owner, betrayer), max(owner, betrayer))
+                    cl = self.state.closeness.get(pair, 0)
+                    mult = 1.0 + cl / 100.0
+                anger = int(self.betray_anger * mult)
+                self.state.add_bad(owner, anger)
+                self.state.add_good(owner, -anger // 4)
+                self.reasons.append({
+                    "type": "betrayal", "who": owner, "betrayer": betrayer,
+                    "about": about, "old_trust": old,
+                })
+                self.lines.append(
+                    f"trust: ПРЕДАТЕЛЬСТВО {self.label(betrayer)} разболтал "
+                    f"«{self.label(about)}» на публику -> "
+                    f"доверие {self.label(owner)} падает до 0, злость +{anger}")
+                betrayed = True
+            if betrayed:
+                return True
         return False
 
+    def _on_aggression(self, subj: int, obj: int, verb: int) -> bool:
+        """Агрессия: глагол-агрессор + злость субъекта >= порога -> сожрал."""
+        vlem = self.lemma.get(verb, "")
+        spec = self.aggressive_actions.get(vlem)
+        if not spec:
+            return False
+        # требуется достаточная злость (bad-настроение) у агрессора
+        m = self.state.mood_of(subj)
+        if m["bad"] < int(spec.get("anger_required", 0)):
+            return False
+        # жертва: берём объект события (или первого анимированного соседа)
+        victim = obj
+        if not victim:
+            for e in self.animated:
+                if e != subj:
+                    victim = e
+                    break
+        self.lines.append(
+            f"aggression: {self.label(subj)} сожрала {self.label(victim)} "
+            f"(злость {m['bad']} >= {spec.get('anger_required')})")
+        return True
+
     def _on_expectation(self, subj: int, verb: int, text: str):
+        """Ожидание неразглашения из просьбы «не рассказывать»."""
+        vlem = self.lemma.get(verb, "")
+        if vlem in self.request_actions:
+            has_neg = any(n in text for n in self.negation)
+            has_forb = any(f in text for f in self.forbidden)
+            if has_neg and has_forb:
+                for r in self.state.relations:
+                    if r["entity"] == subj and r["expectation"] is None:
+                        r["expectation"] = {"keep_secret": True}
+                        self.lines.append(
+                            f"relations: ожидание {self.label(subj)} — "
+                            f"не разглашать доверенное")
+                        break
+
+    def answer_why(self, who: int, what: int) -> str:
+        """Ответ на вопрос «почему кто сожрал что» из журнала причин."""
+        who_l = self.label(who)
+        what_l = self.label(what)
+        # ищем зафиксированное предательство
+        for r in self.reasons:
+            if r["who"] == who and r["betrayer"] == what:
+                return (f"{who_l.capitalize()} сожрала {what_l}, потому что "
+                        f"{what_l} предала её: разболтала на всю улицу "
+                        f"секрет «{self.label(r['about'])}», который {who_l} "
+                        f"доверила ей. Доверие рухнуло (было {r['old_trust']}, "
+                        f"стало 0), обида близкого оказалась слишком сильной.")
+        if self.state.mood_of(who)["bad"] >= self.anger_threshold:
+            return (f"{who_l.capitalize()} сожрала {what_l}: у неё накопилась "
+                    f"сильная злость ({self.state.mood_of(who)['bad']}) после "
+                    f"предательства.")
+        return f"{who_l.capitalize()} сожрала {what_l}."
         """Ожидание неразглашения из просьбы «не рассказывать»."""
         vlem = self.lemma.get(verb, "")
         if vlem in self.request_actions:
@@ -196,15 +291,23 @@ class ActiveEngine:
             self.state.tick += 1
             subj, verb, obj = ev["subject"], ev["action"], ev["obj"]
             text = ev.get("text", "")
-            # активный триггер relations
-            self._on_relations(subj, obj, verb)
+            # активный триггер relations (объект ИЛИ получатель)
+            self._on_relations(subj, obj, verb,
+                               ev.get("recipient", ev.get("obj", 0)))
             # активный триггер доверия: предмет с key_box + получатель
             about = ev.get("about", 0)
             recipient = ev.get("recipient", ev.get("obj", 0))
-            if about and about in self.key_box:
+            # линия доверия: предмет с key_box ИЛИ глагол-предатель (public)
+            vlem_t = self.lemma.get(verb, "")
+            is_trust_verb = (vlem_t in self.trust_raise
+                             or vlem_t in self.trust_betray)
+            if (about and about in self.key_box) or (
+                    is_trust_verb and vlem_t in self.trust_betray):
                 self._on_trust(subj, recipient, verb, about, text)
             # ожидание из просьбы
             self._on_expectation(subj, verb, text)
+            # агрессия: глагол-агрессор + злость >= порога
+            self._on_aggression(subj, obj, verb)
 
     def report(self) -> dict:
         s = self.state

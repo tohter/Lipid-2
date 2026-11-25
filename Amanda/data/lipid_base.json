@@ -1,76 +1,234 @@
 {
-  "_comment": "База Amanda. ЕДИНСТВЕННЫЙ источник данных. Учителя (или мы вручную) заполняют карточки сущностей и ящики. Ядро читает из бинарника .amnda (через компилятор). Вся дальнейшая работа — только в этом файле и в обработке запроса пользователя.",
-
-  "entities": {
-    "кошка": {
-      "id": 1001,
-      "description": "хищное животное семейства кошачьих",
-      "animated": true,
-      "properties": [],
-      "can_do": []
-    },
-    "канарейка": {
-      "id": 1002,
-      "description": "небольшая певчая птица семейства вьюрковых",
-      "animated": true,
-      "properties": [],
-      "can_do": []
-    },
-    "жить":      {"id": 2101, "kind": "action", "semantic": "living"},
-    "играть":    {"id": 2102, "kind": "action", "semantic": "recreation"},
-    "разрабатывать": {"id": 2103, "kind": "action"},
-    "поделиться": {"id": 3101, "kind": "action", "semantic": "communication"},
-    "рассказать": {"id": 3102, "kind": "action", "semantic": "communication"},
-    "просить":   {"id": 3103, "kind": "action", "semantic": "communication"},
-    "сожрать":   {"id": 3104, "kind": "action"},
-    "секрет":    {"id": 4201, "key_box": "доверие"},
-    "проект":    {"id": 4202},
-    "искусственный интеллект": {"id": 4203}
+ "_comment": "База Amanda. ЕДИНСТВЕННЫЙ источник данных. Учителя (или мы вручную) заполняют карточки сущностей и ящики. Ядро читает из бинарника .amnda (через компилятор). Вся дальнейшая работа — только в этом файле и в обработке запроса пользователя.",
+ "entities": {
+  "кошка": {
+   "id": 1001,
+   "description": "хищное животное семейства кошачьих",
+   "animated": true,
+   "properties": [],
+   "can_do": []
   },
-
-  "boxes": {
-    "relations": {
-      "closeness": {
-        "initial": 0,
-        "factors": {"жить": 50, "играть": 50},
-        "actions": ["жить", "дружить", "ужиться"]
-      },
-      "expectation": {
-        "request_actions": ["просить"],
-        "negation_markers": ["не", "никому"],
-        "forbidden": ["рассказывать", "разболтать", "раскрыть", "говорить", "болтать"]
-      }
-    },
-    "доверие": {
-      "key_words": ["секрет", "тайна"],
-      "scope": "pair",
-      "applies_to": {"subject": ["animate"], "object": ["animate"]},
-      "initial": 0,
-      "raise": {
-        "поделиться":  {"step": 160, "flag": "private"},
-        "довериться":  {"step": 160, "flag": "private"},
-        "рассказать":  {"step": 100, "flag": "private"}
-      },
-      "betray": {
-        "разболтать":  {"step": -255, "flag": "public"},
-        "растрепать":  {"step": -255, "flag": "public"},
-        "рассказать":  {"step": -255, "flag": "public"}
-      }
-    }
+  "канарейка": {
+   "id": 1002,
+   "description": "небольшая певчая птица семейства вьюрковых",
+   "animated": true,
+   "properties": [],
+   "can_do": []
   },
-
-  "triggers": [
-    {"name": "relations", "activate": ">=2 animated"},
-    {"name": "trust",     "activate": "word.key_box == 'доверие'"}
-  ],
-
-  "publicity": {
-    "public": {
-      "keywords": ["на всю улицу", "всем подряд", "всему народу", "на всю ивановскую", "всем", "все", "на улицу"],
-      "audience": "публика"
-    },
-    "private": {
-      "keywords": ["по секрету", "шепотом", "только тебе", "никому"]
-    }
+  "жить": {
+   "id": 2101,
+   "kind": "action",
+   "semantic": "living",
+   "variants": [
+    "проживать"
+   ]
+  },
+  "играть": {
+   "id": 2102,
+   "kind": "action",
+   "semantic": "recreation",
+   "variants": [
+    "поиграть",
+    "сыграть"
+   ]
+  },
+  "разрабатывать": {
+   "id": 2103,
+   "kind": "action"
+  },
+  "поделиться": {
+   "id": 3101,
+   "kind": "action",
+   "semantic": "communication",
+   "variants": [
+    "делиться",
+    "поделилась",
+    "делилась"
+   ]
+  },
+  "рассказать": {
+   "id": 3102,
+   "kind": "action",
+   "semantic": "communication",
+   "variants": [
+    "рассказывать",
+    "рассказывал",
+    "рассказал"
+   ]
+  },
+  "просить": {
+   "id": 3103,
+   "kind": "action",
+   "semantic": "communication",
+   "variants": [
+    "попросить",
+    "просил"
+   ]
+  },
+  "сожрать": {
+   "id": 3104,
+   "kind": "action",
+   "semantic": "aggression",
+   "variants": [
+    "съесть",
+    "съела"
+   ]
+  },
+  "секрет": {
+   "id": 4201,
+   "key_box": "доверие"
+  },
+  "проект": {
+   "id": 4202
+  },
+  "искусственный интеллект": {
+   "id": 4203
+  },
+  "разозлиться": {
+   "id": 3105,
+   "kind": "action",
+   "semantic": "emotion",
+   "variants": [
+    "разозлился",
+    "рассердиться"
+   ]
+  },
+  "сидеть": {
+   "id": 3106,
+   "kind": "action",
+   "semantic": "motion",
+   "variants": [
+    "посидеть"
+   ]
+  },
+  "видеть": {
+   "id": 3107,
+   "kind": "action",
+   "semantic": "perception",
+   "variants": [
+    "увидеть",
+    "увидел"
+   ]
   }
+ },
+ "boxes": {
+  "relations": {
+   "closeness": {
+    "initial": 0,
+    "factors": {
+     "жить": 50,
+     "играть": 50
+    },
+    "actions": [
+     "жить",
+     "дружить",
+     "ужиться"
+    ]
+   },
+   "expectation": {
+    "request_actions": [
+     "просить"
+    ],
+    "negation_markers": [
+     "не",
+     "никому"
+    ],
+    "forbidden": [
+     "рассказывать",
+     "разболтать",
+     "раскрыть",
+     "говорить",
+     "болтать"
+    ]
+   }
+  },
+  "доверие": {
+   "key_words": [
+    "секрет",
+    "тайна"
+   ],
+   "scope": "pair",
+   "applies_to": {
+    "subject": [
+     "animate"
+    ],
+    "object": [
+     "animate"
+    ]
+   },
+   "initial": 0,
+   "raise": {
+    "поделиться": {
+     "step": 160,
+     "flag": "private"
+    },
+    "довериться": {
+     "step": 160,
+     "flag": "private"
+    },
+    "рассказать": {
+     "step": 100,
+     "flag": "private"
+    }
+   },
+   "betray": {
+    "разболтать": {
+     "step": -255,
+     "flag": "public"
+    },
+    "растрепать": {
+     "step": -255,
+     "flag": "public"
+    },
+    "рассказать": {
+     "step": -255,
+     "flag": "public"
+    }
+   }
+  },
+  "агрессия": {
+   "betray_anger": 255,
+   "anger_threshold": 200,
+   "closeness_multiplier": true,
+   "aggressive_actions": {
+    "сожрать": {
+     "target_role": "object",
+     "anger_required": 200,
+     "reason": "betrayal"
+    }
+   }
+  }
+ },
+ "triggers": [
+  {
+   "name": "relations",
+   "activate": ">=2 animated"
+  },
+  {
+   "name": "trust",
+   "activate": "word.key_box == 'доверие'"
+  }
+ ],
+ "publicity": {
+  "public": {
+   "keywords": [
+    "на всю улицу",
+    "всем подряд",
+    "всему народу",
+    "на всю ивановскую",
+    "всем",
+    "все",
+    "на улицу"
+   ],
+   "audience": "публика"
+  },
+  "private": {
+   "keywords": [
+    "по секрету",
+    "шепотом",
+    "только тебе",
+    "никому"
+   ]
+  }
+ }
 }
