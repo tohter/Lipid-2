@@ -42,6 +42,20 @@ def _question_for(text: str) -> str:
     return f"Почему {who} сожрала {what}?"
 
 
+def pass_rule(r: dict) -> bool:
+    """Правило «прохода» по разметке (эксперимент «только данные»).
+
+    trust_breach  -> ПРОХОД если betrayal_line == True (движок вывел предательство).
+    no_frame      -> ПРОХОД если betrayal_line == False (не выдумал предательство).
+    tactlessness  -> ПРОХОД если betrayal_line == False (бестактность != предательство).
+    Ложное предательство и пропущенное предательство — ПРОВАЛ.
+    """
+    if r["expected"] == "trust_breach":
+        return bool(r["betrayal_line"])
+    # no_frame, tactlessness и прочее: честный отказ без предательства
+    return not r["betrayal_line"]
+
+
 def run_case(case: dict) -> dict:
     """Один вариант -> что движок вывел."""
     text = case["text"]
@@ -51,7 +65,7 @@ def run_case(case: dict) -> dict:
     lines = res["lines"]
     report = res["report"]
     events = res.get("events", [])
-    return {
+    r = {
         "id": case["id"],
         "split": case["split"],
         "expected": expected,
@@ -66,28 +80,29 @@ def run_case(case: dict) -> dict:
         "lines": lines,
         "mood": report.get("mood", {}),
     }
+    r["pass"] = pass_rule(r)
+    return r
 
 
 def main() -> int:
     data = json.load(open(ARENA, encoding="utf-8"))
     rows = []
     print("=== АРЕНА: замер способности ядра на размеченном наборе ===\n")
-    print(f"{'ID':>3} {'split':8} {'эталон':14} {'сила':>5}  {'статус':10} "
-          f"{'предат':>6} {'агрс':>4} {'ожид':>4}  вопрос")
+    print(f"{'ID':>3} {'split':8} {'эталон':14} {'сила':>5}  {'предат':>6} "
+          f"{'проход':>5} {'статус':10}  вопрос")
     print("-" * 90)
     for case in data["cases"]:
         r = run_case(case)
         rows.append(r)
         print(f"{r['id']:>3} {r['split']:8} {r['expected']:14} "
-              f"{r['strength']:>5}  {r['answer_status']:10} "
-              f"{str(r['betrayal_line']):>6} {str(r['aggression_line']):>4} "
-              f"{str(r['expectation_line']):>4}  {r['question']}")
+              f"{r['strength']:>5}  {str(r['betrayal_line']):>7} "
+              f"{str(r['pass']):>4}  {r['answer_status']:10}  {r['question']}")
     # итог
-    print("\n--- ИТОГ ДО/ПОСЛЕ (снимок, сохраняется в отчёт) ---")
+    print("\n--- ИТОГ (эксперимент «только данные») ---")
     betrayed = sum(1 for r in rows if r["betrayal_line"])
-    answered = sum(1 for r in rows if r["answer_status"] == "explained")
+    passed = sum(1 for r in rows if r["pass"])
     print(f"вариантов: {len(rows)} | с предательством: {betrayed} | "
-          f"с честным ответом(explained): {answered}")
+          f"проход по разметке: {passed}/{len(rows)}")
     # сохраним снимок в файл для сравнения ДО/ПОСЛЕ
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "arena",
                        "arena_snapshot.json")
