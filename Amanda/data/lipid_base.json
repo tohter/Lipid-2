@@ -841,6 +841,7 @@
       "activation_flags": [],
       "initial": 0,
       "maximum": 255,
+      "manifestation_rel": "REL_AGGRESSION",
       "scales": {
         "good": [
           {

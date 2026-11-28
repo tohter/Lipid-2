@@ -18,6 +18,7 @@ from engine.compiler import compile_file
 from engine.meta import BaseContext
 from engine.graph import Graph
 from engine.box_handler import BoxHandler
+from engine.ir import REL, REL_BY_CODE
 from lang.ru.understand import understand, lemmas_of
 from lang.ru.split import split_hist_question
 from lang.ru.question_ir import question_to_ir
@@ -136,20 +137,19 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
     вопроса в истории не было -> no_event. Иначе честный отказ no_reason.
     """
     if not qtext:
-        return "no_event", "Нет вопроса."
-    qlemmas = lemmas_of(qtext)
-    who = what = None
-    for e in sorted(ctx.animated):
-        lab = ctx.label(e)
-        if lab in qlemmas:
-            if who is None:
-                who = lab
-            else:
-                what = lab
-    if not (who and what):
-        return "no_event", "В вопросе не нашлось двух участников из истории."
+        return "no_event", {"reason": "no_question"}
+    # участники — из thought (движок их уже вывел), не из хрупких лемм.
+    # Это чинит морфологию «ворону»->«ворон»: лиса/ворона распознаны
+    # движком, а леммы вопроса про это не знают.
+    who_id = int(thought.get("focus_id") or 0)
+    what_id = int(thought.get("target_id") or 0)
+    who = ctx.label(who_id) if who_id else None
+    what = ctx.label(what_id) if what_id else None
+    if not (who and what) or who == what:
+        return "no_event", {"reason": "no_participants"}
 
     # действие-глагол из вопроса (первый глагол-действие); было ли в истории
+    qlemmas = lemmas_of(qtext)
     verb_lem = None
     for l in qlemmas:
         meta = ctx.base["entities"].get(l, {})
@@ -159,8 +159,8 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
     happened = bool(verb_lem and any(
         ctx.label(int(ev.get("action", 0))) == verb_lem for ev in events))
     if not happened:
-        return "no_event", (
-            "Не могу объяснить: в рассказе этого события не было.")
+        return "no_event", {"reason": "no_event", "who": who,
+                             "what": what, "verb": verb_lem or ""}
 
     # концепты нарушения — из карточки knowledge (не хардкод)
     violation_ids = set()
@@ -181,19 +181,21 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
     if w_known & violation_ids:
         return _composite_answer(qtext, events, ctx, thought, graph,
                                  who, what, violation_ids)
-    return "no_reason", (
-        "Не могу объяснить причину: история рассказана, но я не вывел "
-        "нарушенного доверия, которое привело бы к этому действию.")
+    return "no_reason", {"reason": "no_reason", "who": who,
+                          "what": what, "verb": verb_lem or ""}
 
 
-def _can_do(graph: Graph, agent_id: int, action_id: int) -> bool:
+def _can_do(graph: Graph, agent_id: int, action_id: int):
     """Может ли агент совершить действие (наследование дельт по IS_A).
+
     Двунаправленный поиск: forward по IS_A+CAN_DO от агента, backward по
-    CAN_DO от действия до владельца способности. Данные — рёбра графа.
+    CAN_DO от действия до владельца способности. Возвращает id класса-
+    владельца способности (например Хищник) либо None. Имена рёбер из
+    ir.REL (данные), а не числовые литералы в коде.
     """
     if not action_id:
-        return False
-    ISA, CAN = 0x01, 0x18
+        return None
+    ISA, CAN = REL["IS_A"], REL["REL_CAN_DO"]
     incoming = {}
     for eid in graph.entities:
         for tgt, rel, _l, _w in graph.synapses_of(eid):
@@ -220,22 +222,22 @@ def _can_do(graph: Graph, agent_id: int, action_id: int) -> bool:
                     seen_b[src] = depth
                     nb.append(src)
         ff, fb = nf, nb
+        # пересечение = класс, реально владеющий способностью
         for node in seen_f:
             if node in seen_b:
-                return True
-    return False
+                return node
+    return None
 
 
 def _composite_answer(qtext: str, events: list, ctx: BaseContext, thought: dict,
                       graph: Graph, who: str, what: str,
                       violation_ids: set) -> tuple:
-    """Комплексный ответ «агрессия из-за предательства» из фактов thought.
+    """Комплексный ответ как ЦЕПОЧКА выведенных фактов (не три слота).
 
-    Собирает причину из того, что движок РЕАЛЬНО вывел (не сюжет в коде):
-      (a) предательство — ожидание нарушено и доверие рухнуло;
-      (b) агрессия — сущность родилась из bad (динам. REL_AGGRESSION);
-      (c) способность — путь кошка->Хищник->глагол (наследование дельт).
-    Ни одна из частей не является дефолтной: только выведенные факты.
+    Каждый узел — факт, который движок реально вывел в thought, с типом из
+    карточки данных (knowledge / emotion / REL_CAN_DO), в порядке журнала.
+    Текст собирает говорилка lang/ru. Ни сюжета, ни слов в коде: глагол из
+    вопроса, тип эмоции из шкалы, класс-способность из графа.
     """
     who_id = ctx.eid.get(who, 0)
     what_id = ctx.eid.get(what, 0)
@@ -246,33 +248,36 @@ def _composite_answer(qtext: str, events: list, ctx: BaseContext, thought: dict,
             verb_lem = l
             break
     if not verb_lem:
-        return "no_reason", "Не нашёл действия-глагола в вопросе."
+        return "no_reason", {"reason": "no_verb", "who": who,
+                              "what": what, "verb": ""}
     action_id = ctx.eid.get(verb_lem, 0)
 
-    reasons = []
-    struct = {"type": "composite", "who": who, "what": what,
-              "verb": verb_lem}
-    # (a) предательство
+    facts = []
+    # (a) предательство — ожидание нарушено (тип из карточки knowledge)
     betrayed_about = [a for (e, a) in thought.get("expectations", {})
                       if e == who_id]
     if betrayed_about:
-        struct["betrayal"] = {"about": betrayed_about[0]}
-        reasons.append("betrayal")
-    # (b) агрессия — сущность из bad
-    agg = [d for d in thought.get("dynamic_synapses", [])
-           if d.get("rel") == "REL_AGGRESSION" and d.get("source") == who_id]
-    if agg:
-        struct["aggression"] = {"emotion": agg[0].get("emotion", "агрессия"),
-                                 "bad": agg[0].get("weight", 0)}
-        reasons.append("aggression")
-    # (c) способность хищника
-    if _can_do(graph, who_id, action_id):
-        struct["ability"] = True
-        reasons.append("ability")
+        about = ctx.label(betrayed_about[0]) or ""
+        facts.append({"kind": "knowledge", "who": who, "what": what,
+                      "about": about})
+    # (b) эмоция, рождённая из числа bad (динам. синапсы с маркером emotion)
+    born = [d for d in thought.get("dynamic_synapses", [])
+            if d.get("source") == who_id and "emotion" in d]
+    if born:
+        facts.append({"kind": "emotion", "who": who,
+                      "emotion": born[0].get("emotion", ""),
+                      "bad": born[0].get("weight", 0)})
+    # (c) способность — класс-владелец из графа (REL_CAN_DO)
+    owner_id = _can_do(graph, who_id, action_id)
+    if owner_id:
+        facts.append({"kind": "can_do", "who": who, "action": verb_lem,
+                      "via": ctx.label(owner_id)})
 
-    if not reasons:
-        return "no_reason", None
-    return "explained", struct
+    if not facts:
+        return "no_reason", {"reason": "no_reason", "who": who,
+                              "what": what, "verb": verb_lem}
+    return "explained", {"type": "composite", "who": who, "what": what,
+                          "verb": verb_lem, "facts": facts}
 
 
 if __name__ == "__main__":

@@ -3,6 +3,8 @@
 """Общий исполнитель правил из поля synapses карточек ящиков."""
 from typing import Dict, Iterable, List, Optional
 
+from engine.ir import REL
+
 
 class BoxHandler:
     """Применяет описанные базой правила к IR без знания типов ящиков."""
@@ -473,7 +475,10 @@ class BoxHandler:
         if not isinstance(ent, dict) or not ent.get("id"):
             return
         entity_id = int(ent["id"])
-        agg_code = 0x15  # REL_AGGRESSION: агрессия -> проявления
+        # какие рёбра сущности-эмоции считать проявлениями — имя отношения
+        # из карточки emotion-ящика (в данных); нет поля — проявлений нет.
+        agg_name = (self.emotion_box or {}).get("manifestation_rel")
+        agg_code = REL.get(agg_name, 0)
         for tgt, rel_code, _layer, _w in self.graph.synapses_of(entity_id):
             if rel_code != agg_code:
                 continue
@@ -481,7 +486,7 @@ class BoxHandler:
                 "box_id": 9401,
                 "source": eid,
                 "target": tgt,
-                "rel": "REL_AGGRESSION",
+                "rel": agg_name,
                 "weight": val,
                 "emotion": word,
                 "emotion_id": entity_id,

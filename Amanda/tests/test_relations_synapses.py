@@ -80,7 +80,40 @@ class TestBoxSynapseInterpreter(unittest.TestCase):
         a = result["answer"]
         self.assertIn("разболтала", a)   # (a) предательство (разглашение секрета)
         self.assertIn("агрессия", a)     # (b) агрессия из bad
-        self.assertIn("хищник", a)       # (c) способность хищника
+        self.assertIn("хищник", a.lower())  # (c) способность (класс из графа)
+
+    def test_invariance_fox_same_answer_as_cat(self):
+        """Инвариантность: одна история, герои (кошка, лиса) дают ОДИНАКОВЫЙ
+        статус и одну связку ответа. Имя героя не должно влиять на логику.
+        (Диагноз: движок выводит факты верно для лисы, но ответный слой
+        падал на морфологии "ворону"->"ворон". Это чинено взятием
+        участников из thought.focus/target, а не из лемм вопроса.)"""
+        def ask_for(hero_nom, with_ins, seated_nom, ate_acc, q):
+            story = (f"{hero_nom} дружно жила с {with_ins} и весело с ней играла. "
+                     f"{hero_nom} разрабатывала ИИ и поделилась секретами проекта "
+                     f"с {with_ins}, просила никому не рассказывать. "
+                     f"В один день {hero_nom} видит, как {seated_nom} сидит у открытой "
+                     f"форточки и на всю улицу рассказывает детали проекта. "
+                     f"{hero_nom} разозлилась и сожрала {ate_acc}. " + q)
+            return simulate.ask(story)
+
+        cat = ask_for("Кошка", "канарейкой", "канарейка", "канарейку",
+                      "Почему кошка сожрала канарейку?")
+        fox = ask_for("Лиса", "вороной", "ворона", "ворону",
+                      "Почему лиса сожрала ворону?")
+
+        self.assertEqual(cat["answer_status"], "explained")
+        self.assertEqual(fox["answer_status"], "explained",
+                         "лиса обязана дать explained, как кошка")
+        # Инвариант: связка «предательство -> агрессия» у обоих героев.
+        # «как хищник» — данные-зависимо: только кошка IS_A->Хищник, у лисы
+        # такой способности в базе нет, и честный ответ её не добавляет.
+        for a in (cat["answer"], fox["answer"]):
+            self.assertIn("разболтала", a)   # (a) предательство
+            self.assertIn("агрессия", a)     # (b) агрессия из bad
+        # кошка в иерархии Хищник -> у неё есть «как хищник»
+        self.assertIn("хищник", cat["answer"].lower())
+        self.assertNotIn("хищник", fox["answer"].lower())
 
     def test_set_synapses_assign_cohabitation_family_and_divorce_values(self):
         cases = ((2101, 0, 50), (0, 4210, 180), (0, 4211, 20))

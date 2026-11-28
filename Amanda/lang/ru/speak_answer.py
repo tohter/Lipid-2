@@ -63,24 +63,30 @@ def _noun_acc(lemma: str) -> str:
 
 
 def _refusal(struct: Optional[dict], verb_lem: str, status: str) -> str:
-    """Честный отказ, когда причины движок не вывел.
-
-    БЕЗ «предала»/«разболтала» — по требованию контракта H1/H2/H3/H4.
+    """Честный отказ по причине (reason из struct). Все строки — здесь,
+    в lang/ru; движок вернул только ключ-причину. БЕЗ «предала»/«разболтала»
+    — по требованию контракта H1/H2/H3/H4.
     """
-    who = (struct or {}).get("who", "") or ""
-    what = (struct or {}).get("what", "") or ""
-    g = _gender_of(who)
-    ate = _verb_past(verb_lem or "сожрать", g)
-    who_n = _infl(who, ["nom"]) if who else ""
-    what_a = _noun_acc(what) if what else ""
-    act = f"{who_n} {ate} {what_a}".strip()
-    if status == "no_event":
+    s = (struct or {}).get("reason") or ""
+    if s == "no_question":
+        return "Нет вопроса."
+    if s == "no_participants":
+        return "В вопросе не нашлось двух участников из истории."
+    if s == "no_verb":
+        return "Не нашёл действия-глагола в вопросе."
+    if s == "no_event":
+        who = (struct or {}).get("who", "") or ""
+        what = (struct or {}).get("what", "") or ""
+        g = _gender_of(who)
+        ate = _verb_past(verb_lem or "сожрать", g)
+        who_n = _infl(who, ["nom"]) if who else ""
+        what_a = _noun_acc(what) if what else ""
+        act = f"{who_n} {ate} {what_a}".strip()
         base = (f"Не могу объяснить, почему {who_n} {ate} {what_a}: "
                 if act else "Не могу объяснить: ")
         return base + "в рассказе этого события не было."
     return ("Не могу объяснить причину: история рассказана, но я не вывел "
-            "ни предательства, ни накопленной злости, которые привели бы "
-            "к этому действию.")
+            "нарушенного доверия, которое привело бы к этому действию.")
 
 
 def speak_answer(struct: Optional[dict], verb_lem: str,
@@ -117,21 +123,28 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
                 % (who_n, ate, what_a, what, blabbed, secret,
                    trust_fall, close_note))
 
-    # КОМПЛЕКСНЫЙ: предательство -> агрессия -> способность хищника.
+    # КОМПЛЕКСНЫЙ: цепочка выведенных фактов в порядке журнала.
     if (struct or {}).get("type") == "composite":
-        b = struct.get("betrayal") or {}
-        bg = _gender_of(what)
-        blabbed = _verb_past("разболтать", bg)
+        facts = struct.get("facts") or []
         parts = []
-        if b:
-            parts.append("%s %s на всю улицу доверенный ей секрет"
-                         % (what, blabbed))
-        agg = struct.get("aggression") or {}
-        emo = agg.get("emotion", "агрессия")
-        if agg:
-            parts.append("%s разозлилась (%s)" % (who_n, emo))
-        if struct.get("ability"):
-            parts.append("как хищник, %s смогла %s" % (who_n, verb_lem or ""))
+        for f in facts:
+            kind = f.get("kind")
+            if kind == "knowledge":
+                # предательство: партнёр разгласил доверенный секрет
+                bg = _gender_of(what)
+                blabbed = _verb_past("разболтать", bg)
+                parts.append("%s %s на всю улицу доверенный ей секрет"
+                             % (what, blabbed))
+            elif kind == "emotion":
+                # эмоция, рождённая из числа bad (тип из карточки)
+                emo = f.get("emotion") or ""
+                parts.append("%s разозлилась (%s)" % (who_n, emo))
+            elif kind == "can_do":
+                # способность через класс-владельца из графа
+                via = f.get("via") or ""
+                action = f.get("action") or verb_lem or ""
+                parts.append("как %s, %s смогла %s"
+                             % (via, who_n, action))
         if not parts:
             return ("%s %s %s: движок вывел связку, но она пуста."
                     % (who_n, ate, what_a))
