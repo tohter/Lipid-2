@@ -67,12 +67,40 @@ def understand(text: str, base: Dict) -> List[dict]:
     key_box_words = set(base.get("key_box_words", []))  # секрет, тайна
     comm_verbs = set(base.get("comm_verbs", []))        # поделиться, рассказать...
     variants = base.get("variants", {}) # лемма-вариант -> каноническая лемма
+    mood_words = base.get("mood_words", {})  # наречие-настроение -> id (весело, грустно)
+    synonyms = base.get("synonyms", {})      # синоним -> канон.лемма (кошка/мурлыка)
+    parents = base.get("parents", {})        # категория -> [леммы-потомки] (птица/канарейка)
     events: List[dict] = []
+
+    # известные в истории сущности (леммы-субъекты) — для контекстного спуска
+    # «категория -> потомок» (птичка/птица -> единственная птица в рассказе).
+    known_lemmas = set()
+    for sent in split_sentences(text):
+        for t in _words(sent):
+            lem = _tag(t)["lemma"]
+            if lem in eid:
+                known_lemmas.add(lem)
+            elif synonyms.get(lem) in eid:
+                known_lemmas.add(synonyms[lem])
+
     def _canon(lem: str) -> str:
         """Сводит лемму к канонической из базы (видовые пары и т.п.)."""
         if lem in eid:
             return lem
         return variants.get(lem, lem)
+
+    def _resolve(lem: str) -> int:
+        """Лемма -> id сущности. Цепочка: прямой -> синоним -> категория.
+        Слово-родитель («птица») или его синоним («птичка») спускается к
+        единственному потомку среди известных в истории (канарейка); при
+        неоднозначности/отсутствии остаётся на категории или не распознаётся."""
+        canon = lem if lem in eid else synonyms.get(lem)
+        if canon not in eid:
+            return 0
+        kids = set(parents.get(canon, [])) & known_lemmas
+        if kids and len(kids) == 1:
+            return eid[list(kids)[0]]
+        return eid[canon]
 
     for sent in split_sentences(text):
         toks = [_tag(w) for w in _words(sent)]
@@ -84,16 +112,36 @@ def understand(text: str, base: Dict) -> List[dict]:
         if not verbs:
             continue                      # нет глагола — не событие
 
-        # ── для каждого глагола: субъект = ближайшее сущ. (им.) перед ним ────
-        negated = any(t["lemma"] in ("не", "никто", "ни", "никому")
-                      for t in toks)
+        # Отрицание должно относиться к конкретному глаголу, а не ко всему
+        # предложению. Маркеры передаются данными из базы.
+        negation_markers = set(base.get(
+            "negation_markers", {"не", "никто", "ни", "никому"}))
+        public_keywords = base.get("public_keywords", _PUBLIC_PREFIXES)
+        audience_id = int(any(k in sent.lower() for k in public_keywords))
 
+        # ── для каждого глагола: субъект = ближайшее сущ. (им.) перед ним ────
         # предмет доверия (по всему предложению): слово с key_box
         about = None
         for t in toks:
             if t["lemma"] in key_box_words:
                 about = t["lemma"]
                 break
+
+        # настроение (наречия-эмоции: весело/грустно) — привязка к СВОЕМУ
+        # глаголу, по одному разу. Наречие вешается на БЛИЖАЙШИЙ глагол:
+        # «жили дружно, играли весело» -> «весело» только к «играли».
+        # Наречие НЕ размазывается по всему предложению (иначе «жила» тоже
+        # получило бы +настроение за «весело», что противоречит модели: жить
+        # вместе влияет только на близость, а не на настроение).
+        verb_mood = {id(v): [] for v in verbs}
+        for t in toks:
+            if t["lemma"] not in mood_words:
+                continue
+            mi = toks.index(t)
+            # ближайший глагол по позиции токена
+            nearest = min(verbs,
+                          key=lambda v: abs(toks.index(v) - mi))
+            verb_mood[id(nearest)].append(mood_words[t["lemma"]])
 
         for v in verbs:
             vlem = v["lemma"]
@@ -102,6 +150,7 @@ def understand(text: str, base: Dict) -> List[dict]:
                 continue            # глагол вне базы — пропускаем
             vlem = canon
             vi = toks.index(v)
+            negated = vi > 0 and toks[vi - 1]["lemma"] in negation_markers
 
             # субъект: ВСЕ им. сущ. в им.падеже ПЕРЕД глаголом
             # (поддержка координации «и»: «кошка и канарейка жили» -> оба)
@@ -115,7 +164,8 @@ def understand(text: str, base: Dict) -> List[dict]:
                              for t in toks[pre_idxs[0]:pre_idxs[-1]])
             else:
                 joined = False
-            subjects = [p["lemma"] for p in anim_pre if p["lemma"] in eid]
+            subjects = [p["lemma"] for p in anim_pre
+                        if _resolve(p["lemma"])]  # синонимы и категории
             if not subjects:
                 continue            # субъект не знаем — не выдумываем
             if not joined:
@@ -168,12 +218,14 @@ def understand(text: str, base: Dict) -> List[dict]:
             # событие НА КАЖДОГО участника при координации «и»
             for subject in subjects:
                 ev = {
-                    "subject": eid.get(subject, 0),
+                    "subject": _resolve(subject),   # синоним/категория
                     "action": eid[vlem],
                     "verb_word": v["word"],  # сырая форма глагола
-                    "obj": eid.get(obj, 0) if obj else 0,
-                    "recipient": eid.get(recipient, 0) if recipient else 0,
+                    "obj": _resolve(obj) if obj else 0,
+                    "recipient": _resolve(recipient) if recipient else 0,
                     "about": eid.get(about, 0) if about else 0,
+                    "audience_id": audience_id,
+                    "mood": list(verb_mood.get(id(v), [])),
                     "text": sent,
                     "negated": negated,
                 }

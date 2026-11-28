@@ -5,6 +5,7 @@
       "id": 1001,
       "description": "хищное животное семейства кошачьих",
       "animated": true,
+      "synonyms": ["киска", "мурлыка"],
       "properties": [],
       "can_do": []
     },
@@ -12,6 +13,7 @@
       "id": 1002,
       "description": "небольшая певчая птица семейства вьюрковых",
       "animated": true,
+      "parent": "птица",
       "properties": [],
       "can_do": []
     },
@@ -1045,6 +1047,13 @@
       "kind": "class",
       "semantic": "animal",
       "animated": false
+    },
+    "птица": {
+      "id": 5104,
+      "kind": "class",
+      "semantic": "bird",
+      "animated": false,
+      "synonyms": ["птичка"]
     },
     "охотиться": {
       "id": 3140,
