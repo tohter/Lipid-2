@@ -1,0 +1,179 @@
+{
+  "_comment": "ДЕМО способностей: кошка может сожрать, потому что кошка — Хищник, а Хищник умеет сожрать. Изолированный эксперимент, НЕ используется в story-движке relations.",
+  "entities": {
+    "кошка": {
+      "id": 1001,
+      "kind": "agent",
+      "animated": true,
+      "can_do": [
+        "мурлыкать"
+      ]
+    },
+    "Хищник": {
+      "id": 5101,
+      "kind": "class",
+      "can_do": [
+        "охотиться",
+        "гнаться",
+        "убить",
+        "сожрать",
+        "проглотить",
+        "растерзать",
+        "задушить"
+      ]
+    },
+    "млекопитающее": {
+      "id": 5102,
+      "kind": "class",
+      "can_do": [
+        "кормить молоком"
+      ]
+    },
+    "животное": {
+      "id": 5103,
+      "kind": "class"
+    },
+    "эукариота": {
+      "id": 5104,
+      "kind": "class"
+    },
+    "охотиться": {
+      "id": 3110,
+      "kind": "action",
+      "semantic": "predation"
+    },
+    "гнаться": {
+      "id": 3127,
+      "kind": "action",
+      "semantic": "predation"
+    },
+    "убить": {
+      "id": 3130,
+      "kind": "action",
+      "semantic": "predation"
+    },
+    "сожрать": {
+      "id": 3104,
+      "kind": "action",
+      "semantic": "predation"
+    },
+    "проглотить": {
+      "id": 3131,
+      "kind": "action",
+      "semantic": "predation"
+    },
+    "растерзать": {
+      "id": 3132,
+      "kind": "action",
+      "semantic": "predation"
+    },
+    "задушить": {
+      "id": 3133,
+      "kind": "action",
+      "semantic": "predation"
+    },
+    "кормить молоком": {
+      "id": 3140,
+      "kind": "action",
+      "semantic": "feeding"
+    },
+    "мурлыкать": {
+      "id": 3141,
+      "kind": "action",
+      "semantic": "vocalization"
+    }
+  },
+  "synapses": [
+    {
+      "source": 1001,
+      "target": 5101,
+      "rel": "IS_A",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5101,
+      "target": 5102,
+      "rel": "IS_A",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5102,
+      "target": 5103,
+      "rel": "IS_A",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5103,
+      "target": 5104,
+      "rel": "IS_A",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5101,
+      "target": 3110,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5101,
+      "target": 3127,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5101,
+      "target": 3130,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5101,
+      "target": 3104,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5101,
+      "target": 3131,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5101,
+      "target": 3132,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5101,
+      "target": 3133,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5102,
+      "target": 3140,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 1001,
+      "target": 3141,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    }
+  ]
+}

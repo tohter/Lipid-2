@@ -117,6 +117,27 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
                 % (who_n, ate, what_a, what, blabbed, secret,
                    trust_fall, close_note))
 
+    # КОМПЛЕКСНЫЙ: предательство -> агрессия -> способность хищника.
+    if (struct or {}).get("type") == "composite":
+        b = struct.get("betrayal") or {}
+        bg = _gender_of(what)
+        blabbed = _verb_past("разболтать", bg)
+        parts = []
+        if b:
+            parts.append("%s %s на всю улицу доверенный ей секрет"
+                         % (what, blabbed))
+        agg = struct.get("aggression") or {}
+        emo = agg.get("emotion", "агрессия")
+        if agg:
+            parts.append("%s разозлилась (%s)" % (who_n, emo))
+        if struct.get("ability"):
+            parts.append("как хищник, %s смогла %s" % (who_n, verb_lem or ""))
+        if not parts:
+            return ("%s %s %s: движок вывел связку, но она пуста."
+                    % (who_n, ate, what_a))
+        return ("%s %s %s, потому что %s."
+                % (who_n, ate, what_a, "; ".join(parts)))
+
     # агрессия без явного предательства
     return ("%s %s %s: у неё накопилась сильная злость."
             % (who_n, ate, what_a))

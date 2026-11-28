@@ -1,0 +1,80 @@
+{
+  "_comment": "ДЕМО приоритета рассказа над базой: ромашка/дерево статически НЕ разумные существа, но в рассказе они связаны IS_A с «разумное существо» (динамический синапс с маркером 0x8000).",
+  "entities": {
+    "разумное существо": {
+      "id": 5201,
+      "kind": "class",
+      "can_do": [
+        "мыслить",
+        "разговаривать",
+        "понимать"
+      ]
+    },
+    "мыслить": {
+      "id": 3210,
+      "kind": "action",
+      "semantic": "cognition"
+    },
+    "разговаривать": {
+      "id": 3211,
+      "kind": "action",
+      "semantic": "communication"
+    },
+    "понимать": {
+      "id": 3212,
+      "kind": "action",
+      "semantic": "cognition"
+    },
+    "растения": {
+      "id": 5202,
+      "kind": "class"
+    },
+    "ромашка": {
+      "id": 5203,
+      "kind": "plant",
+      "animated": false
+    },
+    "дерево": {
+      "id": 5204,
+      "kind": "plant",
+      "animated": false
+    }
+  },
+  "synapses": [
+    {
+      "source": 5201,
+      "target": 3210,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5201,
+      "target": 3211,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5201,
+      "target": 3212,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5203,
+      "target": 5202,
+      "rel": "IS_A",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5204,
+      "target": 5202,
+      "rel": "IS_A",
+      "layer": "KINETIC",
+      "weight": 255
+    }
+  ]
+}

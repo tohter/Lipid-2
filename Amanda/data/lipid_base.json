@@ -1,524 +1,1483 @@
 {
- "_comment": "База Amanda. ЕДИНСТВЕННЫЙ источник данных. Учителя (или мы вручную) заполняют карточки сущностей и ящики. Ядро читает из бинарника .amnda (через компилятор). Вся дальнейшая работа — только в этом файле и в обработке запроса пользователя. Эксперимент «только данные» (2026-11-24): добавлены сущности/глаголы арены, код не менялся.",
- "entities": {
-  "кошка": {
-   "id": 1001,
-   "description": "хищное животное семейства кошачьих",
-   "animated": true,
-   "properties": [],
-   "can_do": []
-  },
-  "канарейка": {
-   "id": 1002,
-   "description": "небольшая певчая птица семейства вьюрковых",
-   "animated": true,
-   "properties": [],
-   "can_do": []
-  },
-  "лиса": {
-   "id": 1003,
-   "description": "хищное млекопитающее семейства псовых",
-   "animated": true,
-   "properties": [],
-   "can_do": []
-  },
-  "ворона": {
-   "id": 1004,
-   "description": "крупная птица семейства врановых",
-   "animated": true,
-   "properties": [],
-   "can_do": []
-  },
-  "барсук": {
-   "id": 1005,
-   "description": "хищное млекопитающее семейства куньих",
-   "animated": true,
-   "properties": [],
-   "can_do": []
-  },
-  "ёж": {
-   "id": 1006,
-   "description": "мелкое млекопитающее отряда насекомоядных",
-   "animated": true,
-   "properties": [],
-   "can_do": []
-  },
-  "жить": {
-   "id": 2101,
-   "kind": "action",
-   "semantic": "living",
-   "variants": [
-    "проживать"
-   ]
-  },
-  "играть": {
-   "id": 2102,
-   "kind": "action",
-   "semantic": "recreation",
-   "variants": [
-    "поиграть",
-    "сыграть"
-   ]
-  },
-  "разрабатывать": {
-   "id": 2103,
-   "kind": "action"
-  },
-  "поделиться": {
-   "id": 3101,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "делиться",
-    "поделилась",
-    "делилась"
-   ]
-  },
-  "рассказать": {
-   "id": 3102,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "рассказывать",
-    "рассказывал",
-    "рассказал",
-    "рассказывала"
-   ]
-  },
-  "просить": {
-   "id": 3103,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "попросить",
-    "просил",
-    "попросила"
-   ]
-  },
-  "сожрать": {
-   "id": 3104,
-   "kind": "action",
-   "semantic": "aggression",
-   "variants": [
-    "съесть",
-    "съела",
-    "съел"
-   ]
-  },
-  "разозлиться": {
-   "id": 3105,
-   "kind": "action",
-   "semantic": "emotion",
-   "variants": [
-    "разозлился",
-    "рассердиться",
-    "рассердилась",
-    "рассердился"
-   ]
-  },
-  "сидеть": {
-   "id": 3106,
-   "kind": "action",
-   "semantic": "motion",
-   "variants": [
-    "посидеть"
-   ]
-  },
-  "видеть": {
-   "id": 3107,
-   "kind": "action",
-   "semantic": "perception",
-   "variants": [
-    "увидеть",
-    "увидел"
-   ]
-  },
-  "доверить": {
-   "id": 3111,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "доверила",
-    "доверил",
-    "доверяла"
-   ]
-  },
-  "доверять": {
-   "id": 3112,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "доверяла",
-    "доверял"
-   ]
-  },
-  "вверить": {
-   "id": 3113,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "вверил"
-   ]
-  },
-  "раскрыть": {
-   "id": 3114,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "раскрыла",
-    "раскрывать",
-    "раскрывал"
-   ]
-  },
-  "объявить": {
-   "id": 3115,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "объявила",
-    "объявлять"
-   ]
-  },
-  "огласить": {
-   "id": 3116,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "огласила",
-    "оглашать"
-   ]
-  },
-  "пересказать": {
-   "id": 3117,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "пересказала",
-    "пересказал",
-    "пересказывать"
-   ]
-  },
-  "передать": {
-   "id": 3118,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "передавать",
-    "передала"
-   ]
-  },
-  "болтать": {
-   "id": 3119,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "болтать",
-    "болтала"
-   ]
-  },
-  "проболтаться": {
-   "id": 3120,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "проболтался",
-    "проболталась"
-   ]
-  },
-  "выдать": {
-   "id": 3121,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "выдавать",
-    "выдала"
-   ]
-  },
-  "разгласить": {
-   "id": 3122,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "разглашать",
-    "разгласила"
-   ]
-  },
-  "сообщить": {
-   "id": 3123,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "сообщила",
-    "сообщал"
-   ]
-  },
-  "шепнуть": {
-   "id": 3124,
-   "kind": "action",
-   "semantic": "communication",
-   "variants": [
-    "шепнула"
-   ]
-  },
-  "дружить": {
-   "id": 3125,
-   "kind": "action",
-   "semantic": "living",
-   "variants": [
-    "дружила",
-    "дружил"
-   ]
-  },
-  "видеться": {
-   "id": 3126,
-   "kind": "action",
-   "semantic": "living",
-   "variants": [
-    "виделись",
-    "виделась"
-   ]
-  },
-  "секрет": {
-   "id": 4201,
-   "key_box": "доверие"
-  },
-  "тайна": {
-   "id": 4204,
-   "key_box": "доверие"
-  },
-  "сведение": {
-   "id": 4205,
-   "key_box": "доверие",
-   "variants": [
-    "сведения",
-    "сведениями"
-   ]
-  },
-  "задумка": {
-   "id": 4206,
-   "key_box": "доверие"
-  },
-  "план": {
-   "id": 4207,
-   "key_box": "доверие"
-  },
-  "новость": {
-   "id": 4208,
-   "key_box": "доверие"
-  },
-  "проект": {
-   "id": 4202
-  },
-  "искусственный интеллект": {
-   "id": 4203
-  }
- },
- "boxes": {
-  "relations": {
-   "closeness": {
-    "initial": 0,
-    "factors": {
-     "жить": 50,
-     "играть": 50,
-     "дружить": 50,
-     "видеться": 40
+  "_comment": "База Amanda. ЕДИНСТВЕННЫЙ источник данных. Учителя (или мы вручную) заполняют карточки сущностей и ящики. Ядро читает из бинарника .amnda (через компилятор). Вся дальнейшая работа — только в этом файле и в обработке запроса пользователя. Эксперимент «только данные» (2026-11-24): добавлены сущности/глаголы арены, код не менялся.",
+  "entities": {
+    "кошка": {
+      "id": 1001,
+      "description": "хищное животное семейства кошачьих",
+      "animated": true,
+      "properties": [],
+      "can_do": []
     },
-    "actions": [
-     "жить",
-     "дружить",
-     "ужиться",
-     "видеться"
-    ]
-   },
-   "expectation": {
-    "request_actions": [
-     "просить"
-    ],
-    "negation_markers": [
-     "не",
-     "никому",
-     "никто",
-     "ни"
-    ],
-    "forbidden": [
-     "рассказывать",
-     "разболтать",
-     "раскрыть",
-     "говорить",
-     "болтать",
-     "передавать",
-     "выдавать",
-     "разглашать",
-     "хранить",
-     "скрывать"
-    ]
-   }
-  },
-  "доверие": {
-   "key_words": [
-    "секрет",
-    "тайна",
-    "сведения",
-    "задумка",
-    "план",
-    "новость"
-   ],
-   "scope": "pair",
-   "applies_to": {
-    "subject": [
-     "animate"
-    ],
-    "object": [
-     "animate"
-    ]
-   },
-   "initial": 0,
-   "raise": {
+    "канарейка": {
+      "id": 1002,
+      "description": "небольшая певчая птица семейства вьюрковых",
+      "animated": true,
+      "properties": [],
+      "can_do": []
+    },
+    "лиса": {
+      "id": 1003,
+      "description": "хищное млекопитающее семейства псовых",
+      "animated": true,
+      "properties": [],
+      "can_do": []
+    },
+    "ворона": {
+      "id": 1004,
+      "description": "крупная птица семейства врановых",
+      "animated": true,
+      "properties": [],
+      "can_do": []
+    },
+    "барсук": {
+      "id": 1005,
+      "description": "хищное млекопитающее семейства куньих",
+      "animated": true,
+      "properties": [],
+      "can_do": []
+    },
+    "ёж": {
+      "id": 1006,
+      "description": "мелкое млекопитающее отряда насекомоядных",
+      "animated": true,
+      "properties": [],
+      "can_do": []
+    },
+    "жить": {
+      "id": 2101,
+      "kind": "action",
+      "semantic": "living",
+      "variants": [
+        "проживать"
+      ]
+    },
+    "играть": {
+      "id": 2102,
+      "kind": "action",
+      "semantic": "recreation",
+      "variants": [
+        "поиграть",
+        "сыграть"
+      ]
+    },
+    "разрабатывать": {
+      "id": 2103,
+      "kind": "action"
+    },
     "поделиться": {
-     "step": 160,
-     "flag": "private"
-    },
-    "довериться": {
-     "step": 160,
-     "flag": "private"
+      "id": 3101,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "делиться",
+        "поделилась",
+        "делилась"
+      ]
     },
     "рассказать": {
-     "step": 100,
-     "flag": "private"
+      "id": 3102,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "рассказывать",
+        "рассказывал",
+        "рассказал",
+        "рассказывала"
+      ]
+    },
+    "просить": {
+      "id": 3103,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "попросить",
+        "просил",
+        "попросила"
+      ]
+    },
+    "сожрать": {
+      "id": 3104,
+      "kind": "action",
+      "semantic": "aggression",
+      "variants": [
+        "съесть",
+        "съела",
+        "съел"
+      ]
+    },
+    "разозлиться": {
+      "id": 3105,
+      "kind": "action",
+      "semantic": "emotion",
+      "variants": [
+        "разозлился",
+        "рассердиться",
+        "рассердилась",
+        "рассердился"
+      ]
+    },
+    "сидеть": {
+      "id": 3106,
+      "kind": "action",
+      "semantic": "motion",
+      "variants": [
+        "посидеть"
+      ]
+    },
+    "видеть": {
+      "id": 3107,
+      "kind": "action",
+      "semantic": "perception",
+      "variants": [
+        "увидеть",
+        "увидел"
+      ]
     },
     "доверить": {
-     "step": 160,
-     "flag": "private"
+      "id": 3111,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "доверила",
+        "доверил",
+        "доверяла"
+      ]
     },
     "доверять": {
-     "step": 160,
-     "flag": "private"
+      "id": 3112,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "доверяла",
+        "доверял"
+      ]
     },
     "вверить": {
-     "step": 160,
-     "flag": "private"
-    }
-   },
-   "betray": {
-    "разболтать": {
-     "step": -255,
-     "flag": "public"
-    },
-    "растрепать": {
-     "step": -255,
-     "flag": "public"
-    },
-    "рассказать": {
-     "step": -255,
-     "flag": "public"
+      "id": 3113,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "вверил"
+      ]
     },
     "раскрыть": {
-     "step": -255,
-     "flag": "public"
+      "id": 3114,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "раскрыла",
+        "раскрывать",
+        "раскрывал"
+      ]
     },
     "объявить": {
-     "step": -255,
-     "flag": "public"
+      "id": 3115,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "объявила",
+        "объявлять"
+      ]
     },
     "огласить": {
-     "step": -255,
-     "flag": "public"
+      "id": 3116,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "огласила",
+        "оглашать"
+      ]
     },
     "пересказать": {
-     "step": -255,
-     "flag": "public"
+      "id": 3117,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "пересказала",
+        "пересказал",
+        "пересказывать"
+      ]
     },
     "передать": {
-     "step": -255,
-     "flag": "public"
+      "id": 3118,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "передавать",
+        "передала"
+      ]
     },
     "болтать": {
-     "step": -255,
-     "flag": "public"
+      "id": 3119,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "болтать",
+        "болтала"
+      ]
     },
     "проболтаться": {
-     "step": -255,
-     "flag": "public"
+      "id": 3120,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "проболтался",
+        "проболталась"
+      ]
     },
     "выдать": {
-     "step": -255,
-     "flag": "public"
+      "id": 3121,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "выдавать",
+        "выдала"
+      ]
     },
     "разгласить": {
-     "step": -255,
-     "flag": "public"
+      "id": 3122,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "разглашать",
+        "разгласила"
+      ]
     },
     "сообщить": {
-     "step": -255,
-     "flag": "public"
+      "id": 3123,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "сообщила",
+        "сообщал"
+      ]
     },
     "шепнуть": {
-     "step": -255,
-     "flag": "public"
+      "id": 3124,
+      "kind": "action",
+      "semantic": "communication",
+      "variants": [
+        "шепнула"
+      ]
+    },
+    "дружить": {
+      "id": 3125,
+      "kind": "action",
+      "semantic": "living",
+      "variants": [
+        "дружила",
+        "дружил"
+      ]
+    },
+    "видеться": {
+      "id": 3126,
+      "kind": "action",
+      "semantic": "living",
+      "variants": [
+        "виделись",
+        "виделась"
+      ]
+    },
+    "секрет": {
+      "id": 4201,
+      "key_box": "доверие"
+    },
+    "тайна": {
+      "id": 4204,
+      "key_box": "доверие"
+    },
+    "сведение": {
+      "id": 4205,
+      "key_box": "доверие",
+      "variants": [
+        "сведения",
+        "сведениями"
+      ]
+    },
+    "задумка": {
+      "id": 4206,
+      "key_box": "доверие"
+    },
+    "план": {
+      "id": 4207,
+      "key_box": "доверие"
+    },
+    "новость": {
+      "id": 4208,
+      "key_box": "доверие"
+    },
+    "проект": {
+      "id": 4202
+    },
+    "искусственный интеллект": {
+      "id": 4203
+    },
+    "близость": {
+      "id": 9001,
+      "kind": "box",
+      "initial": 0,
+      "maximum": 255,
+      "box": true,
+      "activation_flags": [
+        "relations"
+      ],
+      "scope_fields": [
+        "owner",
+        "other"
+      ],
+      "scope_bindings": {
+        "owner": "question.focus_id",
+        "other": "question.target_id"
+      },
+      "source_field": "owner",
+      "target_field": "other",
+      "result_relation": "REL_CLOSENESS",
+      "synapses": [
+        {
+          "id": 9002,
+          "command": "set",
+          "weight": 50,
+          "match": {
+            "action_id": 2101,
+            "subject_role": "focus",
+            "partner_roles": [
+              "recipient",
+              "obj"
+            ],
+            "partner_role": "target",
+            "partner_animated": true
+          }
+        },
+        {
+          "id": 9003,
+          "command": "incr",
+          "weight": 50,
+          "match": {
+            "action_id": 2102,
+            "subject_role": "focus",
+            "partner_roles": [
+              "recipient",
+              "obj"
+            ],
+            "partner_role": "target",
+            "partner_animated": true
+          }
+        },
+        {
+          "id": 9004,
+          "command": "incr",
+          "weight": 50,
+          "match": {
+            "action_id": 3101,
+            "subject_role": "focus",
+            "partner_roles": [
+              "recipient",
+              "obj"
+            ],
+            "partner_role": "target",
+            "partner_animated": true,
+            "about_id": 4201
+          }
+        },
+        {
+          "id": 4210,
+          "command": "set",
+          "weight": 180,
+          "match": {
+            "about_id": 4210,
+            "subject_role": "focus",
+            "partner_roles": [
+              "recipient",
+              "obj"
+            ],
+            "partner_role": "target",
+            "partner_animated": true
+          }
+        },
+        {
+          "id": 4211,
+          "command": "set",
+          "weight": 20,
+          "match": {
+            "about_id": 4211,
+            "subject_role": "focus",
+            "partner_roles": [
+              "recipient",
+              "obj"
+            ],
+            "partner_role": "target",
+            "partner_animated": true
+          }
+        }
+      ],
+      "about_field": ""
+    },
+    "совместное проживание": {
+      "id": 9002,
+      "kind": "relation_factor"
+    },
+    "совместная игра": {
+      "id": 9003,
+      "kind": "relation_factor"
+    },
+    "обмен секретом": {
+      "id": 9004,
+      "kind": "relation_factor"
+    },
+    "довериться": {
+      "id": 9101,
+      "kind": "action",
+      "semantic": "communication"
+    },
+    "разболтать": {
+      "id": 9102,
+      "kind": "action",
+      "semantic": "communication"
+    },
+    "растрепать": {
+      "id": 9103,
+      "kind": "action",
+      "semantic": "communication"
+    },
+    "доверие": {
+      "id": 9005,
+      "kind": "box",
+      "initial": 0,
+      "maximum": 255,
+      "box": true,
+      "scope_fields": [
+        "owner",
+        "other",
+        "about"
+      ],
+      "scope_bindings": {
+        "owner": "question.focus_id",
+        "other": "question.target_id",
+        "about": "event.about"
+      },
+      "source_field": "owner",
+      "target_field": "other",
+      "about_field": "about",
+      "scope_inherit_about": true,
+      "result_relation": "REL_TRUST",
+      "synapses": [
+        {
+          "id": 9301,
+          "command": "incr",
+          "weight": 160,
+          "match": {
+            "action_id": 3101,
+            "audience_id": 0,
+            "subject_role": "focus",
+            "requires_active_box": true,
+            "requires_trigger_in_event": true,
+            "partner_roles": [
+              "recipient",
+              "obj"
+            ],
+            "partner_role": "target",
+            "partner_animated": true
+          }
+        },
+        {
+          "id": 9302,
+          "command": "incr",
+          "weight": 160,
+          "match": {
+            "action_id": 9101,
+            "audience_id": 0,
+            "subject_role": "focus",
+            "requires_active_box": true,
+            "requires_trigger_in_event": true,
+            "partner_roles": [
+              "recipient",
+              "obj"
+            ],
+            "partner_role": "target",
+            "partner_animated": true
+          }
+        },
+        {
+          "id": 9303,
+          "command": "incr",
+          "weight": 100,
+          "match": {
+            "action_id": 3102,
+            "audience_id": 0,
+            "subject_role": "focus",
+            "requires_active_box": true,
+            "requires_trigger_in_event": true,
+            "partner_roles": [
+              "recipient",
+              "obj"
+            ],
+            "partner_role": "target",
+            "partner_animated": true
+          }
+        },
+        {
+          "id": 9304,
+          "command": "incr",
+          "weight": 160,
+          "match": {
+            "action_id": 3111,
+            "audience_id": 0,
+            "subject_role": "focus",
+            "requires_active_box": true,
+            "requires_trigger_in_event": true,
+            "partner_roles": [
+              "recipient",
+              "obj"
+            ],
+            "partner_role": "target",
+            "partner_animated": true
+          }
+        },
+        {
+          "id": 9305,
+          "command": "incr",
+          "weight": 160,
+          "match": {
+            "action_id": 3112,
+            "audience_id": 0,
+            "subject_role": "focus",
+            "requires_active_box": true,
+            "requires_trigger_in_event": true,
+            "partner_roles": [
+              "recipient",
+              "obj"
+            ],
+            "partner_role": "target",
+            "partner_animated": true
+          }
+        },
+        {
+          "id": 9306,
+          "command": "incr",
+          "weight": 160,
+          "match": {
+            "action_id": 3113,
+            "audience_id": 0,
+            "subject_role": "focus",
+            "requires_active_box": true,
+            "requires_trigger_in_event": true,
+            "partner_roles": [
+              "recipient",
+              "obj"
+            ],
+            "partner_role": "target",
+            "partner_animated": true
+          }
+        },
+        {
+          "id": 9307,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 9102,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        },
+        {
+          "id": 9308,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 9103,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        },
+        {
+          "id": 9309,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 3102,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        },
+        {
+          "id": 9310,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 3114,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        },
+        {
+          "id": 9311,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 3115,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        },
+        {
+          "id": 9312,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 3116,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        },
+        {
+          "id": 9313,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 3117,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        },
+        {
+          "id": 9314,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 3118,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        },
+        {
+          "id": 9315,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 3119,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        },
+        {
+          "id": 9316,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 3120,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        },
+        {
+          "id": 9317,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 3121,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        },
+        {
+          "id": 9318,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 3122,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        },
+        {
+          "id": 9319,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 3123,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        },
+        {
+          "id": 9320,
+          "command": "decr",
+          "weight": 255,
+          "match": {
+            "action_id": 3124,
+            "audience_id": 1,
+            "subject_role": "target",
+            "requires_active_box": true
+          }
+        }
+      ],
+      "activation_flags": []
+    },
+    "фактор доверия усиление: поделиться": {
+      "id": 9301,
+      "kind": "event_factor"
+    },
+    "фактор доверия усиление: довериться": {
+      "id": 9302,
+      "kind": "event_factor"
+    },
+    "фактор доверия усиление: рассказать": {
+      "id": 9303,
+      "kind": "event_factor"
+    },
+    "фактор доверия усиление: доверить": {
+      "id": 9304,
+      "kind": "event_factor"
+    },
+    "фактор доверия усиление: доверять": {
+      "id": 9305,
+      "kind": "event_factor"
+    },
+    "фактор доверия усиление: вверить": {
+      "id": 9306,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: разболтать": {
+      "id": 9307,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: растрепать": {
+      "id": 9308,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: рассказать": {
+      "id": 9309,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: раскрыть": {
+      "id": 9310,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: объявить": {
+      "id": 9311,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: огласить": {
+      "id": 9312,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: пересказать": {
+      "id": 9313,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: передать": {
+      "id": 9314,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: болтать": {
+      "id": 9315,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: проболтаться": {
+      "id": 9316,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: выдать": {
+      "id": 9317,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: разгласить": {
+      "id": 9318,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: сообщить": {
+      "id": 9319,
+      "kind": "event_factor"
+    },
+    "фактор доверия ослабление: шепнуть": {
+      "id": 9320,
+      "kind": "event_factor"
+    },
+    "семья": {
+      "id": 4210,
+      "key_box": "relations"
+    },
+    "развод": {
+      "id": 4211,
+      "key_box": "relations"
+    },
+    "весело": {
+      "id": 9402,
+      "kind": "adverb",
+      "semantic": "mood"
+    },
+    "грустно": {
+      "id": 9403,
+      "kind": "adverb",
+      "semantic": "mood"
+    },
+    "предательство": {
+      "id": 9501,
+      "kind": "concept",
+      "semantic": "knowledge_concept",
+      "description": "нарушение доверия, вероломство",
+      "synonyms": [
+        "нарушение доверия",
+        "предательство"
+      ]
+    },
+    "emotions": {
+      "id": 9401,
+      "kind": "emotion",
+      "box": true,
+      "activation_flags": [],
+      "initial": 0,
+      "maximum": 255,
+      "scales": {
+        "good": [
+          {
+            "to": 0,
+            "word": "безразличие"
+          },
+          {
+            "to": 20,
+            "word": "легкая приязнь"
+          },
+          {
+            "to": 60,
+            "word": "радость"
+          },
+          {
+            "to": 100,
+            "word": "воодушевление"
+          },
+          {
+            "to": 150,
+            "word": "восторг"
+          },
+          {
+            "to": 220,
+            "word": "эйфория"
+          }
+        ],
+        "bad": [
+          {
+            "to": 0,
+            "word": "безразличие"
+          },
+          {
+            "to": 20,
+            "word": "лёгкое неудовольствие"
+          },
+          {
+            "to": 60,
+            "word": "раздражение"
+          },
+          {
+            "to": 100,
+            "word": "обида"
+          },
+          {
+            "to": 150,
+            "word": "злость"
+          },
+          {
+            "to": 220,
+            "word": "агрессия"
+          }
+        ]
+      },
+      "synapses": [
+        {
+          "id": 9410,
+          "match": {
+            "mood_word": 9402
+          },
+          "effect": {
+            "entity": "both",
+            "variable": "good",
+            "command": "incr"
+          },
+          "weight": 60
+        },
+        {
+          "id": 9411,
+          "match": {
+            "mood_word": 9403
+          },
+          "effect": {
+            "entity": "both",
+            "variable": "bad",
+            "command": "incr"
+          },
+          "weight": 60
+        },
+        {
+          "id": 9412,
+          "match": {
+            "is_increased": {
+              "box_id": 9005,
+              "on": "recipient"
+            }
+          },
+          "effect": {
+            "variable": "good",
+            "command": "incr"
+          },
+          "weight": 50
+        }
+      ],
+      "variables": [
+        "good",
+        "bad"
+      ]
+    },
+    "knowledge": {
+      "id": 9500,
+      "kind": "knowledge",
+      "box": true,
+      "activation_flags": [],
+      "initial": 0,
+      "maximum": 255,
+      "concepts": {
+        "partner_knows": 9502,
+        "violation": 9501
+      },
+      "expectation": {
+        "name": "keep_secret"
+      },
+      "emotion": {
+        "variable": "bad",
+        "bad_with_expectation": 230,
+        "bad_no_expectation": 180
+      },
+      "watches": 9005,
+      "roles": {
+        "holder": "owner",
+        "partner": "other",
+        "about": "about"
+      },
+      "observer_semantic": "perception",
+      "on_command": {
+        "incr": [
+          {
+            "kind": "expect_holder",
+            "concept": 9502,
+            "content_is": "about"
+          },
+          {
+            "kind": "partner_learns",
+            "content_is": "about"
+          }
+        ],
+        "decr": [
+          {
+            "kind": "holder_detects_violation",
+            "content": 9501,
+            "needs_observer": true
+          }
+        ]
+      }
+    },
+    "наорать": {
+      "id": 3134,
+      "kind": "action",
+      "semantic": "aggression"
+    },
+    "оскорбить": {
+      "id": 3135,
+      "kind": "action",
+      "semantic": "aggression"
+    },
+    "ударить": {
+      "id": 3136,
+      "kind": "action",
+      "semantic": "aggression"
+    },
+    "насилие": {
+      "id": 3137,
+      "kind": "action",
+      "semantic": "aggression"
+    },
+    "убить": {
+      "id": 3138,
+      "kind": "action",
+      "semantic": "aggression"
+    },
+    "агрессия": {
+      "id": 9420,
+      "kind": "emotion",
+      "semantic": "aggression"
+    },
+    "опасное поведение": {
+      "id": 9510,
+      "kind": "concept",
+      "semantic": "aggression_related"
+    },
+    "неадекватность": {
+      "id": 9511,
+      "kind": "concept",
+      "semantic": "aggression_related"
+    },
+    "Хищник": {
+      "id": 5101,
+      "kind": "class",
+      "semantic": "predator",
+      "animated": false
+    },
+    "млекопитающее": {
+      "id": 5102,
+      "kind": "class",
+      "semantic": "mammal",
+      "animated": false
+    },
+    "животное": {
+      "id": 5103,
+      "kind": "class",
+      "semantic": "animal",
+      "animated": false
+    },
+    "охотиться": {
+      "id": 3140,
+      "kind": "action",
+      "semantic": "hunting"
     }
-   }
   },
-  "агрессия": {
-   "betray_anger": 255,
-   "anger_threshold": 200,
-   "closeness_multiplier": true,
-   "aggressive_actions": {
-    "сожрать": {
-     "target_role": "object",
-     "anger_required": 200,
-     "reason": "betrayal"
+  "boxes": {
+    "relations": {
+      "closeness": {
+        "initial": 0,
+        "factors": {
+          "жить": 50,
+          "играть": 50,
+          "дружить": 50,
+          "видеться": 40
+        },
+        "actions": [
+          "жить",
+          "дружить",
+          "ужиться",
+          "видеться"
+        ]
+      },
+      "expectation": {
+        "request_actions": [
+          "просить"
+        ],
+        "negation_markers": [
+          "не",
+          "никому",
+          "никто",
+          "ни"
+        ],
+        "forbidden": [
+          "рассказывать",
+          "разболтать",
+          "раскрыть",
+          "говорить",
+          "болтать",
+          "передавать",
+          "выдавать",
+          "разглашать",
+          "хранить",
+          "скрывать"
+        ]
+      }
+    },
+    "доверие": {
+      "key_words": [
+        "секрет",
+        "тайна",
+        "сведения",
+        "задумка",
+        "план",
+        "новость"
+      ],
+      "scope": "pair",
+      "applies_to": {
+        "subject": [
+          "animate"
+        ],
+        "object": [
+          "animate"
+        ]
+      },
+      "initial": 0,
+      "raise": {
+        "поделиться": {
+          "step": 160,
+          "flag": "private"
+        },
+        "довериться": {
+          "step": 160,
+          "flag": "private"
+        },
+        "рассказать": {
+          "step": 100,
+          "flag": "private"
+        },
+        "доверить": {
+          "step": 160,
+          "flag": "private"
+        },
+        "доверять": {
+          "step": 160,
+          "flag": "private"
+        },
+        "вверить": {
+          "step": 160,
+          "flag": "private"
+        }
+      },
+      "betray": {
+        "разболтать": {
+          "step": -255,
+          "flag": "public"
+        },
+        "растрепать": {
+          "step": -255,
+          "flag": "public"
+        },
+        "рассказать": {
+          "step": -255,
+          "flag": "public"
+        },
+        "раскрыть": {
+          "step": -255,
+          "flag": "public"
+        },
+        "объявить": {
+          "step": -255,
+          "flag": "public"
+        },
+        "огласить": {
+          "step": -255,
+          "flag": "public"
+        },
+        "пересказать": {
+          "step": -255,
+          "flag": "public"
+        },
+        "передать": {
+          "step": -255,
+          "flag": "public"
+        },
+        "болтать": {
+          "step": -255,
+          "flag": "public"
+        },
+        "проболтаться": {
+          "step": -255,
+          "flag": "public"
+        },
+        "выдать": {
+          "step": -255,
+          "flag": "public"
+        },
+        "разгласить": {
+          "step": -255,
+          "flag": "public"
+        },
+        "сообщить": {
+          "step": -255,
+          "flag": "public"
+        },
+        "шепнуть": {
+          "step": -255,
+          "flag": "public"
+        }
+      }
+    },
+    "агрессия": {
+      "betray_anger": 255,
+      "anger_threshold": 200,
+      "closeness_multiplier": true,
+      "aggressive_actions": {
+        "сожрать": {
+          "target_role": "object",
+          "anger_required": 200,
+          "reason": "betrayal"
+        }
+      }
+    },
+    "emotions": {
+      "id": 9401,
+      "kind": "emotion",
+      "initial": 0,
+      "maximum": 255,
+      "scales": {
+        "good": [
+          {
+            "to": 0,
+            "word": "безразличие"
+          },
+          {
+            "to": 20,
+            "word": "легкая приязнь"
+          },
+          {
+            "to": 60,
+            "word": "радость"
+          },
+          {
+            "to": 100,
+            "word": "воодушевление"
+          },
+          {
+            "to": 150,
+            "word": "восторг"
+          },
+          {
+            "to": 220,
+            "word": "эйфория"
+          }
+        ],
+        "bad": [
+          {
+            "to": 0,
+            "word": "безразличие"
+          },
+          {
+            "to": 20,
+            "word": "лёгкое неудовольствие"
+          },
+          {
+            "to": 60,
+            "word": "раздражение"
+          },
+          {
+            "to": 100,
+            "word": "обида"
+          },
+          {
+            "to": 150,
+            "word": "злость"
+          },
+          {
+            "to": 220,
+            "word": "агрессия"
+          }
+        ]
+      },
+      "synapses": [
+        {
+          "id": 9410,
+          "match": {
+            "mood_word": 9402
+          },
+          "effect": {
+            "entity": "both",
+            "variable": "good",
+            "command": "incr"
+          },
+          "weight": 60
+        },
+        {
+          "id": 9411,
+          "match": {
+            "mood_word": 9403
+          },
+          "effect": {
+            "entity": "both",
+            "variable": "bad",
+            "command": "incr"
+          },
+          "weight": 60
+        }
+      ]
     }
-   }
-  }
- },
- "triggers": [
-  {
-   "name": "relations",
-   "activate": ">=2 animated"
   },
-  {
-   "name": "trust",
-   "activate": "word.key_box == 'доверие'"
-  }
- ],
- "publicity": {
-  "public": {
-   "keywords": [
-    "на всю улицу",
-    "всем подряд",
-    "всему народу",
-    "на всю ивановскую",
-    "всем",
-    "все",
-    "на улицу",
-    "во дворе",
-    "на дворе",
-    "всей толпе",
-    "всем прохожим",
-    "всей компании",
-    "на общем собрании",
-    "на собрании",
-    "на площади",
-    "всему двору",
-    "на всю ивановскую",
-    "открыто",
-    "вслух"
-   ],
-   "audience": "публика"
+  "triggers": [
+    {
+      "name": "relations",
+      "activate": ">=2 animated"
+    },
+    {
+      "name": "trust",
+      "activate": "word.key_box == 'доверие'"
+    }
+  ],
+  "publicity": {
+    "public": {
+      "keywords": [
+        "на всю улицу",
+        "всем подряд",
+        "всему народу",
+        "на всю ивановскую",
+        "всем",
+        "все",
+        "на улицу",
+        "во дворе",
+        "на дворе",
+        "всей толпе",
+        "всем прохожим",
+        "всей компании",
+        "на общем собрании",
+        "на собрании",
+        "на площади",
+        "всему двору",
+        "на всю ивановскую",
+        "открыто",
+        "вслух"
+      ],
+      "audience": "публика"
+    },
+    "private": {
+      "keywords": [
+        "по секрету",
+        "шепотом",
+        "только тебе",
+        "никому",
+        "наедине",
+        "одной близкой подруге",
+        "одной соседке",
+        "знакомым",
+        "друзьям",
+        "подруге"
+      ]
+    }
   },
-  "private": {
-   "keywords": [
-    "по секрету",
-    "шепотом",
-    "только тебе",
-    "никому",
-    "наедине",
-    "одной близкой подруге",
-    "одной соседке",
-    "знакомым",
-    "друзьям",
-    "подруге"
-   ]
-  }
- }
+  "synapses": [
+    {
+      "source": 4201,
+      "target": 9005,
+      "rel": "ACTIVATES",
+      "layer": "SEMIOTIC",
+      "weight": 0
+    },
+    {
+      "source": 4204,
+      "target": 9005,
+      "rel": "ACTIVATES",
+      "layer": "SEMIOTIC",
+      "weight": 0
+    },
+    {
+      "source": 4205,
+      "target": 9005,
+      "rel": "ACTIVATES",
+      "layer": "SEMIOTIC",
+      "weight": 0
+    },
+    {
+      "source": 4206,
+      "target": 9005,
+      "rel": "ACTIVATES",
+      "layer": "SEMIOTIC",
+      "weight": 0
+    },
+    {
+      "source": 4207,
+      "target": 9005,
+      "rel": "ACTIVATES",
+      "layer": "SEMIOTIC",
+      "weight": 0
+    },
+    {
+      "source": 4208,
+      "target": 9005,
+      "rel": "ACTIVATES",
+      "layer": "SEMIOTIC",
+      "weight": 0
+    },
+    {
+      "source": 9420,
+      "target": 3104,
+      "rel": "REL_AGGRESSION",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 9420,
+      "target": 3134,
+      "rel": "REL_AGGRESSION",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 9420,
+      "target": 3135,
+      "rel": "REL_AGGRESSION",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 9420,
+      "target": 3136,
+      "rel": "REL_AGGRESSION",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 9420,
+      "target": 3137,
+      "rel": "REL_AGGRESSION",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 9420,
+      "target": 3138,
+      "rel": "REL_AGGRESSION",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 9420,
+      "target": 9510,
+      "rel": "CAUSES",
+      "layer": "SEMIOTIC",
+      "weight": 180
+    },
+    {
+      "source": 9420,
+      "target": 9511,
+      "rel": "CAUSES",
+      "layer": "SEMIOTIC",
+      "weight": 180
+    },
+    {
+      "source": 1001,
+      "target": 5101,
+      "rel": "IS_A",
+      "layer": "SEMIOTIC",
+      "weight": 255
+    },
+    {
+      "source": 5101,
+      "target": 5102,
+      "rel": "IS_A",
+      "layer": "SEMIOTIC",
+      "weight": 255
+    },
+    {
+      "source": 5102,
+      "target": 5103,
+      "rel": "IS_A",
+      "layer": "SEMIOTIC",
+      "weight": 255
+    },
+    {
+      "source": 5101,
+      "target": 3104,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    },
+    {
+      "source": 5101,
+      "target": 3140,
+      "rel": "REL_CAN_DO",
+      "layer": "KINETIC",
+      "weight": 255
+    }
+  ]
 }
