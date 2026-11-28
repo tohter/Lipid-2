@@ -16,6 +16,7 @@ lang/ru/speak_answer.py — ГОВОРИЛКА Amanda (русский слой).
 Выход: человеческое русское предложение-объяснение.
 """
 from typing import Optional
+import random
 
 from pymorphy3 import MorphAnalyzer
 
@@ -62,6 +63,18 @@ def _noun_acc(lemma: str) -> str:
     return _infl(lemma, ["acc", "sg"])
 
 
+def _pick_name(canon: str, entities: Optional[dict]) -> str:
+    """Канон.лемма -> случайное имя для ответа: сам канон или один из его
+    синонимов (данные-управляемо, язык живёт здесь). Если у сущности нет
+    синонимов — возвращаем канон. Род/падеж потом инлектятся от выбранного
+    имени, но согласование глагола ведётся от канона (см. speak_answer)."""
+    if not canon or not entities:
+        return canon
+    meta = entities.get(canon) or {}
+    pool = [canon] + list(meta.get("synonyms", []) or [])
+    return random.choice(pool)
+
+
 def _refusal(struct: Optional[dict], verb_lem: str, status: str) -> str:
     """Честный отказ по причине (reason из struct). Все строки — здесь,
     в lang/ru; движок вернул только ключ-причину. БЕЗ «предала»/«разболтала»
@@ -90,15 +103,16 @@ def _refusal(struct: Optional[dict], verb_lem: str, status: str) -> str:
 
 
 def speak_answer(struct: Optional[dict], verb_lem: str,
-                 status: str = "explained") -> str:
+                 status: str = "explained",
+                 entities: Optional[dict] = None) -> str:
     """Собрать объяснение «почему who VERB what» человеческим текстом.
 
     struct   — структура из engine.answer_why:
                {type:'betrayal', who, what, about, old_trust, closeness}
                либо {type:'aggression', bad, anger_threshold}, либо None.
     verb_lem — глагол из вопроса/события (например «сожрать»), НЕ зашит.
-    status   — 'explained' | 'no_reason' | 'no_event' — статус честного
-               ответа из simulate.ask.
+    status   — 'explained' | 'no_reason' | 'no_event'.
+    entities — карточки сущностей (для рандомного выбора синонима).
     """
     if status in ("no_reason", "no_event"):
         return _refusal(struct, verb_lem, status)
@@ -106,8 +120,10 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
     what = (struct or {}).get("what", "") or ""
     g = _gender_of(who)               # род агрессора (кошка -> femn)
     ate = _verb_past(verb_lem or "сожрать", g)  # сожрал / сожрала
-    who_n = _infl(who, ["nom"])
-    what_a = _noun_acc(what)          # канарейка -> канарейку
+    # имена ответа: рандомно из [канон] + синонимы (род глагола — от канона)
+    who_n = _infl(_pick_name(who, entities), ["nom"])
+    what_disp = _pick_name(what, entities)
+    what_a = _noun_acc(what_disp)     # канарейка -> канарейку
 
     if (struct or {}).get("type") == "betrayal":
         bg = _gender_of(what)         # род предателя (канарейка -> femn)
@@ -120,7 +136,7 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
                       if struct.get("closeness") else "")
         return ("%s %s %s, потому что %s %s на всю улицу "
                 "доверенный ей %s.%s%s"
-                % (who_n, ate, what_a, what, blabbed, secret,
+                % (who_n, ate, what_a, what_disp, blabbed, secret,
                    trust_fall, close_note))
 
     # КОМПЛЕКСНЫЙ: цепочка выведенных фактов в порядке журнала.
@@ -134,17 +150,17 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
                 bg = _gender_of(what)
                 blabbed = _verb_past("разболтать", bg)
                 parts.append("%s %s на всю улицу доверенный ей секрет"
-                             % (what, blabbed))
+                             % (what_disp, blabbed))
             elif kind == "emotion":
                 # эмоция, рождённая из числа bad (тип из карточки)
                 emo = f.get("emotion") or ""
                 parts.append("%s разозлилась (%s)" % (who_n, emo))
             elif kind == "can_do":
                 # способность через класс-владельца из графа
-                via = f.get("via") or ""
+                via_disp = _pick_name(f.get("via") or "", entities)
                 action = f.get("action") or verb_lem or ""
                 parts.append("как %s, %s смогла %s"
-                             % (via, who_n, action))
+                             % (via_disp, who_n, action))
         if not parts:
             return ("%s %s %s: движок вывел связку, но она пуста."
                     % (who_n, ate, what_a))

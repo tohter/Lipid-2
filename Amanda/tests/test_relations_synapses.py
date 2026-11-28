@@ -136,8 +136,11 @@ class TestBoxSynapseInterpreter(unittest.TestCase):
         # ответ тот же, что с обычными именами
         self.assertEqual(result["answer_status"], "explained")
         self.assertIn("канарейка разболтала", result["answer"])
-        self.assertIn("кошка разозлилась", result["answer"])
-        self.assertIn("как Хищник", result["answer"])
+        # имя кошки рандомно (кошка/мурлыка/киска) — проверяем по набору
+        self.assertTrue(any(n in result["answer"] for n in
+                            ("кошка разозлилась", "мурлыка разозлилась",
+                             "киска разозлилась")), result["answer"])
+        self.assertIn("хищник", result["answer"].lower())
 
     def test_set_synapses_assign_cohabitation_family_and_divorce_values(self):
         cases = ((2101, 0, 50), (0, 4210, 180), (0, 4211, 20))

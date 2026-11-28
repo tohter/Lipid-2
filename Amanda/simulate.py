@@ -115,7 +115,8 @@ def ask(text: str) -> dict:
     # структурный ответ движка -> русский текст только в говорилке
     if isinstance(answer, dict):
         from lang.ru.speak_answer import speak_answer
-        answer = speak_answer(answer, answer.get("verb", ""), status)
+        answer = speak_answer(answer, answer.get("verb", ""), status,
+                              entities=entities)
     return {
         "history": history,
         "question": questions[0] if questions else "",
