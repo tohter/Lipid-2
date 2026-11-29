@@ -14,6 +14,17 @@ from typing import Dict, List, Optional, Set
 from .graph import Graph
 
 
+import re
+
+
+_TAG_RE = re.compile(r"\[\[[^]]+]]|\[[^]]+]")
+
+
+def _strip_word_tags(word: str) -> str:
+    """Снять квадратно-скобочные теги ([slang], [[fem]]) со строки синонима."""
+    return _TAG_RE.sub("", str(word)).strip()
+
+
 class BaseContext:
     """Метаданные базы: лемма<->id, одушевлённые, подписи, контекст понималки."""
 
@@ -24,6 +35,8 @@ class BaseContext:
         self.lemma: Dict[int, str] = {} # id -> лемма
         self.animated: Set[int] = set()
         self.key_box: Dict[int, str] = {}     # id слова -> имя ящика
+        self.attribute_of: Dict[int, int] = {}  # id атрибута -> id носителя
+        self.boxes_by_name: Dict[str, int] = {} # имя ящика(вкл key_box) -> id
         self._build()
 
     @classmethod
@@ -49,6 +62,26 @@ class BaseContext:
                 self.animated.add(eid)
             if meta.get("key_box"):
                 self.key_box[eid] = meta["key_box"]
+            ao = meta.get("attribute_of")
+            if ao:
+                self.attribute_of[eid] = int(self.base["entities"][ao]["id"])
+        for lem, meta in self.base["entities"].items():
+            if not isinstance(meta, dict) or meta.get("kind") != "rules":
+                continue
+            bid = int(meta["id"])
+            self.boxes_by_name[lem] = bid
+            kb = meta.get("key_box")
+            if kb:
+                self.boxes_by_name[kb] = bid
+        # вариант -> канон (поехать -> ехать) из данных; не синонимы
+        self.variants: Dict[str, str] = {}
+        for lem, meta in self.base.get("entities", {}).items():
+            for variant in meta.get("variants", []) or []:
+                self.variants[variant.lower()] = lem
+
+    def canon_of(self, lemma: str) -> str:
+        """Лемма -> канон (с учётом вариантов из данных)."""
+        return self.variants.get(lemma, lemma)
 
     def label(self, eid: int) -> str:
         """id -> лемма (для подписей; пустая строка, если нет)."""
@@ -67,11 +100,13 @@ class BaseContext:
         for lem, meta in self.base["entities"].items():
             for variant in meta.get("variants", []):
                 variants[variant] = lem
-        # синонимы: имя-синоним -> каноническая лемма (данные-управляемо)
+        # синонимы: имя-синоним -> каноническая лемма (данные-управляемо).
+        # Теги [slang]/[[fem]] в строках данных снимаем: они для говорилки
+        # (выбор по тону/роду), а не для резолва слов.
         synonyms = {}
         for lem, meta in self.base["entities"].items():
             for syn in meta.get("synonyms", []):
-                synonyms[syn] = lem
+                synonyms[_strip_word_tags(syn).lower()] = lem
         # родительский признак: категория -> [леммы-потомки] из поля parent
         parents = {}
         for lem, meta in self.base["entities"].items():
@@ -87,9 +122,24 @@ class BaseContext:
         mood_words = {lem: int(meta["id"]) for lem, meta in
                       self.base["entities"].items()
                       if meta.get("semantic") == "mood" and meta.get("id")}
+        # атрибуты-прилагательные: kind == "attribute" (цвета светофора)
+        attribute_words = {lem: int(meta["id"]) for lem, meta in
+                           self.base["entities"].items()
+                           if meta.get("kind") == "attribute" and meta.get("id")}
+        # родственные действия (не синонимы): поле relate, «значение где-то рядом»
+        relate = {}
+        for lem, meta in self.base["entities"].items():
+            for rl in meta.get("relate", []):
+                relate.setdefault(lem, []).append(rl)
         return {"eid": eid, "key_box_words": key_box_words,
                 "comm_verbs": comm_verbs, "variants": variants,
                 "synonyms": synonyms, "parents": parents,
                 "negation_markers": negation_markers,
                 "public_keywords": public_keywords,
-                "mood_words": mood_words}
+                "mood_words": mood_words,
+                "attribute_words": attribute_words,
+                "relate": relate,
+                "attribute_of": dict(self.attribute_of),
+                "boxes_by_name": dict(self.boxes_by_name),
+                "key_box": dict(self.key_box),
+                "lemma": dict(self.lemma)}

@@ -33,6 +33,14 @@ _VERB_POS = {"VERB", "INFN", "PRTF", "GRND", "PRTS"}
 _NOUN_POS = {"NOUN", "NPRO", "Name"}
 _ANIM_CASES = {"nomn", "gent", "datv", "accs", "ablt"}
 
+# личные местоимения: лемма -> (род, число). «они» — число, род не важен.
+_PRONOUNS = {
+    "он": ("masc", "sing"),
+    "она": ("femn", "sing"),
+    "оно": ("neut", "sing"),
+    "они": (None, "plur"),
+}
+
 
 def _tag(word: str) -> dict:
     t = _MORPH.parse(word)[0]
@@ -70,6 +78,7 @@ def understand(text: str, base: Dict) -> List[dict]:
     mood_words = base.get("mood_words", {})  # наречие-настроение -> id (весело, грустно)
     synonyms = base.get("synonyms", {})      # синоним -> канон.лемма (кошка/мурлыка)
     parents = base.get("parents", {})        # категория -> [леммы-потомки] (птица/канарейка)
+    attributes = base.get("attribute_words", {})  # прилагательное-атрибут -> id (красный/зелёный)
     events: List[dict] = []
 
     # известные в истории сущности (леммы-субъекты) — для контекстного спуска
@@ -125,6 +134,14 @@ def understand(text: str, base: Dict) -> List[dict]:
         for t in toks:
             if t["lemma"] in key_box_words:
                 about = t["lemma"]
+                break
+
+        # атрибут-прилагательное (цвет светофора): из данных kind=='attribute'.
+        # Берём первый из слов-атрибутов в предложении (красный/зелёный/жёлтый).
+        attribute = None
+        for t in toks:
+            if t["lemma"] in attributes:
+                attribute = t["lemma"]
                 break
 
         # настроение (наречия-эмоции: весело/грустно) — привязка к СВОЕМУ
@@ -224,6 +241,7 @@ def understand(text: str, base: Dict) -> List[dict]:
                     "obj": _resolve(obj) if obj else 0,
                     "recipient": _resolve(recipient) if recipient else 0,
                     "about": eid.get(about, 0) if about else 0,
+                    "attribute": eid.get(attribute, 0) if attribute else 0,
                     "audience_id": audience_id,
                     "mood": list(verb_mood.get(id(v), [])),
                     "text": sent,
@@ -242,3 +260,145 @@ def is_public(text: str) -> bool:
 def lemmas_of(text: str) -> set:
     """Множество лемм всех слов текста (для вопроса/запроса)."""
     return {_tag(w)["lemma"] for w in _words(text) if _tag(w)["lemma"]}
+
+
+# ── явная анафора: местоимение в вопросе -> сущность истории ───────────
+def resolve_anaphora(question: str, history_events: list,
+                     animated_ids: set, label, eid=None, canon_of=None) -> tuple:
+    """Местоимение «он/она/оно/они» в вопросе -> id сущности истории.
+
+    Принцип: «он» — это тот, кто совершил действие, о котором спрашивают.
+    1) находим в вопросе личное местоимение (он/она/оно/они);
+    2) находим глагол-действие вопроса (вариант->канон через canon_of);
+    3) кандидаты = участники ИСТОРИИ того же действия (subject/recipient/obj
+       событий с таким action) — не обязательно анимированные;
+    4) если кандидатов несколько — сужаем по роду+числу местоимения.
+    Ровно один кандидат -> резолвим. Неоднозначность/нет -> честный отказ
+    (0, False): «ложная связь хуже отсутствующей». Нет местоимения ->
+    (0, True): резолвинг не требуется. Это языковой слой; ядро слов не знает.
+    """
+    if not question or not history_events:
+        return 0, True
+    # глагол-действие вопроса (первый глагол, вариант -> канон)
+    q_lemma = None
+    if canon_of is not None:
+        for w in _words(question):
+            tag = _tag(w)
+            if tag["pos"] in _VERB_POS:
+                q_lemma = canon_of(tag["lemma"])
+                break
+    for t in _words(question):
+        tag = _tag(t)
+        if tag["pos"] != "NPRO" or tag["lemma"] not in _PRONOUNS:
+            continue
+        want_g, want_n = _PRONOUNS[tag["lemma"]]
+        cands = set()
+        for ev in history_events:
+            # событие с тем же действием -> участники
+            same_action = (q_lemma is None or
+                           (canon_of is not None
+                            and ev.get("action")
+                            and eid
+                            and canon_of(label(int(ev["action"]))) == q_lemma))
+            if not same_action:
+                continue
+            for key in ("subject", "recipient", "obj"):
+                pid = int(ev.get(key) or 0)
+                if not pid:
+                    continue
+                p = _MORPH.parse(label(pid))[0]
+                if (p.tag.number == want_n
+                        and (want_g is None or p.tag.gender == want_g)):
+                    cands.add(pid)
+        # без глагола действия в вопросе — ищем по роду/числу среди участников
+        if not cands and q_lemma is None:
+            for ev in history_events:
+                for key in ("subject", "recipient", "obj"):
+                    pid = int(ev.get(key) or 0)
+                    if not pid:
+                        continue
+                    p = _MORPH.parse(label(pid))[0]
+                    if (p.tag.number == want_n
+                            and (want_g is None or p.tag.gender == want_g)):
+                        cands.add(pid)
+        if len(cands) == 1:
+            return list(cands)[0], True
+        if cands:
+            return 0, False            # неоднозначно
+        return 0, False                # нет кандидата
+    return 0, True                # нет личного местоимения в вопросе
+
+
+# ── близость действий по relate: «значение где-то рядом», не синонимы ──
+def resolve_action_relate(vlem: str, relate: dict, eid: dict) -> Optional[str]:
+    """Если лемма-глагол — не прямое действие, но упомянута в поле relate
+    какого-то действия, вернуть канон того действия (семантическая близость:
+    вопрос про «приближаться», а в базе действие «подъехать»).
+
+    Это языковой слой: ядро не знает слов, близость описана данными (relate),
+    а не в движке. Не найдено -> None (честно, без угадывания).
+    """
+    if vlem in eid:
+        return vlem                      # уже прямое действие
+    for action, rels in (relate or {}).items():
+        if vlem in (rels or []):
+            return action
+    return None
+
+
+
+def whats_going_on(subject_id: int, attribute_id: int,
+                   ctx) -> Optional[int]:
+    """Глубокий синаптический поиск «что происходит» в думалке.
+
+    Прямой поиск (по synapses ящика) не нашёл правило — включаем глубокий:
+    две НЕЗАВИСИМЫЕ цепочки должны ВСТРЕТИТЬСЯ на одном ящике:
+
+      Цепочка A (субъект-деятель):
+          субъект -> parent -> предок-класс -> relate -> имя ящика
+      Цепочка B (атрибут):
+          атрибут -> attribute_of -> носитель -> key_box -> имя ящика
+
+    Совпадение обеих цепочек на одном id ящика = подтверждённая связь.
+    Возвращаем id ящика, иначе None (честно, без угадывания).
+
+    В перспективе: вытаскивать ВСЕ совпадения, не одно.
+    """
+    if not subject_id or not attribute_id:
+        return None
+    c = ctx.ctx()
+    eid = c.get("eid", {})
+    lemma = c.get("lemma", {})
+    entities = ctx.base.get("entities", {})
+    relate = c.get("relate", {})
+    attribute_of = c.get("attribute_of", {})
+    key_box = c.get("key_box", {})
+    boxes = c.get("boxes_by_name", {})
+
+    # ---- Цепочка A: субъект -> parent -> предок -> relate -> ящик ----
+    chain_a = set()
+    cur_lem = lemma.get(subject_id)
+    seen = set()
+    while cur_lem and cur_lem not in seen:
+        seen.add(cur_lem)
+        for rl in (relate.get(cur_lem) or []):
+            bid = boxes.get(rl)
+            if bid:
+                chain_a.add(bid)
+        meta = entities.get(cur_lem) or {}
+        cur_lem = meta.get("parent")     # поднимаемся к предку-классу
+
+    # ---- Цепочка B: атрибут -> attribute_of -> носитель -> key_box ----
+    chain_b = set()
+    holder = attribute_of.get(attribute_id)
+    if holder:
+        kb = key_box.get(holder)
+        if kb:
+            bid = boxes.get(kb)
+            if bid:
+                chain_b.add(bid)
+
+    hit = chain_a & chain_b
+    if not hit:
+        return None
+    return min(hit)                      # один общий ящик (сейчас один)

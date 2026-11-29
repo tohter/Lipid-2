@@ -19,40 +19,115 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 import simulate
+from engine.meta import BaseContext
+
+# один раз компилируем базу для подписей (леммы<->id, ящики)
+_GRAPH = None
+_CTX = None
+
+
+def _graph():
+    global _GRAPH
+    if _GRAPH is None:
+        _GRAPH = simulate._build_graph()
+    return _GRAPH
+
+
+def _ctx():
+    global _CTX
+    if _CTX is None:
+        _CTX = BaseContext(_graph())
+    return _CTX
+
+
+def _box_label(box_id: int) -> str:
+    """Лемма-подпись ящика (или id), для читаемости отчёта."""
+    for lem, meta in _ctx().base.get("entities", {}).items():
+        if isinstance(meta, dict) and int(meta.get("id", 0)) == box_id:
+            return lem
+    return str(box_id)
+
+
+def _box_states(r: dict) -> list:
+    """Текущие состояния ящиков из thought: (label, value, scope)."""
+    out = []
+    for s in r.get("thought", {}).get("box_states", []):
+        lab = _box_label(int(s.get("box_id", 0)))
+        scope = " / ".join(f"{k}={v}" for k, v in
+                            s.get("scope", {}).items())
+        out.append(f"  • {lab}[{s.get('box_id')}] = {s.get('value')}"
+                   + (f"  ({scope})" if scope else ""))
+    return out
+
+
+def _emotions(r: dict) -> list:
+    """Эмоциональные шкалы участников из thought."""
+    out = []
+    emo_vars = []
+    kb = next((b for b in _ctx().base.get("entities", {}).values()
+               if isinstance(b, dict) and b.get("kind") == "emotion"), None)
+    if isinstance(kb, dict):
+        emo_vars = kb.get("variables", ["good", "bad"])
+    for e in r.get("thought", {}).get("emotions", []):
+        lab = _ctx().label(int(e.get("entity", 0)))
+        vals = " ".join(f"{v}={e.get(v, 0)}" for v in emo_vars)
+        out.append(f"  • {lab}: {vals.strip()}")
+    return out
+
+
+def _knowledge(r: dict) -> list:
+    """Знания участников из thought: (label, content-concept, about)."""
+    out = []
+    for eid_str, stack in r.get("thought", {}).get("knowledge", {}).items():
+        lab = _ctx().label(int(eid_str))
+        for k in stack:
+            c = _box_label(int(k.get("content", 0)))
+            about = _ctx().label(int(k.get("about", 0)))
+            out.append(f"  • {lab} знает [{c}] о «{about}» (ев. {k.get('event_index')})")
+    return out
+
+
+def _expectations(r: dict) -> list:
+    out = []
+    for key, val in r.get("thought", {}).get("expectations", {}).items():
+        if not val:
+            continue
+        # ключ — кортеж (holder, about) в безопасном строковом виде
+        out.append(f"  • ожидание {key} = {val}")
+    return out
 
 
 def _fmt_report(r: dict) -> str:
     lines = []
-    # ответ на вопрос — человеческий текст через говорилку
     if r.get("answer"):
         lines.append("=== ОТВЕТ НА ВОПРОС ===")
         if r.get("question"):
             lines.append(f"  Вопрос: {r['question']}")
+        lines.append(f"  Статус: {r.get('answer_status')}")
         lines.append(f"  {r['answer']}")
         lines.append("")
     if r.get("history"):
         lines.append("=== ИСТОРИЯ (прогнана по тикам) ===")
         lines.append(f"  {r['history']}")
         lines.append("")
-    lines.append("=== АКТИВИРОВАННЫЕ ЛИНИИ ===")
-    for line in r.get("lines", []):
-        lines.append(f"  • {line}")
-    lines.append("\n=== НАСТРОЕНИЕ (mood) ===")
-    for who, m in r.get("mood", {}).items():
-        lines.append(f"  {who}: хорошее={m['good']} плохое={m['bad']}")
-    lines.append("\n=== БЛИЗОСТЬ (closeness) ===")
-    for pair, v in r.get("closeness", {}).items():
-        lines.append(f"  {pair}: {v}/255")
-    lines.append("\n=== ЛИНИЯ ДОВЕРИЯ (trust) ===")
-    for c in r.get("trust", []):
-        lines.append(f"  {c['who']} доверяет {c['whom']} "
-                     f"(предмет «{c['about']}») сила {c['strength']} "
-                     f"флаг {c.get('flag')}")
-    lines.append("\n=== ЛИНИЯ RELATIONS (ожидание) ===")
-    for rel in r.get("relations", []):
-        lines.append(f"  {rel['entity']}: близость {rel['closeness']} "
-                     f"ожидание={rel['expectation']}")
-    lines.append(f"\n(тиков: {r.get('ticks', 0)})")
+    lines.append("=== АКТИВНЫЕ ЯЩИКИ ===")
+    lines.append(f"  {r.get('thought', {}).get('active_box_ids', [])}")
+    lines.append("\n=== СОСТОЯНИЯ ЯЩИКОВ (box_states) ===")
+    bs = _box_states(r)
+    lines.extend(bs if bs else ["  (нет)"])
+    lines.append("\n=== ЭМОЦИИ ===")
+    em = _emotions(r)
+    lines.extend(em if em else ["  (нет)"])
+    lines.append("\n=== ЗНАНИЯ (knowledge) ===")
+    kn = _knowledge(r)
+    lines.extend(kn if kn else ["  (нет)"])
+    lines.append("\n=== ОЖИДАНИЯ (expectations) ===")
+    ex = _expectations(r)
+    lines.extend(ex if ex else ["  (нет)"])
+    lines.append("\n=== ДИНАМИЧЕСКИЕ СИНАПСЫ ===")
+    for s in r.get("thought", {}).get("dynamic_synapses", []):
+        lines.append(f"  • {s}")
+    lines.append(f"\n(сработавших синапсов: {len(r.get('thought', {}).get('matched_synapses', []))})")
     return "\n".join(lines)
 
 

@@ -13,13 +13,14 @@ simulate.py — СБОРКА движения: русский текст -> со
 """
 import os
 import tempfile
+from typing import Optional
 
 from engine.compiler import compile_file
 from engine.meta import BaseContext
 from engine.graph import Graph
 from engine.box_handler import BoxHandler
 from engine.ir import REL, REL_BY_CODE
-from lang.ru.understand import understand, lemmas_of
+from lang.ru.understand import (understand, lemmas_of, resolve_anaphora, resolve_action_relate, whats_going_on)
 from lang.ru.split import split_hist_question
 from lang.ru.question_ir import question_to_ir
 from lang.ru.question_verify import verify_question_against_text
@@ -55,18 +56,59 @@ def _build_graph() -> Graph:
     return g
 
 
-def _auto_question(events: list, ctx: BaseContext) -> dict:
+def _auto_question(events: list, ctx: BaseContext, qtext: str = "") -> dict:
     """Авто-перспектива из событий (как в стенде): первый анимированный
-    субъект -> focus, его партнёр -> target."""
-    focus = target = 0
+    субъект -> focus, его партнёр -> target.
+
+    ЯВНАЯ АНАФОРА: если в вопросе есть местоимение «он/она/оно/они»,
+    focus берётся из resolve_anaphora (языковой слой): род+число -> единственный
+    анимированный участник истории. Неоднозначность/отсутствие -> честный отказ
+    (reason), не угадываем. Если пары нет — правила-сценарий (один анимированный
+    + ключевое слово светофор с ящиком правил) ставит флаг rules; ящик правил
+    активируется сам через ACTIVATES от ключевого слова. Иначе relations-флаг
+    по умолчанию (прежнее поведение), чтобы не менять общий случай."""
+    if qtext:
+        an_id, ok = resolve_anaphora(qtext, events, ctx.animated, ctx.label,
+                                      ctx.eid, ctx.canon_of)
+        if not ok:
+            return {"flags": ["refuse"], "focus_id": 0, "target_id": 0,
+                    "question_action": 0, "reason": "no_anaphora"}
+        if an_id:
+            # правила-сценарий (если ключевое слово-ящик правил в истории)
+            rules = any(
+                int(ev.get("about", 0))
+                and ctx.key_box.get(int(ev.get("about", 0))) == "rules"
+                for ev in events)
+            return {"flags": ["rules" if rules else "relations"],
+                    "focus_id": an_id, "target_id": 0, "question_action": 0}
     for ev in events:
         s = int(ev.get("subject", 0))
         p = int(ev.get("recipient", ev.get("obj", 0)))
         if s in ctx.animated and p in ctx.animated:
-            focus, target = s, p
-            break
-    return {"flags": ["relations"], "focus_id": focus,
-            "target_id": target, "question_action": 0}
+            return {"flags": ["relations"], "focus_id": s,
+                    "target_id": p, "question_action": 0}
+    # rules-сценарий: ключевое слово-ящик правил + одиночный ДЕЯТЕЛЬ
+    # (субъект действия — не обязательно анимированный: машина, светофор
+    #  только стоит, он не деятель). Деятель = кто совершает действие в
+    #  истории. Правила читаются из ящика, движок эмоции не считает.
+    for ev in events:
+        about = int(ev.get("about", 0))
+        if about and ctx.key_box.get(about) == "rules":
+            s = int(ev.get("subject", 0))
+            if s and s not in ctx.animated:
+                return {"flags": ["rules"], "focus_id": s,
+                        "target_id": 0, "question_action": 0}
+            if s in ctx.animated:
+                return {"flags": ["rules"], "focus_id": s,
+                        "target_id": 0, "question_action": 0}
+    # прежнее поведение: relations-флаг и focus по умолчанию
+    for ev in events:
+        s = int(ev.get("subject", 0))
+        if s in ctx.animated:
+            return {"flags": ["relations"], "focus_id": 0,
+                    "target_id": 0, "question_action": 0}
+    return {"flags": ["relations"], "focus_id": 0,
+            "target_id": 0, "question_action": 0}
 
 
 def run(text: str) -> dict:
@@ -108,7 +150,7 @@ def ask(text: str) -> dict:
     # Рассказ разбирается только после лексической верификации вопроса.
     if history and verification["valid"]:
         events = understand(history, ctx.ctx())
-        question = _auto_question(events, ctx)
+        question = _auto_question(events, ctx, qtext)
         thought = handler.analyze_story(question, events)
 
     status, answer = _honest_answer(qtext, events, ctx, thought, graph)
@@ -139,6 +181,11 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
     """
     if not qtext:
         return "no_event", {"reason": "no_question"}
+    # отказ по анафоре: вопрос с местоимением, но кандидат неоднозначен/
+    # отсутствует (resolve_anaphora поставил флаг refuse) — честно не угадываем
+    if "refuse" in (thought.get("flags") or []):
+        reason = thought.get("reason") or "no_participants"
+        return "no_event", {"reason": reason}
     # участники — из thought (движок их уже вывел), не из хрупких лемм.
     # Это чинит морфологию «ворону»->«ворон»: лиса/ворона распознаны
     # движком, а леммы вопроса про это не знают.
@@ -146,17 +193,34 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
     what_id = int(thought.get("target_id") or 0)
     who = ctx.label(who_id) if who_id else None
     what = ctx.label(what_id) if what_id else None
-    if not (who and what) or who == what:
-        return "no_event", {"reason": "no_participants"}
 
     # действие-глагол из вопроса (первый глагол-действие); было ли в истории
     qlemmas = lemmas_of(qtext)
     verb_lem = None
+    _ctx = ctx.ctx()
+    relate = _ctx.get("relate", {})
     for l in qlemmas:
-        meta = ctx.base["entities"].get(l, {})
+        canon = ctx.canon_of(l)       # вариант -> канон (поехать -> ехать)
+        meta = ctx.base["entities"].get(canon, {})
         if meta.get("kind") == "action":
-            verb_lem = l
+            verb_lem = canon
             break
+        # близкое действие по relate («приближаться»->подъехать/подойти/встать):
+        # семантическая близость из данных, ядро слов не знает
+        via = resolve_action_relate(canon, relate, ctx.eid)
+        if via and ctx.base["entities"].get(via, {}).get("kind") == "action":
+            verb_lem = via
+            break
+
+    # Правила-атрибутный путь (без relations): вопрос о действии на ключевое
+    # слово (светофор) с атрибутом (цвет). Единственный анимированный субъект
+    # -> who, правило читается из ящика правил (данные, не хардкод).
+    if not (who and what) or who == what:
+        rules_ans = _rules_answer(qtext, events, ctx, graph, who_id, verb_lem)
+        if rules_ans:
+            return "explained", rules_ans
+        return "no_event", {"reason": "no_participants"}
+
     happened = bool(verb_lem and any(
         ctx.label(int(ev.get("action", 0))) == verb_lem for ev in events))
     if not happened:
@@ -184,6 +248,46 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
                                  who, what, violation_ids)
     return "no_reason", {"reason": "no_reason", "who": who,
                           "what": what, "verb": verb_lem or ""}
+
+
+def _rules_answer(qtext: str, events: list, ctx: BaseContext, graph: Graph,
+                  who_id: int, verb_lem: str) -> Optional[dict]:
+    """Ответ по правилу ящика (без relations): действие на ключевое слово
+    (светофор) с атрибутом (цвет). Если в истории было событие с действием
+    вопроса, задевшее ключевое слово с атрибутом, и ящик правил сработал
+    — возвращаем struct {type:rules, who, verb, about, attribute}. Иначе None.
+
+    Всё читается из данных: about/attribute — из события (понималка), правило
+    — из карточки ящика kind=='rules' в языке. Движок слов не знает.
+    """
+    if not verb_lem or not who_id:
+        return None
+    who = ctx.label(who_id)
+    for ev in events:
+        if ctx.label(int(ev.get("action", 0))) != verb_lem:
+            continue
+        about_id = int(ev.get("about", 0))
+        attr_id = int(ev.get("attribute", 0))
+        if not attr_id:
+            continue
+        if about_id:
+            # прямой путь: слово-ключ (светофор) + атрибут (цвет)
+            return {"type": "rules", "who": who or "",
+                    "verb": verb_lem,
+                    "about": ctx.label(about_id) or "",
+                    "attribute": ctx.label(attr_id) or ""}
+        # разговорная форма без слова-ключа («остановился на красный»):
+        # глубокий поиск — две цепочки должны встретиться на одном ящике.
+        # Прямой (обычный) путь входит сюда только если у нас есть субъект.
+        box_id = whats_going_on(who_id, attr_id, ctx)
+        if box_id:
+            # подтверждённый ящик; оставляем about пустым — говорилка возьмёт
+            # носителя атрибута (attribute_of) из карточки ящика сама.
+            return {"type": "rules", "who": who or "",
+                    "verb": verb_lem,
+                    "about": "",          # вычислит говорилка
+                    "attribute": ctx.label(attr_id) or ""}
+    return None
 
 
 def _can_do(graph: Graph, agent_id: int, action_id: int):

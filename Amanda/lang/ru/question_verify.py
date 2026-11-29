@@ -8,6 +8,7 @@ from pymorphy3 import MorphAnalyzer
 
 _MORPH = MorphAnalyzer()
 _TOKEN_RE = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*", re.UNICODE)
+_TAG_RE = re.compile(r"\[\[[^]]+]]|\[[^]]+]")
 _CONTENT_POS = {"NOUN", "VERB", "INFN", "ADJF", "ADJS", "PRTF", "PRTS"}
 _QUESTION_WORDS = {
     "кто", "что", "какой", "который", "чей", "сколько", "почему",
@@ -39,9 +40,11 @@ def _variant_aliases(entities: Dict) -> Dict[str, str]:
         for variant in meta.get("variants", []):
             variant_lemma = _MORPH.parse(str(variant).lower())[0].normal_form.lower()
             aliases[variant_lemma] = canonical
-        # синонимы: имя-синоним -> каноническая лемма (кошка/мурлыка)
+        # синонимы: имя-синоним -> каноническая лемма (кошка/мурлыка).
+        # Теги [slang]/[[fem]] снимаются — они для говорилки, не для резолва.
         for syn in meta.get("synonyms", []):
-            syn_lemma = _MORPH.parse(str(syn).lower())[0].normal_form.lower()
+            syn_clean = _TAG_RE.sub("", str(syn)).strip()
+            syn_lemma = _MORPH.parse(syn_clean.lower())[0].normal_form.lower()
             aliases[syn_lemma] = canonical
         # родительский признак: потомок стягивается к своей категории
         parent = meta.get("parent")

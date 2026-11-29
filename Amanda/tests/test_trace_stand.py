@@ -1,117 +1,107 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-test_trace_stand.py — стендовый отладочный движок: контракты.
+test_trace_stand.py — стендовый ЖУРНАЛ работы современного движка.
 
-Проверяет:
-  1. Трасса не пуста и содержит ключевые точки: вход, триггер, поле,
-     условие, синапс, споткнулся, итог.
-  2. TRACE=True НЕ меняет поведение движка: report и lines идентичны
-     TRACE=False (стенд только наблюдает).
-  3. Стенд пишет файл трассы; фильтр --only оставляет только нужные уровни.
+Проверяет (без вопроса, чистая симуляция рассказа):
+  1. Журнал не пуст и содержит пошаговую МАТЕМАТИКУ сработавших синапсов:
+     близость «жила» set 50, «играла» incr 50, «поделилась» incr 50;
+     доверие «поделилась» incr 160, «разболтала» decr 255.
+  2. В файле есть разделы: ЖУРНАЛ, ПЕРЕМЕННЫЕ ПЕРСОНАЖЕЙ, ЗНАНИЯ,
+     ОЖИДАНИЯ, ЯЩИКИ, ДИНАМИЧЕСКИЕ СВЯЗИ.
+  3. Итоговые переменные: кошка good=60, bad=230 (агрессия); знание о
+     предательстве + ожидание неразглашения.
+  4. --emit-json пишет числовой thought движка.
 """
 import os
 import sys
+import json
+import tempfile
+import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import tempfile
-from engine.compiler import compile_file
-from engine.active import ActiveEngine
-from lang.ru.understand import understand
-import simulate
 import trace_stand
 
-STORY = ('Кошка дружно жила с канарейкой. Кошка весело играла с канарейкой. '
-         'Кошка поделилась с канарейкой секретом. Кошка попросила канарейку '
-         'не рассказывать секрет. Канарейка рассказала секрет на всю улицу. '
-         'Кошка разозлилась и съела канарейку.')
+STORY = ('Кошка дружно жила с канарейкой и весело с ней играла. '
+         'Кошка поделилась секретом с канарейкой, просила никому не '
+         'рассказывать. Однажды кошка увидела, как канарейка разболтала '
+         'её секрет на всю улицу. Кошка разозлилась и сожрала канарейку.')
 
 
-def _engine(trace):
-    tmp = tempfile.mktemp(suffix=".amnda")
-    try:
-        compile_file(simulate.DATA, tmp)
-        return ActiveEngine.from_file(tmp, trace=trace)
-    finally:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
+class TestTraceStand(unittest.TestCase):
+    def test_journal_shows_math(self):
+        """Пошаговая математика синапсов видна в журнале."""
+        res = trace_stand.run_stand(STORY, out_path=tempfile.mktemp(suffix=".txt"))
+        matched = res["thought"].get("matched_synapses", [])
+        # близость: «жила» set 50, «играла» incr 50, «поделилась» incr 50
+        closes = [m for m in matched if m["box_id"] == 9001]
+        self.assertEqual(closes[0]["command"], "set")
+        self.assertEqual(closes[0]["weight"], 50)
+        self.assertEqual(closes[0]["after"], 50)
+        self.assertEqual([m["command"] for m in closes],
+                         ["set", "incr", "incr"])
+        self.assertEqual([m["after"] for m in closes], [50, 100, 150])
+        # доверие: «поделилась» incr 160, «разболтала» decr 255
+        trust = [m for m in matched if m["box_id"] == 9005]
+        self.assertEqual(trust[0]["command"], "incr")
+        self.assertEqual(trust[0]["weight"], 160)
+        self.assertEqual(trust[-1]["command"], "decr")
+        self.assertEqual(trust[-1]["weight"], 255)
+        self.assertEqual(trust[-1]["after"], 0)
+        # итог близости 150
+        bs = next(s for s in res["thought"]["box_states"]
+                  if s["box_id"] == 9001)
+        self.assertEqual(bs["value"], 150)
+        self.assertEqual(bs["scope"], {"owner": 1001, "other": 1002})
+        # перспектива авто-определена из рассказа
+        self.assertEqual((res["focus"], res["target"]), (1001, 1002))
 
+    def test_file_has_all_sections(self):
+        tmp = tempfile.mktemp(suffix=".txt")
+        trace_stand.run_stand(STORY, out_path=tmp)
+        with open(tmp, encoding="utf-8") as f:
+            content = f.read()
+        for marker in ("ЖУРНАЛ", "ПЕРЕМЕННЫЕ ПЕРСОНАЖЕЙ", "ЗНАНИЯ",
+                       "ОЖИДАНИЯ", "ЯЩИКИ", "ДИНАМИЧЕСКИЕ СВЯЗИ",
+                       "ШАГ #0", "ШАГ #6"):
+            self.assertIn(marker, content, f"нет раздела {marker}")
+        # в файле есть и заготовки-команды и итог
+        self.assertIn("близость(9001): set 50", content)
+        self.assertIn("близость(9001): incr 50", content)
+        self.assertIn("доверие(9005): incr 160", content)
+        self.assertIn("доверие(9005): decr 255", content)
 
-def test_trace_nonempty_and_markers():
-    eng = _engine(trace=True)
-    events = understand(STORY, simulate._ctx(eng))
-    eng.feed(events)
-    assert eng.trace, "трасса пуста"
-    text = "\n".join(eng.trace)
-    for marker in ("[вход]", "[триггер]", "[поле]", "[условие]",
-                   "[синапс]", "[споткнулся]", "[итог]"):
-        assert marker in text, f"нет точки {marker}"
-    print("OK трасса содержит все точки:", len(eng.trace), "строк")
+    def test_final_variables_knowledge_expectation(self):
+        """Итоговые переменные: кошка bad=230 агрессия, знание предательства,
+        ожидание неразглашения."""
+        res = trace_stand.run_stand(STORY, out_path=tempfile.mktemp(suffix=".txt"))
+        th = res["thought"]
+        cat = next(e for e in th["emotions"] if e["entity"] == 1001)
+        self.assertEqual((cat["good"], cat["bad"]), (60, 230))
+        # знание предательства
+        self.assertIn(9501, [k["content"] for k in th["knowledge"][1001]])
+        # ожидание неразглашения у кошки по секрету
+        self.assertEqual(th["expectations"], {(1001, 4201): True})
 
-
-def test_trace_does_not_change_behavior():
-    # TRACE=False
-    eng_off = _engine(trace=False)
-    ev_off = understand(STORY, simulate._ctx(eng_off))
-    eng_off.feed(ev_off)
-    # TRACE=True
-    eng_on = _engine(trace=True)
-    ev_on = understand(STORY, simulate._ctx(eng_on))
-    eng_on.feed(ev_on)
-    # поведение идентично
-    assert eng_off.lines == eng_on.lines, "lines различаются!"
-    ro, rn = eng_off.report(), eng_on.report()
-    assert ro["mood"] == rn["mood"], "mood различается"
-    assert ro["closeness"] == rn["closeness"], "closeness различается"
-    assert ro["trust"] == rn["trust"], "trust различается"
-    assert ro["ticks"] == rn["ticks"], "ticks различаются"
-    # трасса при TRACE=False пуста
-    assert eng_off.trace == [], "TRACE=False дал трассы"
-    assert len(eng_on.trace) > 0, "TRACE=True не дал трассы"
-    print("OK TRACE не меняет поведение; TRACE=False трасса пуста")
-
-
-def test_stand_writes_file_and_filter():
-    tmp = tempfile.mktemp(suffix=".txt")
-    try:
-        res = trace_stand.run_stand(STORY + " Почему кошка сожрала канарейку?",
-                                    out_path=tmp)
-        assert os.path.exists(tmp), "файл трассы не создан"
-        content = open(tmp, encoding="utf-8").read()
-        assert "СТЕНДОВЫЙ ДВИЖОК" in content
-        assert "СИНАПС" in content.upper() or "[синапс]" in content
-        assert res["trace_count"] > 0
-        # фильтр: только синапс и споткнулся
-        res2 = trace_stand.run_stand(STORY, only=["синапс", "споткнулся"],
-                                     out_path=tmp + "2")
-        for line in res2["trace"]:
-            if line.startswith("["):
-                lvl = line[1:line.index("]")]
-                assert lvl in ("синапс", "споткнулся"), f"фильтр пропустил {lvl}"
-        assert 0 < res2["trace_count"] < res["trace_count"]
-        print(f"OK стенд пишет файл ({res['trace_count']} строк), "
-              f"фильтр работает ({res2['trace_count']} строк)")
-    finally:
-        for p in (tmp, tmp + "2"):
-            try:
-                os.unlink(p)
-            except OSError:
-                pass
-
-
-def main():
-    test_trace_nonempty_and_markers()
-    test_trace_does_not_change_behavior()
-    test_stand_writes_file_and_filter()
-    print("ИТОГ: ВСЁ ОК ✓")
-    return 0
+    def test_emit_json(self):
+        tmp = tempfile.mktemp(suffix=".txt")
+        res = trace_stand.run_stand(STORY, out_path=tmp, emit_json=True)
+        self.assertTrue(res["out_json"])
+        with open(res["out_json"], encoding="utf-8") as f:
+            data = json.load(f)
+        self.assertIn("journal", data)
+        self.assertIn("knowledge", data)
+        self.assertIn("expectations", data)
+        self.assertIn("emotions", data)
+        self.assertIn("box_states", data)
+        self.assertIn("matched_synapses", data)
+        self.assertIn("dynamic_synapses", data)
+        os.unlink(res["out_json"])
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    unittest.main()

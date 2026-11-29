@@ -16,6 +16,7 @@ lang/ru/speak_answer.py — ГОВОРИЛКА Amanda (русский слой).
 Выход: человеческое русское предложение-объяснение.
 """
 from typing import Optional
+import re
 import random
 
 from pymorphy3 import MorphAnalyzer
@@ -50,6 +51,29 @@ def _gender_of(lemma: str) -> Optional[str]:
     return p.tag.gender
 
 
+def _name_gender(name: str, canon: str, entities: Optional[dict]) -> str:
+    """Род выбранного имени ОТ САМОГО ИМЕНИ (а не от канона). Тег рода
+    [[fem]] в строке синонима (для неологизмов, которых pymorphy не знает)
+    — приоритет; иначе pymorphy. Обычные слова род не тегируют."""
+    if name and canon:
+        # род может быть в теге выбранного синонима
+        raw = None
+        meta = (entities or {}).get(canon) or {}
+        for s in (meta.get("synonyms") or []):
+            sname, stags = _split_tags(s)
+            if sname == name:
+                raw = s
+                break
+        if raw is None and name == canon:
+            raw = canon
+        if raw is not None:
+            _n, tags = _split_tags(raw)
+            if tags.get("gender"):
+                return {"fem": "femn", "masc": "masc",
+                        "neut": "neut"}.get(tags["gender"], tags["gender"])
+    return _gender_of(name)
+
+
 def _verb_past(lemma: str, gender) -> str:
     """Глагол прошедшего времени, согласованный с родом субъекта."""
     grams = ["past", "sg"]
@@ -63,6 +87,26 @@ def _noun_acc(lemma: str) -> str:
     return _infl(lemma, ["acc", "sg"])
 
 
+_TAG_RE = re.compile(r"\[\[[^]]+]]|\[[^]]+]")
+
+
+def _split_tags(word: str):
+    """Разбить синоним на (чистое_имя, теги). Теги — квадратные скобки:
+    [slang] категория, [[fem]] род (для неологизмов). Строка данных может
+    нести и то и другое: 'Бибика[childish][[fem]]' -> ('Бибика',
+    {'cat':'childish','gender':'fem'})."""
+    name = _TAG_RE.sub("", word)
+    tags = _TAG_RE.findall(word)
+    cat = None
+    gender = None
+    for t in tags:
+        if t.startswith("[["):          # двойная скобка -> род
+            gender = t[2:-2]
+        else:                            # одинарная -> категория
+            cat = t[1:-1]
+    return name.strip(), {"cat": cat, "gender": gender}
+
+
 def _pick_name(canon: str, entities: Optional[dict]) -> str:
     """Канон.лемма -> случайное имя для ответа: сам канон или один из его
     синонимов (данные-управляемо, язык живёт здесь). Если у сущности нет
@@ -72,7 +116,8 @@ def _pick_name(canon: str, entities: Optional[dict]) -> str:
         return canon
     meta = entities.get(canon) or {}
     pool = [canon] + list(meta.get("synonyms", []) or [])
-    return random.choice(pool)
+    raw = random.choice(pool)
+    return _split_tags(raw)[0]  # чистое имя без тегов
 
 
 def _refusal(struct: Optional[dict], verb_lem: str, status: str) -> str:
@@ -85,6 +130,10 @@ def _refusal(struct: Optional[dict], verb_lem: str, status: str) -> str:
         return "Нет вопроса."
     if s == "no_participants":
         return "В вопросе не нашлось двух участников из истории."
+    if s == "no_anaphora":
+        return ("Не могу определить, к кому относится местоимение «он/она/оно»: "
+                "в истории несколько подходящих участников (или ни одного). "
+                "Уточните имя.")
     if s == "no_verb":
         return "Не нашёл действия-глагола в вопросе."
     if s == "no_event":
@@ -118,10 +167,14 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
         return _refusal(struct, verb_lem, status)
     who = (struct or {}).get("who", "") or ""
     what = (struct or {}).get("what", "") or ""
-    g = _gender_of(who)               # род агрессора (кошка -> femn)
+    # имена ответа: рандомно из [канон] + синонимы. Род глагола согласуется
+    # с выбранным именем; если у синонима нет рода (общий род, «мурлыка») —
+    # с каноном (кошка femn -> сожрала).
+    who_sel = _pick_name(who, entities)
+    g = _name_gender(who_sel, who, entities)  # род ОТ выбранного имени
     ate = _verb_past(verb_lem or "сожрать", g)  # сожрал / сожрала
-    # имена ответа: рандомно из [канон] + синонимы (род глагола — от канона)
-    who_n = _infl(_pick_name(who, entities), ["nom"])
+    who_n = who_sel  # форма уже в им. падеже; неологизм «бибика» pymorphy
+    # склоняет в мужской «бибик» — не переинфлектируем повторно.
     what_disp = _pick_name(what, entities)
     what_a = _noun_acc(what_disp)     # канарейка -> канарейку
 
@@ -166,6 +219,27 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
                     % (who_n, ate, what_a))
         return ("%s %s %s, потому что %s."
                 % (who_n, ate, what_a, "; ".join(parts)))
+
+    # ПРАВИЛО ящика (без relations): действие на ключевое слово с атрибутом.
+    # Текст правила — из карточки ящика kind=='rules' в данных (не хардкод).
+    if (struct or {}).get("type") == "rules":
+        about = struct.get("about") or ""
+        attr = struct.get("attribute") or ""
+        rule_text = ""
+        if entities:
+            for meta in entities.values():
+                if isinstance(meta, dict) and meta.get("kind") == "rules":
+                    rule_text = (meta.get("rules") or {}).get(attr, "")
+                    if not about:
+                        # разговорная форма без слова-ключа: носитель атрибута
+                        # (светофор) берём из attribute_of ящика — данные.
+                        about = meta.get("attribute_of") or ""
+                    break
+        main = ("%s %s, потому что горел %s сигнал %s."
+                % (who_n, ate, attr, _infl(about, ["gent", "sg"])))
+        if rule_text:
+            return ("%s (%s)" % (main, rule_text))
+        return main
 
     # агрессия без явного предательства
     return ("%s %s %s: у неё накопилась сильная злость."

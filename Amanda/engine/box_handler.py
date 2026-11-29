@@ -120,9 +120,10 @@ class BoxHandler:
 
     def _matches(self, event: dict, pattern: dict, question: dict) -> tuple:
         checks = []
-        for key in ("action_id", "audience_id", "about_id"):
+        for key in ("action_id", "audience_id", "about_id", "attribute_id"):
             if key in pattern:
-                event_key = {"action_id": "action", "about_id": "about"}.get(key, key)
+                event_key = {"action_id": "action", "about_id": "about",
+                             "attribute_id": "attribute"}.get(key, key)
                 ok = int(event.get(event_key, 0)) == int(pattern[key])
                 checks.append({"field": event_key, "expected": int(pattern[key]),
                                "actual": int(event.get(event_key, 0)), "passed": ok})
