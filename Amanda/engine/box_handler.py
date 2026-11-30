@@ -167,6 +167,7 @@ class BoxHandler:
         self._born_emotion = []
         flags = set(result.get("flags", []))
         states = {}
+        state_changes = []
         box_history = []   # состояния ящиков по шагам (для is_increased)
         active_boxes = set()
         matched = []
@@ -230,6 +231,13 @@ class BoxHandler:
                                     "weight": weight, "before": old, "after": new,
                                     "event_index": index, "partner_id": partner}
                     matched.append(match_result)
+                    if new != old:
+                        state_changes.append({
+                            "kind": "box", "box_id": box_id,
+                            "scope": list(scope), "event_index": index,
+                            "before": old, "after": new,
+                            "command": command,
+                        })
                     trace.append({**match_result, "matched": True})
             box_history.append(dict(states))
 
@@ -242,6 +250,9 @@ class BoxHandler:
         emotions = {eid: {"entity": eid, "good": 0, "bad": 0}
                     for eid in sorted(self.animated_ids)}
         journal = []
+        # Единый числовой след всех изменений: и непосредственных, и выведенных
+        # позже из знаний. Он нужен для поиска причины по before/after, а не по
+        # имени события или ящика.
         # переменные эмоций читаются из карточки (good/bad в данных); формат
         # вывода не меняется. Определяем заранее — его использует и блок знаний.
         emo_vars = (self.emotion_box.get("variables", ["good", "bad"])
@@ -305,6 +316,18 @@ class BoxHandler:
                             emotions[tgt][variable] = max(0, old - weight)
                         elif command == "set":
                             emotions[tgt][variable] = min(emo_max, weight)
+                for previous in before:
+                    eid = previous["entity"]
+                    for variable in emo_vars:
+                        old = int(previous.get(variable, 0))
+                        new = int(emotions[eid].get(variable, 0))
+                        if old != new:
+                            state_changes.append({
+                                "kind": "variable", "origin": "event",
+                                "entity": eid, "variable": variable,
+                                "event_index": index,
+                                "before": old, "after": new,
+                            })
                 journal.append({
                     "event_index": index,
                     "before": list(before),
@@ -405,14 +428,31 @@ class BoxHandler:
                                      "event_index": ei})
             # эмоция: знание о нарушении -> bad (с ожиданием или без)
             for eid, stack in knowledge.items():
-                betrayed = [k["about"] for k in stack
-                            if k.get("content") in violation_ids]
+                violations = [k for k in stack
+                              if k.get("content") in violation_ids]
+                betrayed = [k["about"] for k in violations]
                 if not betrayed:
                     continue
                 has_exp = any((eid, a) in expectations for a in betrayed)
                 val = bad_with if has_exp else bad_without
                 if eid in emotions and bad_var in emo_vars:
+                    old = emotions[eid][bad_var]
                     emotions[eid][bad_var] = min(kb_max, val)
+                    source = max(violations,
+                                 key=lambda k: int(k.get("event_index", -1)))
+                    ei = int(source.get("event_index", -1))
+                    if old != emotions[eid][bad_var]:
+                        state_changes.append({
+                            "kind": "variable", "origin": "knowledge",
+                            "entity": eid, "variable": bad_var,
+                            "event_index": ei, "before": old,
+                            "after": emotions[eid][bad_var],
+                            "box_id": watch_id,
+                            "concept_ids": [int(k["content"])
+                                            for k in violations
+                                            if int(k.get("event_index", -1)) == ei],
+                            "about": int(source.get("about", 0)),
+                        })
                     # РОЖДЕНИЕ СУЩНОСТИ ЭМОЦИИ ИЗ ЦИФРЫ (данно-управляемо).
                     # Порог — в шкале emotion-ящика (scales[<bad_var>]); по числу
                     # bad ищем слово-ступень (последний порог <= значение) и
@@ -452,7 +492,8 @@ class BoxHandler:
                        "emotions": list(emotions.values()),
                        "journal": journal,
                        "knowledge": knowledge,
-                       "expectations": expectations})
+                       "expectations": expectations,
+                       "state_changes": state_changes})
         return result
 
     def _birth_emotion_entity(self, eid: int, val: int,
@@ -491,4 +532,5 @@ class BoxHandler:
                 "weight": val,
                 "emotion": word,
                 "emotion_id": entity_id,
+                "variable": bad_var,
             })

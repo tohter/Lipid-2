@@ -332,9 +332,9 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
                    question_ir: Optional[dict] = None) -> tuple:
     """Строит честный ответ из thought, без сюжета в коде.
 
-    Объяснение только если движок реально вывел знание о нарушении у
-    участника вопроса (концепт нарушения — из данных). Если действия-глагола
-    вопроса в истории не было -> no_event. Иначе честный отказ no_reason.
+    Объяснение только если движок вывел причинную цепочку от изменения
+    состояния к спрашиваемому действию. Если действия-глагола вопроса в
+    истории не было -> no_event. Иначе честный отказ no_reason.
 
     Дополнительный путь (Этап 4): ответы на вопросы-определения («что такое X?»)
     и вопросы-способности («может ли X делать Y?») — прямо из базы (description
@@ -394,27 +394,11 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
         return "no_event", {"reason": "no_event", "who": who,
                              "what": what, "verb": verb_lem or ""}
 
-    # концепты нарушения — из карточки knowledge (не хардкод)
-    violation_ids = set()
-    src = ctx.base.get("entities", {})
-    for meta in src.values():
-        if not isinstance(meta, dict) or meta.get("kind") != "knowledge":
-            continue
-        for specs in meta.get("on_command", {}).values():
-            for spec in specs:
-                if spec.get("kind") == "holder_detects_violation" \
-                        and spec.get("content") is not None:
-                    violation_ids.add(int(spec["content"]))
-
-    # знание о нарушении (концепт из данных) у участника вопроса
-    w_known = set(know.get("content", 0)
-                  for know in thought.get("knowledge", {}).get(
-                      ctx.eid.get(who, -1), []))
-    if w_known & violation_ids:
-        return _composite_answer(qtext, events, ctx, thought, graph,
-                                 who, what, violation_ids)
-    return "no_reason", {"reason": "no_reason", "who": who,
-                          "what": what, "verb": verb_lem or ""}
+    # Самовопрос «почему»: причину ищет общий проход по числовым изменениям
+    # состояния. Если проявление эмоции, переход и связь relate не подтверждены,
+    # _composite_answer вернёт честный no_reason.
+    return _composite_answer(qtext, events, ctx, thought, graph,
+                             who, what, verb_lem)
 
 
 def _rules_answer(qtext: str, events: list, ctx: BaseContext, graph: Graph,
@@ -516,49 +500,118 @@ def _can_do(graph: Graph, agent_id: int, action_id: int):
     return None
 
 
+def _last_state_cause(events: list, ctx: BaseContext, thought: dict,
+                      who_id: int, what_id: int, action_id: int) -> Optional[dict]:
+    """Последняя подтверждённая причина действия в числовом следе состояний.
+
+    Действие вопроса -> проявление рождённой эмоции -> последний переход её
+    переменной перед действием -> обрушение связанного ящика на том же событии
+    -> понятие, одновременно присутствующее в knowledge и relate ящика.
+    """
+    manifestations = [
+        d for d in thought.get("dynamic_synapses", [])
+        if d.get("source") == who_id and d.get("target") == action_id
+        and "emotion" in d and d.get("variable")
+    ]
+    action_steps = [i for i, ev in enumerate(events)
+                    if int(ev.get("action", 0)) == action_id
+                    and int(ev.get("subject", 0)) == who_id
+                    and what_id in (int(ev.get("obj", 0)),
+                                    int(ev.get("recipient", 0)))]
+    if not action_steps:
+        return None
+    action_step = max(action_steps)
+    changes = thought.get("state_changes", [])
+    box_changes = [c for c in changes if c.get("kind") == "box"]
+    for manifestation in reversed(manifestations):
+        candidates = [
+            c for c in changes
+            if c.get("kind") == "variable"
+            and c.get("origin") == "knowledge"
+            and int(c.get("entity", 0)) == who_id
+            and c.get("variable") == manifestation.get("variable")
+            and int(c.get("after", -1)) == int(manifestation.get("weight", -2))
+            and 0 <= int(c.get("event_index", -1)) < action_step
+        ]
+        candidates.sort(key=lambda c: int(c.get("event_index", -1)),
+                        reverse=True)
+        for change in candidates:
+            box_id = int(change.get("box_id", 0))
+            ei = int(change.get("event_index", -1))
+            about = int(change.get("about", 0))
+            box_lemma = ctx.label(box_id)
+            box_meta = ctx.base.get("entities", {}).get(box_lemma, {})
+            minimum = int(box_meta.get("minimum", 0))
+            collapsed = any(
+                int(c.get("box_id", 0)) == box_id
+                and int(c.get("event_index", -1)) == ei
+                and int(c.get("after", 0)) == minimum
+                and int(c.get("before", 0)) > int(c.get("after", 0))
+                and who_id in (c.get("scope") or [])
+                and what_id in (c.get("scope") or [])
+                and about in (c.get("scope") or [])
+                for c in box_changes)
+            if not collapsed:
+                continue
+            related_ids = {ctx.eid[name] for name in box_meta.get("relate", [])
+                           if name in ctx.eid}
+            known_ids = {
+                int(k.get("content", 0))
+                for k in thought.get("knowledge", {}).get(who_id, [])
+                if int(k.get("event_index", -1)) == ei
+                and int(k.get("about", 0)) == about
+            }
+            concept_ids = [int(c) for c in change.get("concept_ids", [])
+                           if int(c) in related_ids and int(c) in known_ids]
+            if not concept_ids:
+                continue
+            concept_id = concept_ids[-1]
+            concept_lemma = ctx.label(concept_id)
+            concept_meta = ctx.base.get("entities", {}).get(concept_lemma, {})
+            event = events[ei]
+            return {
+                "concept": concept_lemma,
+                "concept_id": concept_id,
+                "cause_preposition": concept_meta.get("cause_preposition", ""),
+                "cause_case": concept_meta.get("cause_case", ""),
+                "actor": ctx.label(int(event.get("subject", 0))) or "",
+                "action": ctx.label(int(event.get("action", 0))) or "",
+                "about": ctx.label(about) or "",
+                "owner": ctx.label(who_id) or "",
+                "event_index": ei,
+            }
+    return None
+
+
 def _composite_answer(qtext: str, events: list, ctx: BaseContext, thought: dict,
                       graph: Graph, who: str, what: str,
-                      violation_ids: set) -> tuple:
+                      verb_lem: str) -> tuple:
     """Комплексный ответ как ЦЕПОЧКА выведенных фактов (не три слота).
 
-    Каждый узел — факт, который движок реально вывел в thought, с типом из
-    карточки данных (knowledge / emotion / REL_CAN_DO), в порядке журнала.
-    Текст собирает говорилка lang/ru. Ни сюжета, ни слов в коде: глагол из
-    вопроса, тип эмоции из шкалы, класс-способность из графа.
+    Каждый узел — факт, который движок реально вывел в thought. Сначала
+    доказывается последняя причина из state_changes; эмоция и способность
+    добавляются только после неё, поэтому сами по себе не создают объяснение.
+    Текст собирает говорилка lang/ru.
     """
     who_id = ctx.eid.get(who, 0)
     what_id = ctx.eid.get(what, 0)
-    verb_lem = None
-    for l in lemmas_of(qtext):
-        meta = ctx.base["entities"].get(l, {})
-        if meta.get("kind") == "action":
-            verb_lem = l
-            break
     if not verb_lem:
         return "no_reason", {"reason": "no_verb", "who": who,
                               "what": what, "verb": ""}
     action_id = ctx.eid.get(verb_lem, 0)
 
-    facts = []
-    # (a) предательство — знание о нарушении (нарушитель и его действие
-    #     из knowledge + events; тип из карточки knowledge, не хардкод)
-    betray = None
-    for k in thought.get("knowledge", {}).get(who_id, []):
-        if k.get("content") not in violation_ids:
-            continue
-        ei = k.get("event_index", -1)
-        if 0 <= ei < len(events):
-            betray = {
-                "who": who,
-                "what": what,
-                "betrayer": ctx.label(events[ei].get("subject", 0)) or "",
-                "action": ctx.label(events[ei].get("action", 0)) or "",
-                "about": ctx.label(k.get("about", 0)) or "",
-            }
-            break
-    # Роли фактов (для говорлки): причина/эмоция/способность — из данных.
-    if betray:
-        facts.append({"kind": "knowledge", "role": "причина", **betray})
+    cause = _last_state_cause(events, ctx, thought, who_id, what_id, action_id)
+    if not cause:
+        return "no_reason", {"reason": "no_reason", "who": who,
+                              "what": what, "verb": verb_lem}
+    facts = [
+        {"kind": "concept", "role": "причина", "who": who, "what": what,
+         **{k: cause[k] for k in ("concept", "concept_id",
+                                  "cause_preposition", "cause_case")}},
+        {"kind": "knowledge", "role": "причина", "who": who, "what": what,
+         **{k: cause[k] for k in ("actor", "action", "about", "owner",
+                                  "event_index")}},
+    ]
     # (b) эмоция, рождённая из числа bad (динам. синапсы с маркером emotion)
     born = [d for d in thought.get("dynamic_synapses", [])
             if d.get("source") == who_id and "emotion" in d]

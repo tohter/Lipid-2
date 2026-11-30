@@ -651,6 +651,7 @@
    },
    "matched_synapses": [],
    "question_action": 0,
+   "state_changes": [],
    "target_id": 0,
    "trace": [
     {
@@ -1197,7 +1198,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 2101,
        "field": "action",
        "passed": false
@@ -1211,7 +1212,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 2102,
        "field": "action",
        "passed": false
@@ -1225,7 +1226,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -1267,7 +1268,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -1281,7 +1282,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 9101,
        "field": "action",
        "passed": false
@@ -1295,8 +1296,22 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3102,
+       "field": "action",
+       "passed": false
+      }
+     ],
+     "event": 4,
+     "matched": false,
+     "rule": 2
+    },
+    {
+     "box_id": 9005,
+     "checks": [
+      {
+       "actual": 3111,
+       "expected": 3111,
        "field": "action",
        "passed": true
       },
@@ -1316,27 +1331,13 @@
      ],
      "event": 4,
      "matched": false,
-     "rule": 2
-    },
-    {
-     "box_id": 9005,
-     "checks": [
-      {
-       "actual": 3102,
-       "expected": 3111,
-       "field": "action",
-       "passed": false
-      }
-     ],
-     "event": 4,
-     "matched": false,
      "rule": 3
     },
     {
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3112,
        "field": "action",
        "passed": false
@@ -1350,7 +1351,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3113,
        "field": "action",
        "passed": false
@@ -1364,7 +1365,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 9102,
        "field": "action",
        "passed": false
@@ -1378,7 +1379,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 9103,
        "field": "action",
        "passed": false
@@ -1392,15 +1393,9 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3102,
        "field": "action",
-       "passed": true
-      },
-      {
-       "actual": 0,
-       "expected": 1,
-       "field": "audience_id",
        "passed": false
       }
      ],
@@ -1412,7 +1407,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3114,
        "field": "action",
        "passed": false
@@ -1426,7 +1421,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3115,
        "field": "action",
        "passed": false
@@ -1440,7 +1435,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3116,
        "field": "action",
        "passed": false
@@ -1454,7 +1449,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3117,
        "field": "action",
        "passed": false
@@ -1468,7 +1463,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3118,
        "field": "action",
        "passed": false
@@ -1482,7 +1477,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3119,
        "field": "action",
        "passed": false
@@ -1496,7 +1491,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3120,
        "field": "action",
        "passed": false
@@ -1510,7 +1505,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3121,
        "field": "action",
        "passed": false
@@ -1524,7 +1519,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3122,
        "field": "action",
        "passed": false
@@ -1538,7 +1533,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3123,
        "field": "action",
        "passed": false
@@ -1552,7 +1547,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3124,
        "field": "action",
        "passed": false
@@ -2863,6 +2858,60 @@
     }
    ],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 50,
+     "before": 0,
+     "box_id": 9001,
+     "command": "incr",
+     "event_index": 5,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002
+     ]
+    },
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 5,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4201
+     ]
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 110,
+     "before": 60,
+     "entity": 1002,
+     "event_index": 5,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 1002,
    "trace": [
     {
@@ -3997,7 +4046,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 2101,
        "field": "action",
        "passed": false
@@ -4011,7 +4060,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 2102,
        "field": "action",
        "passed": false
@@ -4025,7 +4074,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -4067,7 +4116,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 9102,
        "field": "action",
        "passed": false
@@ -4081,7 +4130,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 9103,
        "field": "action",
        "passed": false
@@ -4095,15 +4144,9 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3102,
        "field": "action",
-       "passed": true
-      },
-      {
-       "actual": 0,
-       "expected": 1,
-       "field": "audience_id",
        "passed": false
       }
      ],
@@ -4115,7 +4158,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3114,
        "field": "action",
        "passed": false
@@ -4129,7 +4172,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3115,
        "field": "action",
        "passed": false
@@ -4143,7 +4186,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3116,
        "field": "action",
        "passed": false
@@ -4157,7 +4200,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3117,
        "field": "action",
        "passed": false
@@ -4171,7 +4214,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3118,
        "field": "action",
        "passed": false
@@ -4185,7 +4228,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3119,
        "field": "action",
        "passed": false
@@ -4199,7 +4242,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3120,
        "field": "action",
        "passed": false
@@ -4213,7 +4256,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3121,
        "field": "action",
        "passed": false
@@ -4227,7 +4270,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3122,
        "field": "action",
        "passed": false
@@ -4241,7 +4284,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3123,
        "field": "action",
        "passed": false
@@ -4255,7 +4298,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3124,
        "field": "action",
        "passed": false
@@ -5560,6 +5603,26 @@
    },
    "matched_synapses": [],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 1002,
    "trace": [
     {
@@ -6716,6 +6779,26 @@
    },
    "matched_synapses": [],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 0,
    "trace": [
     {
@@ -8311,6 +8394,61 @@
     }
    ],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 4,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4204
+     ]
+    },
+    {
+     "after": 0,
+     "before": 160,
+     "box_id": 9005,
+     "command": "decr",
+     "event_index": 5,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4204
+     ]
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 110,
+     "before": 60,
+     "entity": 1002,
+     "event_index": 4,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 1002,
    "trace": [
     {
@@ -11540,6 +11678,26 @@
    },
    "matched_synapses": [],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 0,
    "trace": [
     {
@@ -12236,7 +12394,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 2101,
        "field": "action",
        "passed": false
@@ -12250,7 +12408,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 2102,
        "field": "action",
        "passed": false
@@ -12264,7 +12422,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -12306,7 +12464,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 9102,
        "field": "action",
        "passed": false
@@ -12320,7 +12478,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 9103,
        "field": "action",
        "passed": false
@@ -12334,15 +12492,9 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3102,
        "field": "action",
-       "passed": true
-      },
-      {
-       "actual": 0,
-       "expected": 1,
-       "field": "audience_id",
        "passed": false
       }
      ],
@@ -12354,7 +12506,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3114,
        "field": "action",
        "passed": false
@@ -12368,7 +12520,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3115,
        "field": "action",
        "passed": false
@@ -12382,7 +12534,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3116,
        "field": "action",
        "passed": false
@@ -12396,7 +12548,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3117,
        "field": "action",
        "passed": false
@@ -12410,7 +12562,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3118,
        "field": "action",
        "passed": false
@@ -12424,7 +12576,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3119,
        "field": "action",
        "passed": false
@@ -12438,7 +12590,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3120,
        "field": "action",
        "passed": false
@@ -12452,7 +12604,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3121,
        "field": "action",
        "passed": false
@@ -12466,7 +12618,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3122,
        "field": "action",
        "passed": false
@@ -12480,7 +12632,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3123,
        "field": "action",
        "passed": false
@@ -12494,7 +12646,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3124,
        "field": "action",
        "passed": false
@@ -13998,6 +14150,26 @@
    },
    "matched_synapses": [],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 0,
    "trace": [
     {
@@ -16635,6 +16807,26 @@
    },
    "matched_synapses": [],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 0,
    "trace": [
     {
@@ -18976,6 +19168,48 @@
     }
    ],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 4,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4204
+     ]
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 110,
+     "before": 60,
+     "entity": 1002,
+     "event_index": 4,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 1002,
    "trace": [
     {
@@ -19725,7 +19959,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 2101,
        "field": "action",
        "passed": false
@@ -19739,7 +19973,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 2102,
        "field": "action",
        "passed": false
@@ -19753,7 +19987,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -19795,7 +20029,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 9102,
        "field": "action",
        "passed": false
@@ -19809,7 +20043,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 9103,
        "field": "action",
        "passed": false
@@ -19823,15 +20057,9 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3102,
        "field": "action",
-       "passed": true
-      },
-      {
-       "actual": 0,
-       "expected": 1,
-       "field": "audience_id",
        "passed": false
       }
      ],
@@ -19843,7 +20071,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3114,
        "field": "action",
        "passed": false
@@ -19857,7 +20085,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3115,
        "field": "action",
        "passed": false
@@ -19871,7 +20099,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3116,
        "field": "action",
        "passed": false
@@ -19885,7 +20113,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3117,
        "field": "action",
        "passed": false
@@ -19899,7 +20127,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3118,
        "field": "action",
        "passed": false
@@ -19913,7 +20141,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3119,
        "field": "action",
        "passed": false
@@ -19927,7 +20155,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3120,
        "field": "action",
        "passed": false
@@ -19941,7 +20169,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3121,
        "field": "action",
        "passed": false
@@ -19955,7 +20183,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3122,
        "field": "action",
        "passed": false
@@ -19969,7 +20197,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3123,
        "field": "action",
        "passed": false
@@ -19983,7 +20211,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3124,
        "field": "action",
        "passed": false
@@ -22128,6 +22356,7 @@
    },
    "matched_synapses": [],
    "question_action": 0,
+   "state_changes": [],
    "target_id": 0,
    "trace": [
     {
@@ -23194,7 +23423,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 2101,
        "field": "action",
        "passed": false
@@ -23208,7 +23437,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 2102,
        "field": "action",
        "passed": false
@@ -23222,7 +23451,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -23264,7 +23493,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -23278,7 +23507,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 9101,
        "field": "action",
        "passed": false
@@ -23292,15 +23521,9 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3102,
        "field": "action",
-       "passed": true
-      },
-      {
-       "actual": 1,
-       "expected": 0,
-       "field": "audience_id",
        "passed": false
       }
      ],
@@ -23312,7 +23535,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3111,
        "field": "action",
        "passed": false
@@ -23326,7 +23549,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3112,
        "field": "action",
        "passed": false
@@ -23340,7 +23563,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3113,
        "field": "action",
        "passed": false
@@ -23354,36 +23577,8 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 9102,
-       "field": "action",
-       "passed": false
-      }
-     ],
-     "event": 7,
-     "matched": false,
-     "rule": 6
-    },
-    {
-     "box_id": 9005,
-     "checks": [
-      {
-       "actual": 3102,
-       "expected": 9103,
-       "field": "action",
-       "passed": false
-      }
-     ],
-     "event": 7,
-     "matched": false,
-     "rule": 7
-    },
-    {
-     "box_id": 9005,
-     "checks": [
-      {
-       "actual": 3102,
-       "expected": 3102,
        "field": "action",
        "passed": true
       },
@@ -23403,13 +23598,41 @@
      ],
      "event": 7,
      "matched": false,
+     "rule": 6
+    },
+    {
+     "box_id": 9005,
+     "checks": [
+      {
+       "actual": 9102,
+       "expected": 9103,
+       "field": "action",
+       "passed": false
+      }
+     ],
+     "event": 7,
+     "matched": false,
+     "rule": 7
+    },
+    {
+     "box_id": 9005,
+     "checks": [
+      {
+       "actual": 9102,
+       "expected": 3102,
+       "field": "action",
+       "passed": false
+      }
+     ],
+     "event": 7,
+     "matched": false,
      "rule": 8
     },
     {
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3114,
        "field": "action",
        "passed": false
@@ -23423,7 +23646,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3115,
        "field": "action",
        "passed": false
@@ -23437,7 +23660,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3116,
        "field": "action",
        "passed": false
@@ -23451,7 +23674,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3117,
        "field": "action",
        "passed": false
@@ -23465,7 +23688,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3118,
        "field": "action",
        "passed": false
@@ -23479,7 +23702,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3119,
        "field": "action",
        "passed": false
@@ -23493,7 +23716,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3120,
        "field": "action",
        "passed": false
@@ -23507,7 +23730,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3121,
        "field": "action",
        "passed": false
@@ -23521,7 +23744,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3122,
        "field": "action",
        "passed": false
@@ -23535,7 +23758,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3123,
        "field": "action",
        "passed": false
@@ -23549,7 +23772,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3124,
        "field": "action",
        "passed": false
@@ -24111,8 +24334,27 @@
     9001,
     9005
    ],
-   "box_states": [],
-   "dynamic_synapses": [],
+   "box_states": [
+    {
+     "box_id": 9005,
+     "scope": {
+      "about": 4204,
+      "other": 1004,
+      "owner": 1003
+     },
+     "value": 160
+    }
+   ],
+   "dynamic_synapses": [
+    {
+     "about": 4204,
+     "box_id": 9005,
+     "rel": "REL_TRUST",
+     "source": 1003,
+     "target": 1004,
+     "weight": 160
+    }
+   ],
    "emotions": [
     {
      "bad": 0,
@@ -24132,7 +24374,7 @@
     {
      "bad": 0,
      "entity": 1004,
-     "good": 60
+     "good": 110
     },
     {
      "bad": 0,
@@ -24145,11 +24387,13 @@
      "good": 0
     }
    ],
-   "expectations": {},
+   "expectations": {
+    "(|1|0|0|3|,| |4|2|0|4|)": true
+   },
    "flags": [
     "relations"
    ],
-   "focus_id": 0,
+   "focus_id": 1003,
    "journal": [
     {
      "after": [
@@ -24567,7 +24811,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -24631,7 +24875,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -24666,7 +24910,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -24698,7 +24942,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -24730,7 +24974,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -24765,7 +25009,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -24797,7 +25041,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -24829,7 +25073,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -24864,7 +25108,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -24896,7 +25140,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -24928,7 +25172,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -24963,7 +25207,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -24995,7 +25239,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -25027,7 +25271,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -25062,7 +25306,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -25094,7 +25338,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -25126,7 +25370,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -25161,7 +25405,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -25193,7 +25437,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -25225,7 +25469,7 @@
       {
        "bad": 0,
        "entity": 1004,
-       "good": 60
+       "good": 110
       },
       {
        "bad": 0,
@@ -25244,14 +25488,84 @@
    "knowledge": {
     "1001": [],
     "1002": [],
-    "1003": [],
-    "1004": [],
+    "1003": [
+     {
+      "about": 4204,
+      "content": 9502,
+      "event_index": 4
+     }
+    ],
+    "1004": [
+     {
+      "about": 0,
+      "content": 4204,
+      "event_index": 4
+     }
+    ],
     "1005": [],
     "1006": []
    },
-   "matched_synapses": [],
+   "matched_synapses": [
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 4,
+     "partner_id": 1004,
+     "rule": 3,
+     "scope": [
+      1003,
+      1004,
+      4204
+     ],
+     "weight": 160
+    }
+   ],
    "question_action": 0,
-   "target_id": 0,
+   "state_changes": [
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 4,
+     "kind": "box",
+     "scope": [
+      1003,
+      1004,
+      4204
+     ]
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1003,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1004,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 110,
+     "before": 60,
+     "entity": 1004,
+     "event_index": 4,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
+   "target_id": 1004,
    "trace": [
     {
      "about": 0,
@@ -25269,10 +25583,16 @@
       },
       {
        "actual": 1003,
-       "expected": 0,
+       "expected": 1003,
        "field": "subject",
-       "passed": false,
+       "passed": true,
        "role": "focus"
+      },
+      {
+       "actual": 0,
+       "expected": 1004,
+       "field": "partner",
+       "passed": false
       }
      ],
      "event": 0,
@@ -25351,7 +25671,7 @@
       },
       {
        "actual": 1004,
-       "expected": 0,
+       "expected": 1003,
        "field": "subject",
        "passed": false,
        "role": "focus"
@@ -25447,10 +25767,16 @@
       },
       {
        "actual": 1003,
-       "expected": 0,
+       "expected": 1003,
        "field": "subject",
-       "passed": false,
+       "passed": true,
        "role": "focus"
+      },
+      {
+       "actual": 0,
+       "expected": 1004,
+       "field": "partner",
+       "passed": false
       }
      ],
      "event": 2,
@@ -25529,7 +25855,7 @@
       },
       {
        "actual": 1004,
-       "expected": 0,
+       "expected": 1003,
        "field": "subject",
        "passed": false,
        "role": "focus"
@@ -25717,15 +26043,37 @@
       },
       {
        "actual": 1003,
-       "expected": 0,
+       "expected": 1003,
        "field": "subject",
-       "passed": false,
+       "passed": true,
        "role": "focus"
+      },
+      {
+       "actual": 1004,
+       "expected": 1004,
+       "field": "partner",
+       "passed": true
       }
      ],
      "event": 4,
-     "matched": false,
+     "matched": true,
      "rule": 3
+    },
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 4,
+     "matched": true,
+     "partner_id": 1004,
+     "rule": 3,
+     "scope": [
+      1003,
+      1004,
+      4204
+     ],
+     "weight": 160
     },
     {
      "box_id": 9005,
@@ -26735,7 +27083,7 @@
       },
       {
        "actual": 1004,
-       "expected": 0,
+       "expected": 1003,
        "field": "subject",
        "passed": false,
        "role": "focus"
@@ -27105,10 +27453,16 @@
       },
       {
        "actual": 1003,
-       "expected": 0,
+       "expected": 1003,
        "field": "subject",
-       "passed": false,
+       "passed": true,
        "role": "focus"
+      },
+      {
+       "actual": 0,
+       "expected": 1004,
+       "field": "partner",
+       "passed": false
       }
      ],
      "event": 8,
@@ -28982,6 +29336,61 @@
     }
    ],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 4,
+     "kind": "box",
+     "scope": [
+      1005,
+      1006,
+      4206
+     ]
+    },
+    {
+     "after": 0,
+     "before": 160,
+     "box_id": 9005,
+     "command": "decr",
+     "event_index": 5,
+     "kind": "box",
+     "scope": [
+      1005,
+      1006,
+      4206
+     ]
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1005,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1006,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 110,
+     "before": 60,
+     "entity": 1006,
+     "event_index": 4,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 1006,
    "trace": [
     {
@@ -32458,6 +32867,48 @@
     }
    ],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 4,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4205
+     ]
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 110,
+     "before": 60,
+     "entity": 1002,
+     "event_index": 4,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 1002,
    "trace": [
     {
@@ -35453,6 +35904,26 @@
     }
    ],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 1002,
    "trace": [
     {
@@ -35804,7 +36275,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 2101,
        "field": "action",
        "passed": false
@@ -35818,7 +36289,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 2102,
        "field": "action",
        "passed": false
@@ -35832,7 +36303,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -38012,7 +38483,7 @@
      "command": "decr",
      "event_index": 7,
      "partner_id": 0,
-     "rule": 8,
+     "rule": 6,
      "scope": [
       1001,
       1002,
@@ -38022,6 +38493,61 @@
     }
    ],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 4,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4204
+     ]
+    },
+    {
+     "after": 0,
+     "before": 160,
+     "box_id": 9005,
+     "command": "decr",
+     "event_index": 7,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4204
+     ]
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 110,
+     "before": 60,
+     "entity": 1002,
+     "event_index": 4,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 1002,
    "trace": [
     {
@@ -39136,7 +39662,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 2101,
        "field": "action",
        "passed": false
@@ -39150,7 +39676,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 2102,
        "field": "action",
        "passed": false
@@ -39164,7 +39690,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -39206,7 +39732,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -39220,7 +39746,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 9101,
        "field": "action",
        "passed": false
@@ -39234,15 +39760,9 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3102,
        "field": "action",
-       "passed": true
-      },
-      {
-       "actual": 1,
-       "expected": 0,
-       "field": "audience_id",
        "passed": false
       }
      ],
@@ -39254,7 +39774,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3111,
        "field": "action",
        "passed": false
@@ -39268,7 +39788,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3112,
        "field": "action",
        "passed": false
@@ -39282,7 +39802,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3113,
        "field": "action",
        "passed": false
@@ -39296,36 +39816,8 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 9102,
-       "field": "action",
-       "passed": false
-      }
-     ],
-     "event": 7,
-     "matched": false,
-     "rule": 6
-    },
-    {
-     "box_id": 9005,
-     "checks": [
-      {
-       "actual": 3102,
-       "expected": 9103,
-       "field": "action",
-       "passed": false
-      }
-     ],
-     "event": 7,
-     "matched": false,
-     "rule": 7
-    },
-    {
-     "box_id": 9005,
-     "checks": [
-      {
-       "actual": 3102,
-       "expected": 3102,
        "field": "action",
        "passed": true
       },
@@ -39345,7 +39837,7 @@
      ],
      "event": 7,
      "matched": true,
-     "rule": 8
+     "rule": 6
     },
     {
      "after": 0,
@@ -39355,7 +39847,7 @@
      "event_index": 7,
      "matched": true,
      "partner_id": 0,
-     "rule": 8,
+     "rule": 6,
      "scope": [
       1001,
       1002,
@@ -39367,7 +39859,35 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
+       "expected": 9103,
+       "field": "action",
+       "passed": false
+      }
+     ],
+     "event": 7,
+     "matched": false,
+     "rule": 7
+    },
+    {
+     "box_id": 9005,
+     "checks": [
+      {
+       "actual": 9102,
+       "expected": 3102,
+       "field": "action",
+       "passed": false
+      }
+     ],
+     "event": 7,
+     "matched": false,
+     "rule": 8
+    },
+    {
+     "box_id": 9005,
+     "checks": [
+      {
+       "actual": 9102,
        "expected": 3114,
        "field": "action",
        "passed": false
@@ -39381,7 +39901,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3115,
        "field": "action",
        "passed": false
@@ -39395,7 +39915,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3116,
        "field": "action",
        "passed": false
@@ -39409,7 +39929,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3117,
        "field": "action",
        "passed": false
@@ -39423,7 +39943,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3118,
        "field": "action",
        "passed": false
@@ -39437,7 +39957,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3119,
        "field": "action",
        "passed": false
@@ -39451,7 +39971,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3120,
        "field": "action",
        "passed": false
@@ -39465,7 +39985,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3121,
        "field": "action",
        "passed": false
@@ -39479,7 +39999,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3122,
        "field": "action",
        "passed": false
@@ -39493,7 +40013,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3123,
        "field": "action",
        "passed": false
@@ -39507,7 +40027,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3124,
        "field": "action",
        "passed": false
@@ -40923,6 +41443,26 @@
    },
    "matched_synapses": [],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 0,
    "trace": [
     {
@@ -41337,7 +41877,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 2101,
        "field": "action",
        "passed": false
@@ -41351,7 +41891,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 2102,
        "field": "action",
        "passed": false
@@ -41365,7 +41905,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -42703,6 +43243,26 @@
    },
    "matched_synapses": [],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 0,
    "trace": [
     {
@@ -44137,7 +44697,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 2101,
        "field": "action",
        "passed": false
@@ -44151,7 +44711,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 2102,
        "field": "action",
        "passed": false
@@ -44165,7 +44725,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -44207,7 +44767,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 9102,
        "field": "action",
        "passed": false
@@ -44221,7 +44781,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 9103,
        "field": "action",
        "passed": false
@@ -44235,15 +44795,9 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3102,
        "field": "action",
-       "passed": true
-      },
-      {
-       "actual": 0,
-       "expected": 1,
-       "field": "audience_id",
        "passed": false
       }
      ],
@@ -44255,7 +44809,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3114,
        "field": "action",
        "passed": false
@@ -44269,7 +44823,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3115,
        "field": "action",
        "passed": false
@@ -44283,7 +44837,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3116,
        "field": "action",
        "passed": false
@@ -44297,7 +44851,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3117,
        "field": "action",
        "passed": false
@@ -44311,7 +44865,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3118,
        "field": "action",
        "passed": false
@@ -44325,7 +44879,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3119,
        "field": "action",
        "passed": false
@@ -44339,7 +44893,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3120,
        "field": "action",
        "passed": false
@@ -44353,7 +44907,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3121,
        "field": "action",
        "passed": false
@@ -44367,7 +44921,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3122,
        "field": "action",
        "passed": false
@@ -44381,7 +44935,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3123,
        "field": "action",
        "passed": false
@@ -44395,7 +44949,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 3111,
        "expected": 3124,
        "field": "action",
        "passed": false
@@ -45899,6 +46453,26 @@
    },
    "matched_synapses": [],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 0,
    "trace": [
     {
@@ -47905,6 +48479,26 @@
    },
    "matched_synapses": [],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 0,
    "trace": [
     {
@@ -49476,6 +50070,61 @@
     }
    ],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 4,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4205
+     ]
+    },
+    {
+     "after": 0,
+     "before": 160,
+     "box_id": 9005,
+     "command": "decr",
+     "event_index": 6,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4205
+     ]
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 2,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 110,
+     "before": 60,
+     "entity": 1002,
+     "event_index": 4,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 1002,
    "trace": [
     {
@@ -51581,6 +52230,7 @@
      "rel": "REL_AGGRESSION",
      "source": 1001,
      "target": 3104,
+     "variable": "bad",
      "weight": 230
     },
     {
@@ -51590,6 +52240,7 @@
      "rel": "REL_AGGRESSION",
      "source": 1001,
      "target": 3134,
+     "variable": "bad",
      "weight": 230
     },
     {
@@ -51599,6 +52250,7 @@
      "rel": "REL_AGGRESSION",
      "source": 1001,
      "target": 3135,
+     "variable": "bad",
      "weight": 230
     },
     {
@@ -51608,6 +52260,7 @@
      "rel": "REL_AGGRESSION",
      "source": 1001,
      "target": 3136,
+     "variable": "bad",
      "weight": 230
     },
     {
@@ -51617,6 +52270,7 @@
      "rel": "REL_AGGRESSION",
      "source": 1001,
      "target": 3137,
+     "variable": "bad",
      "weight": 230
     },
     {
@@ -51626,6 +52280,7 @@
      "rel": "REL_AGGRESSION",
      "source": 1001,
      "target": 3138,
+     "variable": "bad",
      "weight": 230
     }
    ],
@@ -52849,7 +53504,7 @@
      "command": "decr",
      "event_index": 8,
      "partner_id": 0,
-     "rule": 8,
+     "rule": 6,
      "scope": [
       1001,
       1002,
@@ -52859,6 +53514,111 @@
     }
    ],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 50,
+     "before": 0,
+     "box_id": 9001,
+     "command": "set",
+     "event_index": 0,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002
+     ]
+    },
+    {
+     "after": 100,
+     "before": 50,
+     "box_id": 9001,
+     "command": "incr",
+     "event_index": 1,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002
+     ]
+    },
+    {
+     "after": 150,
+     "before": 100,
+     "box_id": 9001,
+     "command": "incr",
+     "event_index": 3,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002
+     ]
+    },
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 3,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4201
+     ]
+    },
+    {
+     "after": 0,
+     "before": 160,
+     "box_id": 9005,
+     "command": "decr",
+     "event_index": 8,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4201
+     ]
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 1,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 1,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 110,
+     "before": 60,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "about": 4201,
+     "after": 230,
+     "before": 0,
+     "box_id": 9005,
+     "concept_ids": [
+      9501
+     ],
+     "entity": 1001,
+     "event_index": 8,
+     "kind": "variable",
+     "origin": "knowledge",
+     "variable": "bad"
+    }
+   ],
    "target_id": 1002,
    "trace": [
     {
@@ -54770,7 +55530,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 2101,
        "field": "action",
        "passed": false
@@ -54784,7 +55544,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 2102,
        "field": "action",
        "passed": false
@@ -54798,7 +55558,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -54840,36 +55600,8 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 9102,
-       "field": "action",
-       "passed": false
-      }
-     ],
-     "event": 8,
-     "matched": false,
-     "rule": 6
-    },
-    {
-     "box_id": 9005,
-     "checks": [
-      {
-       "actual": 3102,
-       "expected": 9103,
-       "field": "action",
-       "passed": false
-      }
-     ],
-     "event": 8,
-     "matched": false,
-     "rule": 7
-    },
-    {
-     "box_id": 9005,
-     "checks": [
-      {
-       "actual": 3102,
-       "expected": 3102,
        "field": "action",
        "passed": true
       },
@@ -54889,7 +55621,7 @@
      ],
      "event": 8,
      "matched": true,
-     "rule": 8
+     "rule": 6
     },
     {
      "after": 0,
@@ -54899,7 +55631,7 @@
      "event_index": 8,
      "matched": true,
      "partner_id": 0,
-     "rule": 8,
+     "rule": 6,
      "scope": [
       1001,
       1002,
@@ -54911,7 +55643,35 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
+       "expected": 9103,
+       "field": "action",
+       "passed": false
+      }
+     ],
+     "event": 8,
+     "matched": false,
+     "rule": 7
+    },
+    {
+     "box_id": 9005,
+     "checks": [
+      {
+       "actual": 9102,
+       "expected": 3102,
+       "field": "action",
+       "passed": false
+      }
+     ],
+     "event": 8,
+     "matched": false,
+     "rule": 8
+    },
+    {
+     "box_id": 9005,
+     "checks": [
+      {
+       "actual": 9102,
        "expected": 3114,
        "field": "action",
        "passed": false
@@ -54925,7 +55685,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3115,
        "field": "action",
        "passed": false
@@ -54939,7 +55699,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3116,
        "field": "action",
        "passed": false
@@ -54953,7 +55713,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3117,
        "field": "action",
        "passed": false
@@ -54967,7 +55727,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3118,
        "field": "action",
        "passed": false
@@ -54981,7 +55741,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3119,
        "field": "action",
        "passed": false
@@ -54995,7 +55755,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3120,
        "field": "action",
        "passed": false
@@ -55009,7 +55769,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3121,
        "field": "action",
        "passed": false
@@ -55023,7 +55783,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3122,
        "field": "action",
        "passed": false
@@ -55037,7 +55797,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3123,
        "field": "action",
        "passed": false
@@ -55051,7 +55811,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3124,
        "field": "action",
        "passed": false
@@ -56143,7 +56903,7 @@
      "command": "decr",
      "event_index": 2,
      "partner_id": 0,
-     "rule": 8,
+     "rule": 6,
      "scope": [
       1001,
       1002,
@@ -56153,6 +56913,55 @@
     }
    ],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 50,
+     "before": 0,
+     "box_id": 9001,
+     "command": "incr",
+     "event_index": 1,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002
+     ]
+    },
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 1,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4201
+     ]
+    },
+    {
+     "after": 0,
+     "before": 160,
+     "box_id": 9005,
+     "command": "decr",
+     "event_index": 2,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4201
+     ]
+    },
+    {
+     "after": 50,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 1,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 1002,
    "trace": [
     {
@@ -56665,7 +57474,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 2101,
        "field": "action",
        "passed": false
@@ -56679,7 +57488,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 2102,
        "field": "action",
        "passed": false
@@ -56693,7 +57502,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -56735,36 +57544,8 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 9102,
-       "field": "action",
-       "passed": false
-      }
-     ],
-     "event": 2,
-     "matched": false,
-     "rule": 6
-    },
-    {
-     "box_id": 9005,
-     "checks": [
-      {
-       "actual": 3102,
-       "expected": 9103,
-       "field": "action",
-       "passed": false
-      }
-     ],
-     "event": 2,
-     "matched": false,
-     "rule": 7
-    },
-    {
-     "box_id": 9005,
-     "checks": [
-      {
-       "actual": 3102,
-       "expected": 3102,
        "field": "action",
        "passed": true
       },
@@ -56784,7 +57565,7 @@
      ],
      "event": 2,
      "matched": true,
-     "rule": 8
+     "rule": 6
     },
     {
      "after": 0,
@@ -56794,7 +57575,7 @@
      "event_index": 2,
      "matched": true,
      "partner_id": 0,
-     "rule": 8,
+     "rule": 6,
      "scope": [
       1001,
       1002,
@@ -56806,7 +57587,35 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
+       "expected": 9103,
+       "field": "action",
+       "passed": false
+      }
+     ],
+     "event": 2,
+     "matched": false,
+     "rule": 7
+    },
+    {
+     "box_id": 9005,
+     "checks": [
+      {
+       "actual": 9102,
+       "expected": 3102,
+       "field": "action",
+       "passed": false
+      }
+     ],
+     "event": 2,
+     "matched": false,
+     "rule": 8
+    },
+    {
+     "box_id": 9005,
+     "checks": [
+      {
+       "actual": 9102,
        "expected": 3114,
        "field": "action",
        "passed": false
@@ -56820,7 +57629,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3115,
        "field": "action",
        "passed": false
@@ -56834,7 +57643,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3116,
        "field": "action",
        "passed": false
@@ -56848,7 +57657,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3117,
        "field": "action",
        "passed": false
@@ -56862,7 +57671,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3118,
        "field": "action",
        "passed": false
@@ -56876,7 +57685,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3119,
        "field": "action",
        "passed": false
@@ -56890,7 +57699,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3120,
        "field": "action",
        "passed": false
@@ -56904,7 +57713,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3121,
        "field": "action",
        "passed": false
@@ -56918,7 +57727,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3122,
        "field": "action",
        "passed": false
@@ -56932,7 +57741,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3123,
        "field": "action",
        "passed": false
@@ -56946,7 +57755,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3124,
        "field": "action",
        "passed": false
@@ -57668,7 +58477,7 @@
      "command": "decr",
      "event_index": 1,
      "partner_id": 0,
-     "rule": 8,
+     "rule": 6,
      "scope": [
       1001,
       1002,
@@ -57678,6 +58487,55 @@
     }
    ],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 50,
+     "before": 0,
+     "box_id": 9001,
+     "command": "incr",
+     "event_index": 0,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002
+     ]
+    },
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 0,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4201
+     ]
+    },
+    {
+     "after": 0,
+     "before": 160,
+     "box_id": 9005,
+     "command": "decr",
+     "event_index": 1,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4201
+     ]
+    },
+    {
+     "after": 50,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 0,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    }
+   ],
    "target_id": 1002,
    "trace": [
     {
@@ -58115,7 +58973,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 2101,
        "field": "action",
        "passed": false
@@ -58129,7 +58987,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 2102,
        "field": "action",
        "passed": false
@@ -58143,7 +59001,7 @@
      "box_id": 9001,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3101,
        "field": "action",
        "passed": false
@@ -58185,36 +59043,8 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 9102,
-       "field": "action",
-       "passed": false
-      }
-     ],
-     "event": 1,
-     "matched": false,
-     "rule": 6
-    },
-    {
-     "box_id": 9005,
-     "checks": [
-      {
-       "actual": 3102,
-       "expected": 9103,
-       "field": "action",
-       "passed": false
-      }
-     ],
-     "event": 1,
-     "matched": false,
-     "rule": 7
-    },
-    {
-     "box_id": 9005,
-     "checks": [
-      {
-       "actual": 3102,
-       "expected": 3102,
        "field": "action",
        "passed": true
       },
@@ -58234,7 +59064,7 @@
      ],
      "event": 1,
      "matched": true,
-     "rule": 8
+     "rule": 6
     },
     {
      "after": 0,
@@ -58244,7 +59074,7 @@
      "event_index": 1,
      "matched": true,
      "partner_id": 0,
-     "rule": 8,
+     "rule": 6,
      "scope": [
       1001,
       1002,
@@ -58256,7 +59086,35 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
+       "expected": 9103,
+       "field": "action",
+       "passed": false
+      }
+     ],
+     "event": 1,
+     "matched": false,
+     "rule": 7
+    },
+    {
+     "box_id": 9005,
+     "checks": [
+      {
+       "actual": 9102,
+       "expected": 3102,
+       "field": "action",
+       "passed": false
+      }
+     ],
+     "event": 1,
+     "matched": false,
+     "rule": 8
+    },
+    {
+     "box_id": 9005,
+     "checks": [
+      {
+       "actual": 9102,
        "expected": 3114,
        "field": "action",
        "passed": false
@@ -58270,7 +59128,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3115,
        "field": "action",
        "passed": false
@@ -58284,7 +59142,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3116,
        "field": "action",
        "passed": false
@@ -58298,7 +59156,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3117,
        "field": "action",
        "passed": false
@@ -58312,7 +59170,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3118,
        "field": "action",
        "passed": false
@@ -58326,7 +59184,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3119,
        "field": "action",
        "passed": false
@@ -58340,7 +59198,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3120,
        "field": "action",
        "passed": false
@@ -58354,7 +59212,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3121,
        "field": "action",
        "passed": false
@@ -58368,7 +59226,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3122,
        "field": "action",
        "passed": false
@@ -58382,7 +59240,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3123,
        "field": "action",
        "passed": false
@@ -58396,7 +59254,7 @@
      "box_id": 9005,
      "checks": [
       {
-       "actual": 3102,
+       "actual": 9102,
        "expected": 3124,
        "field": "action",
        "passed": false
@@ -58729,6 +59587,7 @@
      "rel": "REL_AGGRESSION",
      "source": 1001,
      "target": 3104,
+     "variable": "bad",
      "weight": 230
     },
     {
@@ -58738,6 +59597,7 @@
      "rel": "REL_AGGRESSION",
      "source": 1001,
      "target": 3134,
+     "variable": "bad",
      "weight": 230
     },
     {
@@ -58747,6 +59607,7 @@
      "rel": "REL_AGGRESSION",
      "source": 1001,
      "target": 3135,
+     "variable": "bad",
      "weight": 230
     },
     {
@@ -58756,6 +59617,7 @@
      "rel": "REL_AGGRESSION",
      "source": 1001,
      "target": 3136,
+     "variable": "bad",
      "weight": 230
     },
     {
@@ -58765,6 +59627,7 @@
      "rel": "REL_AGGRESSION",
      "source": 1001,
      "target": 3137,
+     "variable": "bad",
      "weight": 230
     },
     {
@@ -58774,6 +59637,7 @@
      "rel": "REL_AGGRESSION",
      "source": 1001,
      "target": 3138,
+     "variable": "bad",
      "weight": 230
     }
    ],
@@ -59908,6 +60772,111 @@
     }
    ],
    "question_action": 0,
+   "state_changes": [
+    {
+     "after": 50,
+     "before": 0,
+     "box_id": 9001,
+     "command": "set",
+     "event_index": 0,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002
+     ]
+    },
+    {
+     "after": 100,
+     "before": 50,
+     "box_id": 9001,
+     "command": "incr",
+     "event_index": 1,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002
+     ]
+    },
+    {
+     "after": 150,
+     "before": 100,
+     "box_id": 9001,
+     "command": "incr",
+     "event_index": 3,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002
+     ]
+    },
+    {
+     "after": 160,
+     "before": 0,
+     "box_id": 9005,
+     "command": "incr",
+     "event_index": 3,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4201
+     ]
+    },
+    {
+     "after": 0,
+     "before": 160,
+     "box_id": 9005,
+     "command": "decr",
+     "event_index": 7,
+     "kind": "box",
+     "scope": [
+      1001,
+      1002,
+      4201
+     ]
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1001,
+     "event_index": 1,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 60,
+     "before": 0,
+     "entity": 1002,
+     "event_index": 1,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "after": 110,
+     "before": 60,
+     "entity": 1002,
+     "event_index": 3,
+     "kind": "variable",
+     "origin": "event",
+     "variable": "good"
+    },
+    {
+     "about": 4201,
+     "after": 230,
+     "before": 0,
+     "box_id": 9005,
+     "concept_ids": [
+      9501
+     ],
+     "entity": 1001,
+     "event_index": 7,
+     "kind": "variable",
+     "origin": "knowledge",
+     "variable": "bad"
+    }
+   ],
    "target_id": 1002,
    "trace": [
     {

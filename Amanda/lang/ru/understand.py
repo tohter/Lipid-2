@@ -93,10 +93,11 @@ def understand(text: str, base: Dict) -> List[dict]:
                 known_lemmas.add(synonyms[lem])
 
     def _canon(lem: str) -> str:
-        """Сводит лемму к канонической из базы (видовые пары и т.п.)."""
-        if lem in eid:
-            return lem
-        return variants.get(lem, lem)
+        """Сводит лемму к канонической из базы (видовые пары и синонимы)."""
+        canon = synonyms.get(lem, lem if lem in eid else variants.get(lem, lem))
+        if canon not in eid:
+            canon = synonyms.get(canon, canon)
+        return canon
 
     def _resolve(lem: str) -> int:
         """Лемма -> id сущности. Цепочка: прямой -> синоним -> категория.
@@ -115,6 +116,31 @@ def understand(text: str, base: Dict) -> List[dict]:
         toks = [_tag(w) for w in _words(sent)]
         if not toks:
             continue
+
+        # Омонимия: если первый разбор pymorphy неизвестен базе, но другой
+        # разбор является известным глаголом/синонимом или существительным,
+        # берём его. Это общее правило морфологии, не список исключений.
+        for i, token in enumerate(toks):
+            known_verb = (token["pos"] in _VERB_POS
+                          and _canon(token["lemma"]) in eid)
+            known_noun = (token["pos"] == "NOUN"
+                          and bool(_resolve(token["lemma"])))
+            if known_verb or known_noun:
+                continue
+            for parsed in _MORPH.parse(token["word"])[1:]:
+                verb_match = (parsed.tag.POS in _VERB_POS
+                              and _canon(parsed.normal_form) in eid)
+                noun_match = (parsed.tag.POS == "NOUN"
+                              and bool(_resolve(parsed.normal_form)))
+                if verb_match or noun_match:
+                    toks[i] = {
+                        "word": token["word"],
+                        "lemma": parsed.normal_form,
+                        "pos": parsed.tag.POS,
+                        "case": parsed.tag.case,
+                        "animacy": parsed.tag.animacy,
+                    }
+                    break
 
         # ── ищем глаголы ──────────────────────────────────────────────
         verbs = [t for t in toks if t["pos"] in _VERB_POS]
@@ -163,6 +189,8 @@ def understand(text: str, base: Dict) -> List[dict]:
         for v in verbs:
             vlem = v["lemma"]
             canon = _canon(vlem)
+            by_audience = base.get("audience_canon", {}).get(canon, {})
+            canon = by_audience.get(str(audience_id), canon)
             if canon not in eid:
                 continue            # глагол вне базы — пропускаем
             vlem = canon

@@ -231,21 +231,39 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
             open_ += f" {what_a}"
         # факты называем данными (без придуманных глаголов-связок), но
         # склоняем падежи: «знание: кошка про канарейку — секрет».
+        nominal_causes = []
         cause_parts = []
         side_parts = []
         for f in struct.get("facts") or []:
             role = f.get("role", "")
             kind = f.get("kind")
             fwho = f.get("who", "") or ""
-            if kind == "knowledge":
-                # предательство: нарушитель + действие из данных (не шаблон)
-                fbetrayer = f.get("betrayer", "") or ""
+            if kind == "concept":
+                concept = f.get("concept", "") or ""
+                preposition = f.get("cause_preposition", "") or "из-за"
+                case = f.get("cause_case", "") or "gent"
+                if concept:
+                    nominal_causes.append(
+                        f"{preposition} {_obj_word(concept, case)}".strip())
+            elif kind == "knowledge":
+                # Действие-источник и владелец предмета приходят из движка.
+                factor = f.get("actor", "") or ""
                 faction = f.get("action", "") or ""
                 fabout = f.get("about", "") or ""
-                if fbetrayer and faction:
-                    fg = _name_gender(fbetrayer, fbetrayer, entities)
+                fowner = f.get("owner", "") or ""
+                if factor and faction:
+                    actor_sel = (who_sel if factor == who
+                                 else _pick_name(factor, entities))
+                    fg = _name_gender(actor_sel, factor, entities)
                     fv = _verb_past(faction, fg)
-                    clause = f"{fbetrayer} {fv} {fabout}"
+                    object_word = _obj_word(fabout, _obj_case_for(faction))
+                    owner_sel = (who_sel if fowner == who
+                                 else _pick_name(fowner, entities))
+                    owner_word = (_noun_gent(owner_sel) if fowner and fabout
+                                  else "")
+                    clause = " ".join(
+                        part for part in (actor_sel, fv, object_word, owner_word)
+                        if part)
                 else:
                     fwhat = f.get("what", "") or ""
                     fwhat_a = _obj_word(fwhat, "accs") if fwhat else ""
@@ -269,9 +287,11 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
             else:
                 side_parts.append(f"{kind}: {f}")
         # главная причина -> «потому что ...», остальное через запятую
-        if not cause_parts and not side_parts:
+        if not nominal_causes and not cause_parts and not side_parts:
             return f"{open_}: движок вывел связку, но она пуста."
         result = open_
+        if nominal_causes:
+            result += " " + ", ".join(nominal_causes)
         if cause_parts:
             result += ", потому что " + " и ".join(cause_parts)
         if side_parts:

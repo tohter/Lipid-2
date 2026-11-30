@@ -89,7 +89,11 @@
         "рассказывал",
         "рассказал",
         "рассказывала"
-      ]
+      ],
+      "audience_canon": {
+        "0": "доверить",
+        "1": "разболтать"
+      }
     },
     "просить": {
       "id": 3103,
@@ -438,7 +442,11 @@
     "разболтать": {
       "id": 9102,
       "kind": "action",
-      "semantic": "communication"
+      "semantic": "communication",
+      "synonyms": [
+        "растрепать",
+        "растрындеть"
+      ]
     },
     "растрепать": {
       "id": 9103,
@@ -466,6 +474,9 @@
       "about_field": "about",
       "scope_inherit_about": true,
       "result_relation": "REL_TRUST",
+      "relate": [
+        "предательство"
+      ],
       "synapses": [
         {
           "id": 9301,
@@ -842,7 +853,12 @@
       "gender": "neut",
       "synonym_genders": {
         "нарушение доверия": "neut"
-      }
+      },
+      "relate": [
+        "доверие"
+      ],
+      "cause_preposition": "за",
+      "cause_case": "accs"
     },
     "emotions": {
       "id": 9401,

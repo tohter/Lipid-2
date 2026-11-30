@@ -143,6 +143,11 @@ class BaseContext:
         attribute_words = {lem: int(meta["id"]) for lem, meta in
                            self.base["entities"].items()
                            if meta.get("kind") == "attribute" and meta.get("id")}
+        # Контекстная канонизация действия по числовому признаку аудитории.
+        # Сами леммы и соответствия хранятся только в карточках сущностей.
+        audience_canon = {lem: dict(meta.get("audience_canon", {}))
+                          for lem, meta in self.base["entities"].items()
+                          if meta.get("audience_canon")}
         # родственные действия (не синонимы): поле relate, «значение где-то рядом»
         relate = {}
         for lem, meta in self.base["entities"].items():
@@ -155,6 +160,7 @@ class BaseContext:
                 "public_keywords": public_keywords,
                 "mood_words": mood_words,
                 "attribute_words": attribute_words,
+                "audience_canon": audience_canon,
                 "relate": relate,
                 "attribute_of": dict(self.attribute_of),
                 "boxes_by_name": dict(self.boxes_by_name),
