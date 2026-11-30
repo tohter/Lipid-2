@@ -1,189 +1,105 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-ui/main_gui.py — ГЛАВНОЕ ОКНО Amanda.
+"""Main Amanda window: old Lipid-2 layout, new Amanda engine."""
+from __future__ import annotations
 
-Простое окно симуляции: поле ввода русского текста + вывод состояния мира
-(активированные линии, настроение, близость, доверие, relations).
-
-Вся ЛОГИКА — в simulate.run (тестируется без дисплея). Здесь только Tk:
-ввод текста -> simulate.run -> текстовое поле с результатом.
-"""
 import os
+import queue
 import sys
 import tkinter as tk
-from tkinter import scrolledtext, ttk
+from typing import Optional
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import simulate
-from engine.meta import BaseContext
+from lang.ru import gui_text
+from ui.gui_actions import ActionsMixin
+from ui.gui_tabs import TabsMixin
+from ui.gui_theme import BG, Clip
+from ui.presenter import (AnswerBridge, JobController, Journal,
+                          TrainingEngine, discover_stories)
 
-# один раз компилируем базу для подписей (леммы<->id, ящики)
-_GRAPH = None
-_CTX = None
-
-
-def _graph():
-    global _GRAPH
-    if _GRAPH is None:
-        _GRAPH = simulate._build_graph()
-    return _GRAPH
+try:
+    from tkinterdnd2 import TkinterDnD
+except Exception:
+    TkinterDnD = None
 
 
-def _ctx():
-    global _CTX
-    if _CTX is None:
-        _CTX = BaseContext(_graph())
-    return _CTX
+class AmandaGUI(TabsMixin, ActionsMixin):
+    """Old window shell; worker state lives in ui.presenter."""
 
-
-def _box_label(box_id: int) -> str:
-    """Лемма-подпись ящика (или id), для читаемости отчёта."""
-    for lem, meta in _ctx().base.get("entities", {}).items():
-        if isinstance(meta, dict) and int(meta.get("id", 0)) == box_id:
-            return lem
-    return str(box_id)
-
-
-def _box_states(r: dict) -> list:
-    """Текущие состояния ящиков из thought: (label, value, scope)."""
-    out = []
-    for s in r.get("thought", {}).get("box_states", []):
-        lab = _box_label(int(s.get("box_id", 0)))
-        scope = " / ".join(f"{k}={v}" for k, v in
-                            s.get("scope", {}).items())
-        out.append(f"  • {lab}[{s.get('box_id')}] = {s.get('value')}"
-                   + (f"  ({scope})" if scope else ""))
-    return out
-
-
-def _emotions(r: dict) -> list:
-    """Эмоциональные шкалы участников из thought."""
-    out = []
-    emo_vars = []
-    kb = next((b for b in _ctx().base.get("entities", {}).values()
-               if isinstance(b, dict) and b.get("kind") == "emotion"), None)
-    if isinstance(kb, dict):
-        emo_vars = kb.get("variables", ["good", "bad"])
-    for e in r.get("thought", {}).get("emotions", []):
-        lab = _ctx().label(int(e.get("entity", 0)))
-        vals = " ".join(f"{v}={e.get(v, 0)}" for v in emo_vars)
-        out.append(f"  • {lab}: {vals.strip()}")
-    return out
-
-
-def _knowledge(r: dict) -> list:
-    """Знания участников из thought: (label, content-concept, about)."""
-    out = []
-    for eid_str, stack in r.get("thought", {}).get("knowledge", {}).items():
-        lab = _ctx().label(int(eid_str))
-        for k in stack:
-            c = _box_label(int(k.get("content", 0)))
-            about = _ctx().label(int(k.get("about", 0)))
-            out.append(f"  • {lab} знает [{c}] о «{about}» (ев. {k.get('event_index')})")
-    return out
-
-
-def _expectations(r: dict) -> list:
-    out = []
-    for key, val in r.get("thought", {}).get("expectations", {}).items():
-        if not val:
-            continue
-        # ключ — кортеж (holder, about) в безопасном строковом виде
-        out.append(f"  • ожидание {key} = {val}")
-    return out
-
-
-def _fmt_report(r: dict) -> str:
-    lines = []
-    if r.get("answer"):
-        lines.append("=== ОТВЕТ НА ВОПРОС ===")
-        if r.get("question"):
-            lines.append(f"  Вопрос: {r['question']}")
-        lines.append(f"  Статус: {r.get('answer_status')}")
-        lines.append(f"  {r['answer']}")
-        lines.append("")
-    if r.get("history"):
-        lines.append("=== ИСТОРИЯ (прогнана по тикам) ===")
-        lines.append(f"  {r['history']}")
-        lines.append("")
-    lines.append("=== АКТИВНЫЕ ЯЩИКИ ===")
-    lines.append(f"  {r.get('thought', {}).get('active_box_ids', [])}")
-    lines.append("\n=== СОСТОЯНИЯ ЯЩИКОВ (box_states) ===")
-    bs = _box_states(r)
-    lines.extend(bs if bs else ["  (нет)"])
-    lines.append("\n=== ЭМОЦИИ ===")
-    em = _emotions(r)
-    lines.extend(em if em else ["  (нет)"])
-    lines.append("\n=== ЗНАНИЯ (knowledge) ===")
-    kn = _knowledge(r)
-    lines.extend(kn if kn else ["  (нет)"])
-    lines.append("\n=== ОЖИДАНИЯ (expectations) ===")
-    ex = _expectations(r)
-    lines.extend(ex if ex else ["  (нет)"])
-    lines.append("\n=== ДИНАМИЧЕСКИЕ СИНАПСЫ ===")
-    for s in r.get("thought", {}).get("dynamic_synapses", []):
-        lines.append(f"  • {s}")
-    lines.append(f"\n(сработавших синапсов: {len(r.get('thought', {}).get('matched_synapses', []))})")
-    return "\n".join(lines)
-
-
-class AmandaGUI:
-    """Главное окно Amanda."""
-
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root: tk.Tk,
+                 trainer: Optional[TrainingEngine] = None):
         self.root = root
-        root.title("Amanda — активный движок на ящиках и синапсах")
+        root.title(gui_text.WINDOW_TITLE)
+        root.geometry("1040x740")
+        root.minsize(860, 580)
+        root.configure(bg=BG)
 
-        frame = ttk.Frame(root, padding=10)
-        frame.pack(fill="both", expand=True)
+        self.journal = Journal()
+        self._ui_q = queue.Queue()
+        self._shown = 0
+        self._pending_status = None
+        self._status_hold_until = 0.0
+        self.last_sim_result = None
+        self.last_story_result = None
+        self.story_text = ""
+        self.story_title = ""
+        self.story_history_text = ""
+        self.stories = discover_stories()
+        self._graph = None
+        self._ctx_obj = None
+        self.tab = None
 
-        ttk.Label(frame, text="Русский текст (события для симуляции):").pack(
-            anchor="w")
-        self.input = scrolledtext.ScrolledText(frame, height=6)
-        self.input.pack(fill="x", pady=5)
-        self.input.insert("1.0",
-                          "Кошка дружно жила с канарейкой и весело с ней "
-                          "играла. Кошка разрабатывала искусственный "
-                          "интеллект и поделилась секретами проекта с "
-                          "канарейкой, просила никому не рассказывать. В один "
-                          "прекрасный день кошка видит, как канарейка сидит у "
-                          "открытой форточки и на всю улицу рассказывает детали "
-                          "своего проекта. Кошка разозлилась и сожрала "
-                          "канарейку. Почему кошка сожрала канарейку?")
+        self.clip = Clip(root)
+        self.jobs = JobController(
+            self.journal,
+            on_state=lambda busy: self._ui_q.put(("busy", busy)),
+            on_done=lambda: self._ui_q.put(("kb", None)))
+        self.bridge = AnswerBridge(
+            on_question=lambda question: self._ui_q.put(
+                ("question", question)))
+        self.trainer = trainer or TrainingEngine(
+            self.journal, ask_handler=self.bridge.handler)
+        self.trainer.journal = self.journal
 
-        btns = ttk.Frame(frame)
-        btns.pack(fill="x", pady=5)
-        ttk.Button(btns, text="Запустить симуляцию",
-                   command=self._run).pack(side="left")
-        ttk.Button(btns, text="Очистить",
-                   command=self._clear).pack(side="left", padx=8)
+        self.var_wiki = tk.BooleanVar(value=True)
+        self.var_ask = tk.BooleanVar(value=False)
+        self.wiki_enabled = True
+        self.ask_enabled = False
 
-        ttk.Label(frame, text="Состояние мира после прогона:").pack(anchor="w")
-        self.output = scrolledtext.ScrolledText(frame, height=22,
-                                                state="disabled")
-        self.output.pack(fill="both", expand=True, pady=5)
+        self._pump_id = None
+        self._build_ui()
+        root.protocol("WM_DELETE_WINDOW", self.on_close)
+        self._pump()
 
-    def _run(self):
-        text = self.input.get("1.0", "end").strip()
-        # если есть вопрос — полный контур с говорилкой, иначе прогон
-        res = simulate.ask(text)
-        self.output.config(state="normal")
-        self.output.delete("1.0", "end")
-        self.output.insert("1.0", _fmt_report(res))
-        self.output.config(state="disabled")
+    def _build_ui(self):
+        self._build_header()
+        self._build_tabbar()
+        body = tk.Frame(self.root, bg=BG)
+        body.pack(fill="both", expand=True, padx=8, pady=(0, 4))
+        self.panels = {}
+        self._build_learn_tab(body)
+        self._build_sim_tab(body)
+        self._build_story_tab(body)
+        self._build_sleep_tab(body)
+        self._build_bottom()
+        self._show_tab("learn")
+        self._refresh_kb()
 
-    def _clear(self):
-        self.output.config(state="normal")
-        self.output.delete("1.0", "end")
-        self.output.config(state="disabled")
+
+def _root():
+    if TkinterDnD is not None:
+        try:
+            return TkinterDnD.Tk()
+        except Exception:
+            pass
+    return tk.Tk()
 
 
 def main():
-    root = tk.Tk()
+    root = _root()
     AmandaGUI(root)
     root.mainloop()
 

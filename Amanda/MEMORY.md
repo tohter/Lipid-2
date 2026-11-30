@@ -127,12 +127,19 @@
   box_handler). ЗЕЛЁНЫЕ.
 - `tests/test_contract.py` — 7 тестов честных ответов (нет причины -> отказ,
   no_event, знание о нарушении -> explained). ЗЕЛЁНЫЕ.
-- Полный suite: 71 тест OK, 0 expected failures.
+- Полный suite: 92 теста OK (87 headless OK + 5 живых окон skipped без
+  дисплея; под xvfb все 92), 0 expected failures.
 - **Чистка**: удалены legacy `engine/active_legacy.py`, `tests/test_active.py`,
   `test_catcanary.py`, `test_end_to_end.py`, `test_gui.py`, `tests/arena_runner.py`,
   `tests/smoke_compiler.py` и снапшот-мусор в `tests/arena/` (оставлен корпус
-  `cases.json`). `ui/main_gui.py` переписан на отображение thought (ящики,
-  эмоции, знания, ожидания).
+  `cases.json`). `ui/main_gui.py` снова старое окно: тёмная тема,
+  кнопки-вкладки, общий нижний ввод, read-only журнал/чат с ПКМ-меню,
+  обратный вопрос, статус-бар. Вкладки: «Обучение» (пишет только
+  `data/learned.json`, каналы Вики/спросить явные), «Симуляция»
+  (`simulate.ask` + отчёт thought), «Симулятор рассказа» (список +
+  `trace_stand`), «Сон / память» (честный dry-run/слияние через
+  `merge_learned`, без фейковых SDR/гормонов/сна). Состояние — в Tk-free
+  `ui/presenter.py`, тексты — в `lang/ru/gui_text.py`.
 - Работаем через `../.venv/bin/python` (системный python3 без numpy).
 - СТЕНД `trace_stand.py` — пошаговый журнал движка без вопроса: событие ->
   сработавшие синапсы с математикой (команда, вес, ДО->ПОСЛЕ), изменение

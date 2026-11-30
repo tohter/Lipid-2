@@ -73,8 +73,7 @@ def _install_core_stubs():
 
 _install_core_stubs()
 
-from teacher_wiki import WikiTeacher as _BaseWikiTeacher
-
+from .teacher_wiki import WikiTeacher as _BaseWikiTeacher
 from .amanda_writer import AmandaWriter
 
 
