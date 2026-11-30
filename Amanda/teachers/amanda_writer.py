@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+AMANDA-WRITER: единая точка записи знаний в базу Amanda.
+
+Учителя (teacher_wiki, teacher1) не пишут напрямую в рабочую
+`data/lipid_base.json` — это рискованно и может сломать граф. Вместо этого
+они пишут в ЧЕРНОВИК `data/learned.json` через этот модуль, а отдельный
+ОБРАБОТЧИК (`merge_learned`) переносит выверенные знания в основную базу.
+
+Этот модуль берёт на себя ВСЕ правила, которые хозяин поставил учителям:
+  1. ВСЕ поля необязательные, комплект — только по надобности.
+  2. Проверка на синоним: если новое слово — синоним существующего
+     (в `synonyms`), его НЕ создаём как новую сущность, а ДОБАВЛЯЕМ
+     в поле `synonyms` существующей.
+  3. Если слово уже есть как сущность — ДОПОЛНЯЕМ поля, не затираем
+     известное (честное слияние, а не перезапись).
+  4. Классовая иерархия: общие свойства живут у верхнего родителя.
+     Свойства/родители, уже присутствующие у предка, у потомка
+     НЕ дублируются. Это даёт нормализованную базу, а порядок наводит
+     режим СНА (будущий модуль).
+  5. Назначаются УНИКАЛЬНЫЕ id, не конфликтующие с базой и черновиком.
+  6. Каждое слово — сущность, кроме предлогов. Глагол, прилагательное,
+     наречие — тоже сущности. Предлоги живут в понималке.
+
+Формат черновика (`learned.json`) повторяет топ-структуру `lipid_base.json`:
+  {
+    "entities": { "лемма": { ...карточка... } },
+    "synapses": [ {"source": id, "target": id, "rel": "...", "weight": ...} ]
+  }
+
+Чтобы обработчик слияния был простым и предсказуемым.
+"""
+import json
+import os
+from typing import Dict, List, Optional, Tuple
+
+# Корни путей относительно этого файла: teachers/../data/
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BASE_PATH = os.path.join(_ROOT, "data", "lipid_base.json")
+DRAFT_PATH = os.path.join(_ROOT, "data", "learned.json")
+
+# Виды сущностей Amanda (необязательное поле; добавляется по надобности).
+# class — таксономический вид (родитель), entity — предмет/явление, action —
+# глагол, attribute — признак/прилагательное, adverb — наречие, emotion/knowledge/
+# rules — ящики с synapses. Поле kind НЕ обязательно: наречию хватает
+# description + synonyms + relate.
+KINDS = {"entity", "class", "action", "attribute", "adverb",
+         "emotion", "knowledge", "rules", "box"}
+
+# Поля сущности, которые Amanda умеет понимать (всё необязательное).
+KNOWN_FIELDS = {"id", "kind", "description", "synonyms", "parent", "can_do",
+                "properties", "relate", "attribute_of", "variants", "animated",
+                "key_box", "synapses", "box", "scope_fields", "scope_bindings",
+                "result_relation"}
+
+
+def _load_json(path: str) -> Dict:
+    if os.path.exists(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (json.JSONDecodeError, OSError):
+            return {}
+    return {}
+
+
+def _save_json(path: str, data: Dict) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def _strip_tags(word: str) -> str:
+    """Снять теги [slang]/[[fem]] со строки синонима для сравнения."""
+    import re
+    return re.sub(r"\[\[[^]]+]]|\[[^]]+]", "", str(word)).strip().lower()
+
+
+class AmandaWriter:
+    """Записывает знания в черновик learned.json по правилам Аманды."""
+
+    def __init__(self, base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH):
+        self.base_path = base_path
+        self.draft_path = draft_path
+        self.base = _load_json(base_path)
+        self.draft = _load_json(draft_path)
+        if "entities" not in self.draft:
+            self.draft["entities"] = {}
+        if "synapses" not in self.draft:
+            self.draft["synapses"] = []
+        # словник: лемма -> карточка (база + черновик)
+        self._entity_cache = dict(self.base.get("entities", {}))
+        for lem, meta in self.draft["entities"].items():
+            self._entity_cache.setdefault(lem, meta)
+        self._next_id = self._compute_next_id()
+
+    # ── внутреннее: идентификаторы и словник ──
+
+    def _compute_next_id(self) -> int:
+        used = set()
+        for meta in self._entity_cache.values():
+            if isinstance(meta, dict) and "id" in meta:
+                used.add(int(meta["id"]))
+        for syn in self.base.get("synapses", []) + self.draft.get("synapses", []):
+            used.add(int(syn.get("source")))
+            used.add(int(syn.get("target")))
+        nid = 6110
+        while nid in used:
+            nid += 1
+        return nid
+
+    def _alloc_id(self) -> int:
+        nid = self._next_id
+        self._next_id += 1
+        return nid
+
+    def all_words(self) -> Dict[str, int]:
+        """Лемма -> id (база + черновик), для проверки на синонимы."""
+        out = {}
+        for lem, meta in self._entity_cache.items():
+            if isinstance(meta, dict) and "id" in meta:
+                out[lem] = int(meta["id"])
+        return out
+
+    def all_synonyms(self) -> Dict[str, str]:
+        """синоним (без тегов) -> каноническая лемма."""
+        out = {}
+        for lem, meta in self._entity_cache.items():
+            if not isinstance(meta, dict):
+                continue
+            for syn in meta.get("synonyms", []) or []:
+                out[_strip_tags(syn)] = lem
+        return out
+
+    def find_existing(self, word: str) -> Tuple[str, Optional[Dict]]:
+        """
+        Находит существующую сущность, соответствующую слову.
+
+        Приоритет: точная лемма -> синоним. Возвращает (лемма, карточка) или
+        (word, None), если слова в базе нет.
+        """
+        w = word.strip().lower()
+        words = self.all_words()
+        if w in words:
+            return w, self._entity_cache[w]
+        syns = self.all_synonyms()
+        if w in syns:
+            canon = syns[w]
+            return canon, self._entity_cache[canon]
+        return w, None
+
+    # ── публичный интерфейс записи ──
+
+    def add_entity(self, lemma: str, fields: Dict,
+                   parent: Optional[str] = None) -> Dict:
+        """
+        Добавляет/дополняет сущность в черновик по правилам Аманды.
+
+        - Если lemma — уже существующее слово/синоним: ДОПОЛНЯЕМ поля,
+          НЕ создаём дубль.
+        - Если слово — синоним существующего: добавляем в synonyms.
+        - Классовая иерархия: поля, уже имеющиеся у предка, у потомка
+          не дублируем (про дельту позаботится режим сна).
+        - Возвращает результирующую карточку (как она лежит в черновике).
+        """
+        w = lemma.strip().lower()
+        if not w:
+            raise ValueError("пустая лемма")
+
+        canon, existing = self.find_existing(w)
+
+        if existing is not None and canon != w:
+            # Слово — синоним существующего. ДОБАВЛЯЕМ в synonyms, не плодим.
+            syns = existing.setdefault("synonyms", [])
+            if w not in [_strip_tags(s) for s in syns]:
+                syns.append(w)
+            self._write_back(canon, existing)
+            return existing
+
+        if existing is not None:
+            # Слово уже есть — ДОПОЛНЯЕМ, не затираем.
+            merged = self._merge_fields(existing, fields, w)
+            self._write_back(canon, merged)
+            return merged
+
+        # Новое слово — создаём сущность.
+        card = dict(fields)
+        card.setdefault("id", self._alloc_id())
+        if parent:
+            card["parent"] = parent
+        # чистка неизвестных полей (гигиена: не тащим мусор из LLM)
+        card = {k: v for k, v in card.items() if k in KNOWN_FIELDS or k.startswith("_")}
+        self._entity_cache[w] = card
+        self.draft["entities"][w] = card
+        return card
+
+    def add_synapse(self, source: int, target: int, rel: str,
+                    weight: int = 255) -> None:
+        """Добавляет связь в черновик (IS_A, REL_CAN_DO, CAUSES...). Дедуп."""
+        for s in self.draft["synapses"]:
+            if (int(s.get("source")) == int(source)
+                    and int(s.get("target")) == int(target)
+                    and s.get("rel") == rel):
+                return  # уже есть
+        self.draft["synapses"].append({
+            "source": source, "target": target, "rel": rel, "weight": weight})
+
+
+    def save(self) -> str:
+        """Сохраняет черновик на диск. Возвращает путь."""
+        _save_json(self.draft_path, self.draft)
+        return self.draft_path
+
+    # ── внутреннее: слияние ──
+
+    def _ancestors(self, lemma: str, seen: Optional[set] = None) -> set:
+        """Множество лемм-предков (parent-цепочка вверх)."""
+        seen = seen or set()
+        if lemma in seen:
+            return seen
+        seen.add(lemma)
+        meta = self._entity_cache.get(lemma)
+        if isinstance(meta, dict):
+            p = meta.get("parent")
+            if p:
+                self._ancestors(str(p).lower(), seen)
+        return seen
+
+    def _parent_has_field(self, lemma: str, field: str, value) -> bool:
+        """Есть ли у какого-то предка lemma такое значение поля (для дедупликации)."""
+        v = str(value).lower()
+        for anc in self._ancestors(lemma):
+            if anc == lemma:
+                continue
+            ameta = self._entity_cache.get(anc)
+            if not isinstance(ameta, dict):
+                continue
+            for item in ameta.get(field, []) or []:
+                if str(item).lower() == v:
+                    return True
+        return False
+
+    def _merge_fields(self, existing: Dict, new: Dict, lemma: str) -> Dict:
+        """Честное слияние: дополняем, не затираем. Свойства предка не дублируем."""
+        for k, v in new.items():
+            if k in ("id", "_source"):
+                continue
+            if isinstance(v, list):
+                cur = existing.setdefault(k, [])
+                for item in v:
+                    it = str(item).lower()
+                    if any(str(x).lower() == it for x in cur):
+                        continue
+                    # не дублируем то, что уже есть у предка
+                    if k in ("properties", "can_do", "relate", "parent") and \
+                       self._parent_has_field(lemma, k, item):
+                        continue
+                    cur.append(item)
+            elif isinstance(v, dict):
+                existing.setdefault(k, {}).update(v)
+            else:
+                # не затираем известное значимое значение
+                if k not in existing or not existing[k]:
+                    existing[k] = v
+        return existing
+
+    def _write_back(self, lemma: str, card: Dict) -> None:
+        """Обновляет карточку в черновике (и кэше)."""
+        self._entity_cache[lemma] = card
+        self.draft["entities"][lemma] = card
+
+
+# ── Обработчик черновика: слияние learned.json -> lipid_base.json ──
+
+def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
+                  dry_run: bool = False) -> Dict:
+    """
+    Переносит знания из черновика в основную базу.
+
+    Правила:
+    - Сущность есть в базе -> дополняем поля (не затираем).
+    - Сущности нет -> добавляем.
+    - Связи (synapses): добавляем те, где источник/цель есть в базе.
+    - id в черновике уже уникальны (их назначил AmandaWriter); конфликт
+      невозможен, но на всякий случай проверяем.
+    Возвращает статистику слияния.
+    """
+    base = _load_json(base_path)
+    draft = _load_json(draft_path)
+    stats = {"added": 0, "merged": 0, "synapses_added": 0,
+             "synapses_skipped": 0}
+
+    if "entities" not in base:
+        base["entities"] = {}
+    if "synapses" not in base:
+        base["synapses"] = []
+
+    base_ids = {int(m["id"]) for m in base["entities"].values()
+                if isinstance(m, dict) and "id" in m}
+    for syn in base.get("synapses", []):
+        base_ids.add(int(syn.get("source")))
+        base_ids.add(int(syn.get("target")))
+
+    writer = AmandaWriter(base_path=base_path, draft_path=draft_path)
+
+    for lemma, meta in (draft.get("entities", {}) or {}).items():
+        if not isinstance(meta, dict):
+            continue
+        # id не должен конфликтовать с существующей базой
+        eid = meta.get("id")
+        if eid and int(eid) in base_ids and lemma not in base.get("entities", {}):
+            # пересчитываем id
+            new_meta = dict(meta)
+            new_meta["id"] = writer._alloc_id()
+            meta = new_meta
+        if lemma in base.get("entities", {}):
+            base["entities"][lemma] = writer._merge_fields(
+                base["entities"][lemma], meta, lemma)
+            stats["merged"] += 1
+        else:
+            clean = {k: v for k, v in meta.items() if k in KNOWN_FIELDS}
+            base["entities"][lemma] = clean
+            stats["added"] += 1
+            if "id" in clean:
+                base_ids.add(int(clean["id"]))
+
+    # связи
+    base_rel = {(int(s.get("source")), int(s.get("target")), s.get("rel"))
+                for s in base.get("synapses", [])}
+    for syn in draft.get("synapses", []):
+        src, tgt = int(syn.get("source")), int(syn.get("target"))
+        rel = syn.get("rel")
+        if src in base_ids and tgt in base_ids and (src, tgt, rel) not in base_rel:
+            base["synapses"].append({
+                "source": src, "target": tgt, "rel": rel,
+                "weight": syn.get("weight", 255)})
+            stats["synapses_added"] += 1
+        else:
+            stats["synapses_skipped"] += 1
+
+    if not dry_run:
+        _save_json(base_path, base)
+        # черновик очищаем после успешного слияния
+        _save_json(draft_path, {"entities": {}, "synapses": []})
+    return stats
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "merge":
+        st = merge_learned()
+        print("merge:", st)
+    else:
+        print("amanda_writer: используй `merge` для слияния черновика в базу")

@@ -77,7 +77,7 @@ def _auto_question(events: list, ctx: BaseContext, qtext: str = "") -> dict:
             # правила-сценарий (если ключевое слово-ящик правил в истории)
             rules = any(
                 int(ev.get("about", 0))
-                and ctx.key_box.get(int(ev.get("about", 0))) == "rules"
+                and ctx.is_rules_box(int(ev.get("about", 0)))
                 for ev in events)
             return {"flags": ["rules" if rules else "relations"],
                     "focus_id": an_id, "target_id": 0, "question_action": 0}
@@ -93,7 +93,7 @@ def _auto_question(events: list, ctx: BaseContext, qtext: str = "") -> dict:
     #  истории. Правила читаются из ящика, движок эмоции не считает.
     for ev in events:
         about = int(ev.get("about", 0))
-        if about and ctx.key_box.get(about) == "rules":
+        if about and ctx.is_rules_box(about):
             s = int(ev.get("subject", 0))
             if s and s not in ctx.animated:
                 return {"flags": ["rules"], "focus_id": s,
@@ -153,7 +153,8 @@ def ask(text: str) -> dict:
         question = _auto_question(events, ctx, qtext)
         thought = handler.analyze_story(question, events)
 
-    status, answer = _honest_answer(qtext, events, ctx, thought, graph)
+    status, answer = _honest_answer(qtext, events, ctx, thought, graph,
+                                    question_ir)
     # структурный ответ движка -> русский текст только в говорилке
     if isinstance(answer, dict):
         from lang.ru.speak_answer import speak_answer
@@ -171,13 +172,173 @@ def ask(text: str) -> dict:
     }
 
 
+
+
+def _agent_can_act(graph: Graph, agent_id: int, action_id: int) -> bool:
+    """Может ли агент совершить действие: есть ли REL_CAN_DO от агента
+    (или его родителя по IS_A) к действию. Имена рёбер из ir.REL (данные).
+    """
+    if not agent_id or not action_id:
+        return False
+    ISA, CAN = REL["IS_A"], REL["REL_CAN_DO"]
+    queue = [agent_id]
+    seen = {agent_id}
+    while queue:
+        node = queue.pop(0)
+        for tgt, rel, _l, _w in graph.synapses_of(node):
+            if rel == CAN and tgt == action_id:
+                return True
+            if rel == ISA and tgt not in seen:
+                seen.add(tgt)
+                queue.append(tgt)
+    return False
+
+
+def _action_hits_object(graph: Graph, action_id: int, obj_id: int) -> bool:
+    """Затрагивает ли действие объект: есть ли ребро от действия к объекту
+    (прямо или через IS_A объекта). Тип ребра в базе — OBJECT_OF/предмет;
+    не полагаемся на хрупкий числовой код, проверяем любую исходящую
+    связь действия к объекту вопроса.
+    """
+    if not action_id or not obj_id:
+        return False
+    ISA = REL["IS_A"]
+    # объект сам и его родители по IS_A
+    targets = {obj_id}
+    queue = [obj_id]
+    while queue:
+        node = queue.pop(0)
+        for tgt, rel, _l, _w in graph.synapses_of(node):
+            if rel == ISA and tgt not in targets:
+                targets.add(tgt)
+                queue.append(tgt)
+    # есть ли от действия ребро к объекту (или его родителю)
+    for tgt, rel, _l, _w in graph.synapses_of(action_id):
+        if rel != ISA and tgt in targets:
+            return True
+        if rel == ISA:
+            pass  # действия по IS_A не наследуют объекты напрямую
+    return False
+
+
+def _definition_or_capability_answer(qtext: str, question_ir: Optional[dict],
+                                     ctx: BaseContext, graph: Graph):
+    """Этап 4: ответы на определения и способности прямо из базы.
+
+    - «Что такое X?» -> вернуть description карточки (тип definition).
+    - «X — это Y?» -> проверить IS_A (тип is_a).
+    - «X может/умеет делать Y?» -> проверить REL_CAN_DO и связь действия
+      с объектом в графе (тип capability), да/нет.
+
+    Движок слов не знает — всё из данных (description, рёбра графа).
+    Субъект/объект определяем по ПОЗИЦИИ токенов (падеж неодушевлённых
+    ненадёжен: accs=nomn по форме), а не по падежу понималки.
+    """
+    if not question_ir:
+        return None
+    low = qtext.lower()
+    capability_q = any(w in low for w in ("может", "мочь", "умеет",
+                                          "умел", "умела", "способен",
+                                          "способна", "способно",
+                                          "погасить", "гасить"))
+    definition_q = ("что такое" in low or "что это" in low
+                    or low.startswith("что "))
+    isa_q = (not capability_q) and (
+        " это " in low or low.startswith("это ") or " — это " in low
+        or "— это" in low)
+    if not capability_q and not definition_q and not isa_q:
+        return None
+
+    # Участники и позиции глаголов берём ИЗ question_ir (понималка уже
+    # применила многословную склейку «лесной пожар» и дала id из базы).
+    # Субъект/объект восстанавливаем по позиции, а не по падежу (accs=nomn
+    # у неодушевлённых ненадёжен).
+    mentions = []
+    verb_pos = []
+    for clause in question_ir.get("clauses", []) or []:
+        mentions = clause.get("entities", []) or []
+        verb_pos = clause.get("verbs", []) or []
+        if mentions or verb_pos:
+            break
+
+    # (1) определение: один участник, нет глагола-действия
+    if definition_q and len(mentions) == 1 and not verb_pos:
+        eid = int(mentions[0]["id"])
+        for lem, meta in ctx.base["entities"].items():
+            if not isinstance(meta, dict):
+                continue
+            if int(meta.get("id") or 0) == eid and meta.get("description"):
+                return {"type": "definition", "who": lem,
+                        "about": meta["description"]}
+        # нет description -> честный отказ: не знаем определения
+        return {"type": "definition", "who": ctx.label(eid) or "",
+                "about": ""}
+
+    # (2) IS_A: «X — это Y?» два участника
+    if isa_q and len(mentions) == 2 and not verb_pos:
+        a = int(mentions[0]["id"])
+        b = int(mentions[1]["id"])
+        return {"type": "is_a", "who": ctx.label(a) or "",
+                "what": ctx.label(b) or "", "yes": _is_a(graph, a, b)}
+
+    # (3) способность: субъект = участник ПЕРЕД действием, объект = ПОСЛЕ.
+    # Первое РАСПОЗНАННОЕ действие (id в базе), не модальный глагол «может».
+    if capability_q and verb_pos:
+        action_id = 0
+        action_pos = -1
+        for ev in question_ir.get("events", []) or []:
+            if int(ev.get("action", 0)):
+                action_id = int(ev["action"])
+                action_pos = int(ev.get("position", -1))
+                break
+        if action_id:
+            before = [m for m in mentions if int(m["position"]) < action_pos]
+            after = [m for m in mentions if int(m["position"]) > action_pos]
+            subj = int(before[0]["id"]) if before else (
+                int(mentions[0]["id"]) if mentions else 0)
+            obj = int(after[0]["id"]) if after else 0
+            s_label = ctx.label(subj) or ""
+            a_label = ctx.label(action_id) or ""
+            o_label = ctx.label(obj) or ""
+            # «Вода может гасить огонь»: субъ — вода, действие — гасить, объ — огонь
+            yes = _agent_can_act(graph, subj, action_id) and (
+                _action_hits_object(graph, action_id, obj) or not obj)
+            return {"type": "capability", "who": s_label, "verb": a_label,
+                    "what": o_label, "yes": bool(yes)}
+    return None
+
+
+def _is_a(graph: Graph, a_id: int, b_id: int) -> bool:
+    """Есть ли путь IS_A от a_id к b_id (прямо или по транзитивности)."""
+    if not a_id or not b_id:
+        return False
+    ISA = REL["IS_A"]
+    queue = [a_id]
+    seen = {a_id}
+    while queue:
+        node = queue.pop(0)
+        for tgt, rel, _l, _w in graph.synapses_of(node):
+            if rel == ISA:
+                if tgt == b_id:
+                    return True
+                if tgt not in seen:
+                    seen.add(tgt)
+                    queue.append(tgt)
+    return False
+
+
 def _honest_answer(qtext: str, events: list, ctx: BaseContext,
-                   thought: dict, graph: Graph) -> tuple:
+                   thought: dict, graph: Graph,
+                   question_ir: Optional[dict] = None) -> tuple:
     """Строит честный ответ из thought, без сюжета в коде.
 
     Объяснение только если движок реально вывел знание о нарушении у
     участника вопроса (концепт нарушения — из данных). Если действия-глагола
     вопроса в истории не было -> no_event. Иначе честный отказ no_reason.
+
+    Дополнительный путь (Этап 4): ответы на вопросы-определения («что такое X?»)
+    и вопросы-способности («может ли X делать Y?») — прямо из базы (description
+    и REL_CAN_DO/OBJECT_OF), без сюжета и без хардкода.
     """
     if not qtext:
         return "no_event", {"reason": "no_question"}
@@ -186,6 +347,12 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
     if "refuse" in (thought.get("flags") or []):
         reason = thought.get("reason") or "no_participants"
         return "no_event", {"reason": reason}
+    # Этап 4: определение / способность — раньше сюжетного пути, но только
+    # если вопрос НЕ про историю (не было прочитано событий-действий).
+    if not events:
+        etapa = _definition_or_capability_answer(qtext, question_ir, ctx, graph)
+        if etapa:
+            return "explained", etapa
     # участники — из thought (движок их уже вывел), не из хрупких лемм.
     # Это чинит морфологию «ворону»->«ворон»: лиса/ворона распознаны
     # движком, а леммы вопроса про это не знают.
@@ -275,18 +442,33 @@ def _rules_answer(qtext: str, events: list, ctx: BaseContext, graph: Graph,
             return {"type": "rules", "who": who or "",
                     "verb": verb_lem,
                     "about": ctx.label(about_id) or "",
-                    "attribute": ctx.label(attr_id) or ""}
+                    "attribute": ctx.label(attr_id) or "",
+                    "role_cause": "причина", "role_effect": "следствие"}
         # разговорная форма без слова-ключа («остановился на красный»):
         # глубокий поиск — две цепочки должны встретиться на одном ящике.
         # Прямой (обычный) путь входит сюда только если у нас есть субъект.
         box_id = whats_going_on(who_id, attr_id, ctx)
         if box_id:
-            # подтверждённый ящик; оставляем about пустым — говорилка возьмёт
-            # носителя атрибута (attribute_of) из карточки ящика сама.
+            # подтверждённый ящик. Носителя атрибута (светофор) берём из
+            # ДАННЫХ ящика (инструмент с этим атрибутом -> match.about_id),
+            # а не из прибитого attribute_of карточки.
+            about_label = ""
+            for _lem, _meta in graph.meta.get("entities", {}).items():
+                if not (isinstance(_meta, dict) and _meta.get("id") == box_id):
+                    continue
+                for _syn in _meta.get("synapses", []) or []:
+                    _m = _syn.get("match") or {}
+                    if int(_m.get("attribute_id") or 0) == attr_id:
+                        _a = _m.get("about_id")
+                        if _a:
+                            about_label = ctx.label(int(_a)) or ""
+                        break
+                break
             return {"type": "rules", "who": who or "",
                     "verb": verb_lem,
-                    "about": "",          # вычислит говорилка
-                    "attribute": ctx.label(attr_id) or ""}
+                    "about": about_label,
+                    "attribute": ctx.label(attr_id) or "",
+                    "role_cause": "причина", "role_effect": "следствие"}
     return None
 
 
@@ -358,24 +540,37 @@ def _composite_answer(qtext: str, events: list, ctx: BaseContext, thought: dict,
     action_id = ctx.eid.get(verb_lem, 0)
 
     facts = []
-    # (a) предательство — ожидание нарушено (тип из карточки knowledge)
-    betrayed_about = [a for (e, a) in thought.get("expectations", {})
-                      if e == who_id]
-    if betrayed_about:
-        about = ctx.label(betrayed_about[0]) or ""
-        facts.append({"kind": "knowledge", "who": who, "what": what,
-                      "about": about})
+    # (a) предательство — знание о нарушении (нарушитель и его действие
+    #     из knowledge + events; тип из карточки knowledge, не хардкод)
+    betray = None
+    for k in thought.get("knowledge", {}).get(who_id, []):
+        if k.get("content") not in violation_ids:
+            continue
+        ei = k.get("event_index", -1)
+        if 0 <= ei < len(events):
+            betray = {
+                "who": who,
+                "what": what,
+                "betrayer": ctx.label(events[ei].get("subject", 0)) or "",
+                "action": ctx.label(events[ei].get("action", 0)) or "",
+                "about": ctx.label(k.get("about", 0)) or "",
+            }
+            break
+    # Роли фактов (для говорлки): причина/эмоция/способность — из данных.
+    if betray:
+        facts.append({"kind": "knowledge", "role": "причина", **betray})
     # (b) эмоция, рождённая из числа bad (динам. синапсы с маркером emotion)
     born = [d for d in thought.get("dynamic_synapses", [])
             if d.get("source") == who_id and "emotion" in d]
     if born:
-        facts.append({"kind": "emotion", "who": who,
+        facts.append({"kind": "emotion", "role": "эмоция", "who": who,
                       "emotion": born[0].get("emotion", ""),
                       "bad": born[0].get("weight", 0)})
     # (c) способность — класс-владелец из графа (REL_CAN_DO)
     owner_id = _can_do(graph, who_id, action_id)
     if owner_id:
-        facts.append({"kind": "can_do", "who": who, "action": verb_lem,
+        facts.append({"kind": "can_do", "role": "способность",
+                      "who": who, "action": verb_lem,
                       "via": ctx.label(owner_id)})
 
     if not facts:

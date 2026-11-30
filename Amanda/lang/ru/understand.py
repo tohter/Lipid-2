@@ -236,6 +236,7 @@ def understand(text: str, base: Dict) -> List[dict]:
             for subject in subjects:
                 ev = {
                     "subject": _resolve(subject),   # синоним/категория
+                    "subject_word": subject,  # исходное слово в тексте (для рода)
                     "action": eid[vlem],
                     "verb_word": v["word"],  # сырая форма глагола
                     "obj": _resolve(obj) if obj else 0,
@@ -306,7 +307,12 @@ def resolve_anaphora(question: str, history_events: list,
                 pid = int(ev.get(key) or 0)
                 if not pid:
                     continue
-                p = _MORPH.parse(label(pid))[0]
+                # род берём от ИСХОДНОГО слова в тексте (машина = ж.р.),
+                # а не от канонической леммы в базе (автомобиль = м.р.)
+                w = ev.get("subject_word") if key == "subject" else label(pid)
+                if not w:
+                    w = label(pid)
+                p = _MORPH.parse(w)[0]
                 if (p.tag.number == want_n
                         and (want_g is None or p.tag.gender == want_g)):
                     cands.add(pid)
@@ -317,7 +323,10 @@ def resolve_anaphora(question: str, history_events: list,
                     pid = int(ev.get(key) or 0)
                     if not pid:
                         continue
-                    p = _MORPH.parse(label(pid))[0]
+                    w = ev.get("subject_word") if key == "subject" else label(pid)
+                    if not w:
+                        w = label(pid)
+                    p = _MORPH.parse(w)[0]
                     if (p.tag.number == want_n
                             and (want_g is None or p.tag.gender == want_g)):
                         cands.add(pid)
@@ -388,8 +397,9 @@ def whats_going_on(subject_id: int, attribute_id: int,
         meta = entities.get(cur_lem) or {}
         cur_lem = meta.get("parent")     # поднимаемся к предку-классу
 
-    # ---- Цепочка B: атрибут -> attribute_of -> носитель -> key_box ----
+    # ---- Цепочка B: атрибут -> attribute_of/relate -> носитель/ящик -------
     chain_b = set()
+    # B1: атрибут -> attribute_of -> носитель -> key_box -> ящик
     holder = attribute_of.get(attribute_id)
     if holder:
         kb = key_box.get(holder)
@@ -397,6 +407,14 @@ def whats_going_on(subject_id: int, attribute_id: int,
             bid = boxes.get(kb)
             if bid:
                 chain_b.add(bid)
+    # B2: атрибут -> relate -> имя ящика (как в цепочке A).
+    # «красный» может быть просто цветом, а связь с правилами — отдельным
+    # знанием (relate), а не жёстким attribute_of на конкретный носитель.
+    attr_lem = lemma.get(attribute_id)
+    for rl in (relate.get(attr_lem) or []):
+        bid = boxes.get(rl)
+        if bid:
+            chain_b.add(bid)
 
     hit = chain_a & chain_b
     if not hit:

@@ -78,9 +78,11 @@ class TestBoxSynapseInterpreter(unittest.TestCase):
         # (3) комплексный ответ содержит все три части связки
         self.assertEqual(result["answer_status"], "explained")
         a = result["answer"]
-        self.assertIn("разболтала", a)   # (a) предательство (разглашение секрета)
+        # без шаблонов говорилка называет факты данными: секрет (a),
+        # агрессия (b), способность-класс (c) — всё из struct/базы
+        self.assertIn("секрет", a)   # (a) предательство (разглашение секрета)
         self.assertIn("агрессия", a)     # (b) агрессия из bad
-        self.assertIn("хищник", a.lower())  # (c) способность (класс из графа)
+        self.assertIn("Хищник", a)   # (c) способность (класс из графа)
 
     def test_invariance_fox_same_answer_as_cat(self):
         """Инвариантность: одна история, герои (кошка, лиса) дают ОДИНАКОВЫЙ
@@ -109,11 +111,11 @@ class TestBoxSynapseInterpreter(unittest.TestCase):
         # «как хищник» — данные-зависимо: только кошка IS_A->Хищник, у лисы
         # такой способности в базе нет, и честный ответ её не добавляет.
         for a in (cat["answer"], fox["answer"]):
-            self.assertIn("разболтала", a)   # (a) предательство
+            self.assertIn("секрет", a)   # (a) предательство
             self.assertIn("агрессия", a)     # (b) агрессия из bad
-        # кошка в иерархии Хищник -> у неё есть «как хищник»
-        self.assertIn("хищник", cat["answer"].lower())
-        self.assertNotIn("хищник", fox["answer"].lower())
+        # кошка в иерархии Хищник -> у неё есть «как Хищник»
+        self.assertIn("Хищник", cat["answer"])
+        self.assertNotIn("Хищник", fox["answer"])
 
     def test_synonyms_and_parent_resolution(self):
         """Синонимы и родительский признак: «мурлыка» -> кошка (1001),
@@ -135,12 +137,10 @@ class TestBoxSynapseInterpreter(unittest.TestCase):
         self.assertTrue(any(ev["subject"] == 1002 for ev in sight))
         # ответ тот же, что с обычными именами
         self.assertEqual(result["answer_status"], "explained")
-        self.assertIn("канарейка разболтала", result["answer"])
-        # имя кошки рандомно (кошка/мурлыка/киска) — проверяем по набору
-        self.assertTrue(any(n in result["answer"] for n in
-                            ("кошка разозлилась", "мурлыка разозлилась",
-                             "киска разозлилась")), result["answer"])
-        self.assertIn("хищник", result["answer"].lower())
+        self.assertIn("секрет", result["answer"])
+        # имя кошки рандомно (кошка/мурлыка/киска) — видно в поле «кошка ...»
+        self.assertIn("кошка", result["answer"])
+        self.assertIn("Хищник", result["answer"])
 
     def test_set_synapses_assign_cohabitation_family_and_divorce_values(self):
         cases = ((2101, 0, 50), (0, 4210, 180), (0, 4211, 20))

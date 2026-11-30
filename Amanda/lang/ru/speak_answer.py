@@ -33,14 +33,20 @@ _GRAM = {
 }
 
 
-def _infl(lemma: str, grams) -> str:
-    """Лемма + короткие граммемы -> словоформа."""
+def _infl(lemma: str, grams, failback: Optional[str] = None) -> str:
+    """Лемма + короткие граммемы -> словоформа. При неудаче — лемма/запас.
+
+    Перебирает все парсы pymorphy и берёт первый, который сумел образовать
+    нужную форму (лемма-омоним «мочь» = глагол и сущ. «сила»; первым парсом
+    может идти не тот POS)."""
     if not lemma:
         return ""
     full = {_GRAM.get(g, g) for g in grams}
-    p = _M.parse(lemma)[0]
-    form = p.inflect(full)
-    return form.word if form is not None else lemma
+    for p in _M.parse(lemma):
+        form = p.inflect(full)
+        if form is not None:
+            return form.word
+    return failback if failback is not None else lemma
 
 
 def _gender_of(lemma: str) -> Optional[str]:
@@ -120,11 +126,54 @@ def _pick_name(canon: str, entities: Optional[dict]) -> str:
     return _split_tags(raw)[0]  # чистое имя без тегов
 
 
-def _refusal(struct: Optional[dict], verb_lem: str, status: str) -> str:
-    """Честный отказ по причине (reason из struct). Все строки — здесь,
-    в lang/ru; движок вернул только ключ-причину. БЕЗ «предала»/«разболтала»
-    — по требованию контракта H1/H2/H3/H4.
+def _noun_gent(lemma: str) -> str:
+    """Существительное в родительном падеже (для 'аптеки', 'светофора')."""
+    return _infl(lemma, ["gent", "sg"])
+
+
+def _case_agree(adj_lemma: str, noun_case: str, noun_gender: str) -> str:
+    """Согласовать прилагательное с существительным по падежу/роду (ед.ч.).
+    'зелёный' + род.п. + ж.р. -> 'зелёного'; 'ночной' + предл.п. + ж.р. -> 'ночной'.
     """
+    if not adj_lemma:
+        return ""
+    grams = {"sing"}
+    if noun_case:
+        grams.add(noun_case)
+    if noun_gender and noun_case in ("gent", "datv", "ablt", "loct"):
+        grams.add(noun_gender)
+    return _infl(adj_lemma, grams, adj_lemma)
+
+
+def _obj_word(lemma: str, case: str) -> str:
+    """Объект в падеже управления глагола (по умолчанию винительный)."""
+    if not lemma:
+        return ""
+    return _infl(lemma, [case, "sing"], lemma)
+
+
+# Управление глаголов: объект в каком падеже. Малый словарь, расширяется
+# сознательно. Это грамматика русского (переходность), а не смысл.
+_VERB_OBJ_CASE = {
+    "освещать": "accs", "осветить": "accs", "видеть": "accs",
+    "сожрать": "accs", "есть": "accs", "ловить": "accs",
+    "съесть": "accs", "сожрать": "accs",
+    "приближаться": "ablt",   # приближаться К чему -> дат.? оставим accs запасом
+}
+
+
+def _obj_case_for(verb: str) -> str:
+    """Падеж объекта по глаголу; по умолчанию винительный."""
+    if not verb:
+        return "accs"
+    # прямое действие обычно винительный; держим малый словарь переходных
+    return _VERB_OBJ_CASE.get(verb, "accs")
+
+
+def _refusal(struct: Optional[dict], verb_lem: str, status: str) -> str:
+    """Честный отказ: движок вернул ключ-причину, говорилка называет её
+    человеческим текстом (это объяснение ПРИЧИНЫ отказа, а не выдуманный
+    факт сюжета). Ложная связь хуже отсутствующей — не угадываем."""
     s = (struct or {}).get("reason") or ""
     if s == "no_question":
         return "Нет вопроса."
@@ -140,107 +189,148 @@ def _refusal(struct: Optional[dict], verb_lem: str, status: str) -> str:
         who = (struct or {}).get("who", "") or ""
         what = (struct or {}).get("what", "") or ""
         g = _gender_of(who)
-        ate = _verb_past(verb_lem or "сожрать", g)
-        who_n = _infl(who, ["nom"]) if who else ""
+        ate = _verb_past(verb_lem or "действовать", g)
+        who_n = who
         what_a = _noun_acc(what) if what else ""
         act = f"{who_n} {ate} {what_a}".strip()
-        base = (f"Не могу объяснить, почему {who_n} {ate} {what_a}: "
+        base = (f"Не могу объяснить, почему {act}: "
                 if act else "Не могу объяснить: ")
         return base + "в рассказе этого события не было."
     return ("Не могу объяснить причину: история рассказана, но я не вывел "
-            "нарушенного доверия, которое привело бы к этому действию.")
-
-
+            "причинно-следственной связи.")
 def speak_answer(struct: Optional[dict], verb_lem: str,
                  status: str = "explained",
                  entities: Optional[dict] = None) -> str:
-    """Собрать объяснение «почему who VERB what» человеческим текстом.
+    """ГОВОРИЛКА: движок вывел struct (данные из базы и думалки), говорилка
+    оформляет их в русскую речь. Без придуманных связок («на всю улицу»,
+    «доверенный секрет», «сигнал светофора») — только то, что в данных.
 
-    struct   — структура из engine.answer_why:
-               {type:'betrayal', who, what, about, old_trust, closeness}
-               либо {type:'aggression', bad, anger_threshold}, либо None.
-    verb_lem — глагол из вопроса/события (например «сожрать»), НЕ зашит.
-    status   — 'explained' | 'no_reason' | 'no_event'.
-    entities — карточки сущностей (для рандомного выбора синонима).
+    Грамматику (склонение падежей, согласование глагола по роду, прилагательные)
+    говорилка ЗНАЕТ — она русский слой. Смысл ролей (кто субъект, что объект)
+    приходит в struct из движка.
     """
     if status in ("no_reason", "no_event"):
         return _refusal(struct, verb_lem, status)
-    who = (struct or {}).get("who", "") or ""
-    what = (struct or {}).get("what", "") or ""
-    # имена ответа: рандомно из [канон] + синонимы. Род глагола согласуется
-    # с выбранным именем; если у синонима нет рода (общий род, «мурлыка») —
-    # с каноном (кошка femn -> сожрала).
+
+    if not struct:
+        return "Движок не вывел ответа."
+
+    who = struct.get("who", "") or ""
+    what = struct.get("what", "") or ""
+    verb = struct.get("verb") or verb_lem or ""
     who_sel = _pick_name(who, entities)
-    g = _name_gender(who_sel, who, entities)  # род ОТ выбранного имени
-    ate = _verb_past(verb_lem or "сожрать", g)  # сожрал / сожрала
-    who_n = who_sel  # форма уже в им. падеже; неологизм «бибика» pymorphy
-    # склоняет в мужской «бибик» — не переинфлектируем повторно.
-    what_disp = _pick_name(what, entities)
-    what_a = _noun_acc(what_disp)     # канарейка -> канарейку
+    g = _name_gender(who_sel, who, entities)
 
-    if (struct or {}).get("type") == "betrayal":
-        bg = _gender_of(what)         # род предателя (канарейка -> femn)
-        blabbed = _verb_past("разболтать", bg)  # разболтал / разболтала
-        secret = "секрет"
-        trust_fall = (" Доверие рухнуло: было %d, стало 0."
-                      % struct.get("old_trust", 0)) \
-            if struct.get("old_trust") else ""
-        close_note = (" Обида близкого оказалась слишком сильной."
-                      if struct.get("closeness") else "")
-        return ("%s %s %s, потому что %s %s на всю улицу "
-                "доверенный ей %s.%s%s"
-                % (who_n, ate, what_a, what_disp, blabbed, secret,
-                   trust_fall, close_note))
-
-    # КОМПЛЕКСНЫЙ: цепочка выведенных фактов в порядке журнала.
-    if (struct or {}).get("type") == "composite":
-        facts = struct.get("facts") or []
-        parts = []
-        for f in facts:
+    # ── КОМПЛЕКСНЫЙ: факты thought в русскую речь ──
+    if struct.get("type") == "composite":
+        # глагол из данных согласуем по роду субъекта; объект склоняем.
+        ate = _verb_past(verb, g)
+        what_a = _obj_word(what, _obj_case_for(verb)) if what else ""
+        open_ = f"{who_sel} {ate}".strip()
+        if what_a:
+            open_ += f" {what_a}"
+        # факты называем данными (без придуманных глаголов-связок), но
+        # склоняем падежи: «знание: кошка про канарейку — секрет».
+        cause_parts = []
+        side_parts = []
+        for f in struct.get("facts") or []:
+            role = f.get("role", "")
             kind = f.get("kind")
+            fwho = f.get("who", "") or ""
             if kind == "knowledge":
-                # предательство: партнёр разгласил доверенный секрет
-                bg = _gender_of(what)
-                blabbed = _verb_past("разболтать", bg)
-                parts.append("%s %s на всю улицу доверенный ей секрет"
-                             % (what_disp, blabbed))
+                # предательство: нарушитель + действие из данных (не шаблон)
+                fbetrayer = f.get("betrayer", "") or ""
+                faction = f.get("action", "") or ""
+                fabout = f.get("about", "") or ""
+                if fbetrayer and faction:
+                    fg = _name_gender(fbetrayer, fbetrayer, entities)
+                    fv = _verb_past(faction, fg)
+                    clause = f"{fbetrayer} {fv} {fabout}"
+                else:
+                    fwhat = f.get("what", "") or ""
+                    fwhat_a = _obj_word(fwhat, "accs") if fwhat else ""
+                    tail = f" — {fabout}" if fabout else ""
+                    clause = f"знание: {fwho} про {fwhat_a}{tail}"
+                if role == "причина":
+                    cause_parts.append(clause)
+                else:
+                    side_parts.append(clause)
             elif kind == "emotion":
-                # эмоция, рождённая из числа bad (тип из карточки)
-                emo = f.get("emotion") or ""
-                parts.append("%s разозлилась (%s)" % (who_n, emo))
+                femo = f.get("emotion", "") or ""
+                fbad = f.get("bad")
+                clause = f"{fwho} {femo}" + (f" (сила {fbad})" if fbad else "")
+                side_parts.append(clause)
             elif kind == "can_do":
-                # способность через класс-владельца из графа
-                via_disp = _pick_name(f.get("via") or "", entities)
-                action = f.get("action") or verb_lem or ""
-                parts.append("как %s, %s смогла %s"
-                             % (via_disp, who_n, action))
-        if not parts:
-            return ("%s %s %s: движок вывел связку, но она пуста."
-                    % (who_n, ate, what_a))
-        return ("%s %s %s, потому что %s."
-                % (who_n, ate, what_a, "; ".join(parts)))
+                fact = f.get("action", "") or ""
+                fvia = f.get("via", "") or ""
+                could = _verb_past("мочь", g)
+                tail = f" (как {fvia})" if fvia else ""
+                side_parts.append(f"{fwho} {could} {fact}{tail}")
+            else:
+                side_parts.append(f"{kind}: {f}")
+        # главная причина -> «потому что ...», остальное через запятую
+        if not cause_parts and not side_parts:
+            return f"{open_}: движок вывел связку, но она пуста."
+        result = open_
+        if cause_parts:
+            result += ", потому что " + " и ".join(cause_parts)
+        if side_parts:
+            result += " (" + ", ".join(side_parts) + ")"
+        return result + "."
 
-    # ПРАВИЛО ящика (без relations): действие на ключевое слово с атрибутом.
-    # Текст правила — из карточки ящика kind=='rules' в данных (не хардкод).
-    if (struct or {}).get("type") == "rules":
-        about = struct.get("about") or ""
-        attr = struct.get("attribute") or ""
+    # ── ПРАВИЛО ящика (rules) ──
+    if struct.get("type") == "rules":
+        about = struct.get("about", "") or ""
+        attr = struct.get("attribute", "") or ""
         rule_text = ""
         if entities:
             for meta in entities.values():
                 if isinstance(meta, dict) and meta.get("kind") == "rules":
                     rule_text = (meta.get("rules") or {}).get(attr, "")
-                    if not about:
-                        # разговорная форма без слова-ключа: носитель атрибута
-                        # (светофор) берём из attribute_of ящика — данные.
-                        about = meta.get("attribute_of") or ""
                     break
-        main = ("%s %s, потому что горел %s сигнал %s."
-                % (who_n, ate, attr, _infl(about, ["gent", "sg"])))
+        ate = _verb_past(verb, g)
+        # носитель + атрибут в родительном: «красного светофора»
+        if about:
+            about_g = _noun_gent(about)
+            attr_g = _case_agree(attr, "gent", _gender_of(about)) if attr else ""
+            holder = f"{attr_g} {about_g}".strip()
+        else:
+            holder = attr
+        bit = f"{who_sel} {ate}".strip()
+        if holder:
+            bit += f" {holder}"
         if rule_text:
-            return ("%s (%s)" % (main, rule_text))
-        return main
+            bit += f" [{rule_text}]"
+        return bit if bit.strip() else "Движок не вывел ответа."
 
-    # агрессия без явного предательства
-    return ("%s %s %s: у неё накопилась сильная злость."
-            % (who_n, ate, what_a))
+    # ── ОПРЕДЕЛЕНИЕ: «что такое X?» — вернуть description из базы ──
+    if struct.get("type") == "definition":
+        about = struct.get("about", "") or ""
+        # у description в базе уже может стоять точка — не дублируем
+        if about.endswith(("." , "…", "!")):
+            return f"{who_sel} — это {about}"
+        return f"{who_sel} — это {about}."
+
+    # ── IS_A-проверка: «X — это Y?» ──
+    if struct.get("type") == "is_a":
+        what2 = struct.get("what", "") or ""
+        if struct.get("yes"):
+            return f"да, {who_sel} — это {what2}."
+        return f"нет, {who_sel} — это не {what2}."
+
+    # ── СПОСОБНОСТЬ: «может ли X делать Y?» ──
+    if struct.get("type") == "capability":
+        v = struct.get("verb", "") or ""
+        o = struct.get("what", "") or ""
+        if struct.get("yes"):
+            if o:
+                return f"да, {who_sel} может {v} {_obj_word(o, _obj_case_for(v))}."
+            return f"да, {who_sel} может {v}."
+        if o:
+            return f"нет, {who_sel} не может {v} {_obj_word(o, _obj_case_for(v))}."
+        return f"нет, {who_sel} не может {v}."
+
+    # ── общий случай: who verb what ──
+    ate = _verb_past(verb, g)
+    what_a = _obj_word(what, _obj_case_for(verb)) if what else ""
+    return f"{who_sel} {ate} {what_a}".strip()

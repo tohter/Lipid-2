@@ -87,6 +87,23 @@ class BaseContext:
         """id -> лемма (для подписей; пустая строка, если нет)."""
         return self.lemma.get(eid, "")
 
+    def is_rules_box(self, eid: int) -> bool:
+        """Правила ли это? По ТИПУ карточки ящика (kind == 'rules'), а не по
+        имени key_box. Данные: слово -> key_box (имя) -> boxes_by_name (id ящика)
+        -> карточка -> kind. Движок не ссылается на строки-литералы ящиков.
+        """
+        kb = self.key_box.get(eid)
+        if not kb:
+            return False
+        bid = self.boxes_by_name.get(kb)
+        if not bid:
+            return False
+        for _lem, meta in self.base.get("entities", {}).items():
+            if (isinstance(meta, dict) and meta.get("box")
+                    and int(meta.get("id", 0)) == bid):
+                return meta.get("kind") == "rules"
+        return False
+
     def ctx(self) -> Dict:
         """Контекст для понималки: лемма->id, ключевые слова, глаголы общения,
         варианты, маркеры отрицания, публичные слова, наречия-настроения."""

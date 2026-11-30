@@ -45,6 +45,7 @@ def question_to_ir(question: str, entities: Dict) -> dict:
                 "id": int(eid or 0),
                 "pos": parsed.tag.POS,
                 "case": parsed.tag.case,
+                "word": word.lower(),
             }
             tokens.append(token)
             if token["id"] and parsed.tag.POS not in _VERB_POS:
@@ -75,6 +76,29 @@ def question_to_ir(question: str, entities: Dict) -> dict:
                     "object": obj["id"] if obj else 0,
                     "position": verb_position,
                 })
+
+        # многословные имена («лесной пожар», «транспортное средство»):
+        # если соседние токены дают фразу из entity_index, заменить их одним
+        # участником. Это данные (ключи базы с пробелом), не хардкод.
+        for i in range(len(tokens) - 1):
+            phrase = f"{tokens[i]['word']} {tokens[i+1]['word']}"
+            peid = entity_index.get(phrase, 0)
+            if not peid:
+                continue
+            tok_i = tokens[i]
+            tok_j = tokens[i+1]
+            # убрать оба одиночных упоминания, добавить одно составное
+            mentions[:] = [m for m in mentions
+                           if m["position"] not in (tok_i["position"], tok_j["position"])]
+            mentions.append({"id": peid, "position": tok_i["position"]})
+            # события: если составной субъект/объект, переписать id
+            for ev in query_events:
+                if ev["subject"] == tok_j["id"]:
+                    ev["subject"] = peid
+                if ev["object"] == tok_j["id"]:
+                    ev["object"] = peid
+        # после склейки держим mentions в порядке появления в тексте
+        mentions.sort(key=lambda m: int(m["position"]))
 
         if mentions or verb_positions:
             clauses.append({"entities": mentions, "verbs": verb_positions,

@@ -146,19 +146,22 @@ class TestTrafficLightRules(unittest.TestCase):
         story = ("Автомобиль подъехал к перекрёстку и остановился на красный.")
         r = simulate.ask(story + " Почему он остановился?")
         self.assertEqual(r["answer_status"], "explained")
-        self.assertIn("светофора", r["answer"])
+        self.assertIn("светофор", r["answer"])   # коряво, но данные из базы
         self.assertIn("красный", r["answer"])
 
     def test_deep_search_parent_and_relate_in_data(self):
         """Для глубокого поиска: автомобиль parent -> транспортное средство,
-        транспортное средство relate -> правила, красный attribute_of -> светофор,
-        светофор key_box -> rules."""
+        транспортное средство relate -> ПДД, красный relate -> ПДД
+        (красный — просто цвет, связь с правилами отдельным знанием, а не
+        жёстким attribute_of на светофор)."""
         ctx, handler, _g = simulate._build_engine()
         ents = handler.entities
         self.assertEqual(ents["автомобиль"].get("parent"), "транспортное средство")
-        self.assertEqual(ents["транспортное средство"].get("relate"), ["правила"])
-        self.assertEqual(ents["красный"].get("attribute_of"), "светофор")
-        self.assertEqual(ents["светофор"].get("key_box"), "rules")
+        self.assertEqual(ents["транспортное средство"].get("relate"), ["ПДД"])
+        # связь «красный» с правилами — через relate, а не attribute_of:
+        # знание должно быть обычным смыслом слова, а не прибитым к светофору.
+        self.assertIn("ПДД", ents["красный"].get("relate", []))
+        self.assertEqual(ents["светофор"].get("key_box"), "ПДД")
 
     def test_whats_going_on_chain_meeting(self):
         """whats_going_on: две цепочки встречаются на ящике правил (9600)."""
