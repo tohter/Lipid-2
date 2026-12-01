@@ -327,6 +327,124 @@ def _is_a(graph: Graph, a_id: int, b_id: int) -> bool:
     return False
 
 
+def _action_objects(ctx: BaseContext, graph: Graph, action_id: int) -> list:
+    """Объекты действия: сущности, на которые указывает действие не-IS_A ребром
+    (OBJECT_OF/предмет) — прямо или через IS_A объекта. Имена не хардкодим,
+    типы рёбер берём из графа, как в _action_hits_object."""
+    if not action_id:
+        return []
+    ISA = REL["IS_A"]
+    out = []
+    for tgt, rel, _l, _w in graph.synapses_of(action_id):
+        if rel == ISA:
+            continue
+        out.append(tgt)
+        # и дочерние по IS_A объекта
+        stack = [tgt]
+        while stack:
+            node = stack.pop()
+            for tt, rr, _ll, _ww in graph.synapses_of(node):
+                if rr == ISA and tt not in out:
+                    out.append(tt)
+                    stack.append(tt)
+    return out
+
+
+def _agents_of_action(ctx: BaseContext, graph: Graph, action_id: int) -> list:
+    """Кто умеет действие: сущности с REL_CAN_DO на действие (прямо или через
+    владельца способности по IS_A). Имена рёбер из ir.REL, не литералы."""
+    if not action_id:
+        return []
+    CAN = REL["REL_CAN_DO"]
+    agents = []
+    for lem, meta in ctx.base["entities"].items():
+        if not (isinstance(meta, dict) and meta.get("id")):
+            continue
+        eid = int(meta["id"])
+        if _can_do(graph, eid, action_id):
+            agents.append(lem)
+    return agents
+
+
+def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
+                         ctx: BaseContext, graph: Graph) -> Optional[dict]:
+    """Справочный (энциклопедический) режим без сюжета.
+
+    Вопрос приходит один, истории нет (events пуст). Ответ строится ТОЛЬКО из
+    данных базы (REL_CAN_DO / OBJECT_OF / REQUIRES):
+      - «Что делает X?»               -> действия X и их объекты
+      - «Что/кто + глагол + объект?»  -> агент, умеющий действие над объектом
+      - «Из чего создаётся Y?»        -> ингредиенты Y (REQUIRES)
+    Движок слов не знает — сущности и связи читаются из графа.
+    """
+    if not question_ir:
+        return None
+    low = (qtext or "").lower().strip()
+    if not low:
+        return None
+    mentions = []
+    for clause in question_ir.get("clauses", []) or []:
+        mentions = clause.get("entities", []) or []
+        if mentions:
+            break
+    if not mentions:
+        return None
+    first_id = int(mentions[0]["id"])
+    first_lem = ctx.label(first_id) or ""
+
+    # (1) «из чего создаётся Y?» -> ингредиенты Y (REQUIRES)
+    if "из чего" in low:
+        REQ = REL["REQUIRES"]
+        ings = []
+        for tgt, rel, _l, _w in graph.synapses_of(first_id):
+            if rel == REQ:
+                ings.append(ctx.label(tgt) or "")
+        if ings:
+            return {"type": "encyclopedic", "sub": "from_what",
+                    "who": first_lem, "what": "", "verb": "",
+                    "list": ings}
+        return None
+
+    # (2) «что делает X?» -> действия X (REL_CAN_DO) и их объекты
+    if low.startswith("что делает "):
+        CAN = REL["REL_CAN_DO"]
+        acts = []
+        for tgt, rel, _l, _w in graph.synapses_of(first_id):
+            if rel != CAN:
+                continue
+            a_lem = ctx.label(tgt) or ""
+            objs = [ctx.label(o) or "" for o in _action_objects(ctx, graph, tgt)]
+            objs = [o for o in objs if o]
+            acts.append({"action": a_lem, "objects": objs})
+        if acts:
+            return {"type": "encyclopedic", "sub": "does",
+                    "who": first_lem, "what": "", "verb": "",
+                    "list": acts}
+        return None
+
+    # (3) «что/кто + конкретный глагол + объект?» -> агент действия над объектом
+    if low.startswith("что ") or low.startswith("кто "):
+        obj_id = first_id
+        obj_lem = first_lem
+        agents = []
+        for lem, meta in ctx.base["entities"].items():
+            if not (isinstance(meta, dict) and meta.get("kind") == "action"):
+                continue
+            aid = int(meta.get("id") or 0)
+            if not aid or not _action_hits_object(graph, aid, obj_id):
+                continue
+            for ag in _agents_of_action(ctx, graph, aid):
+                if ag not in agents:
+                    agents.append(ag)
+        if agents:
+            return {"type": "encyclopedic", "sub": "agent",
+                    "who": agents[0], "what": obj_lem, "verb": "",
+                    "list": agents}
+        return None
+
+    return None
+
+
 def _honest_answer(qtext: str, events: list, ctx: BaseContext,
                    thought: dict, graph: Graph,
                    question_ir: Optional[dict] = None) -> tuple:
@@ -351,6 +469,11 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
     # если вопрос НЕ про историю (не было прочитано событий-действий).
     if not events:
         etapa = _definition_or_capability_answer(qtext, question_ir, ctx, graph)
+        if not etapa:
+            # Этап 5: энциклопедический (справочный) режим без сюжета:
+            # вопрос один, истории нет; ответ по данным базы
+            # (REL_CAN_DO/OBJECT_OF/REQUIRES).
+            etapa = _encyclopedic_answer(qtext, question_ir, ctx, graph)
         if etapa:
             return "explained", etapa
     # участники — из thought (движок их уже вывел), не из хрупких лемм.

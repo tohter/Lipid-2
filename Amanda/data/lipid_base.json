@@ -1323,6 +1323,52 @@
         "потушил",
         "потушила"
       ]
+    },
+    "растение": {
+      "kind": "entity",
+      "id": 6124
+    },
+    "солнечный свет": {
+      "kind": "entity",
+      "id": 6125
+    },
+    "углекислый газ": {
+      "kind": "entity",
+      "id": 6126
+    },
+    "глюкоза": {
+      "kind": "entity",
+      "id": 6127
+    },
+    "кислород": {
+      "kind": "entity",
+      "id": 6128
+    },
+    "хлорофилл": {
+      "kind": "entity",
+      "id": 6129,
+      "can_do": [
+        "захват"
+      ]
+    },
+    "захват": {
+      "kind": "action",
+      "id": 6130
+    },
+    "свет": {
+      "kind": "entity",
+      "id": 6131
+    },
+    "фотосинтез": {
+      "kind": "entity",
+      "id": 6132,
+      "can_do": [
+        "поддерживать"
+      ]
+    },
+    "поддерживать": {
+      "kind": "action",
+      "id": 6133
     }
   },
   "boxes": {
@@ -1739,6 +1785,84 @@
       "target": 6119,
       "rel": "IS_A",
       "weight": 255
+    },
+    {
+      "source": 6124,
+      "target": 6127,
+      "rel": "CAUSES",
+      "weight": 200
+    },
+    {
+      "source": 6127,
+      "target": 6125,
+      "rel": "REQUIRES",
+      "weight": 180
+    },
+    {
+      "source": 6127,
+      "target": 6112,
+      "rel": "REQUIRES",
+      "weight": 180
+    },
+    {
+      "source": 6127,
+      "target": 6126,
+      "rel": "REQUIRES",
+      "weight": 180
+    },
+    {
+      "source": 6124,
+      "target": 6128,
+      "rel": "CAUSES",
+      "weight": 200
+    },
+    {
+      "source": 6128,
+      "target": 6125,
+      "rel": "REQUIRES",
+      "weight": 180
+    },
+    {
+      "source": 6128,
+      "target": 6112,
+      "rel": "REQUIRES",
+      "weight": 180
+    },
+    {
+      "source": 6128,
+      "target": 6126,
+      "rel": "REQUIRES",
+      "weight": 180
+    },
+    {
+      "source": 6129,
+      "target": 6130,
+      "rel": "REL_CAN_DO",
+      "weight": 200
+    },
+    {
+      "source": 6130,
+      "target": 6131,
+      "rel": "OBJECT_OF",
+      "weight": 255
+    },
+    {
+      "source": 6132,
+      "target": 6133,
+      "rel": "REL_CAN_DO",
+      "weight": 200
+    },
+    {
+      "source": 6133,
+      "target": 6128,
+      "rel": "OBJECT_OF",
+      "weight": 255
+    },
+    {
+      "source": 6132,
+      "target": 6128,
+      "rel": "CAUSES",
+      "weight": 200
     }
   ]
 }

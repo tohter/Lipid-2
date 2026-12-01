@@ -159,6 +159,9 @@ _VERB_OBJ_CASE = {
     "сожрать": "accs", "есть": "accs", "ловить": "accs",
     "съесть": "accs", "сожрать": "accs",
     "приближаться": "ablt",   # приближаться К чему -> дат.? оставим accs запасом
+    # отглагольные существительные-действия: объект в родительном («захват света»)
+    "захват": "gent", "выделение": "gent", "поглощение": "gent",
+    "поддержание": "gent", "создание": "gent", "поддержка": "gent",
 }
 
 
@@ -349,6 +352,40 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
         if o:
             return f"нет, {who_sel} не может {v} {_obj_word(o, _obj_case_for(v))}."
         return f"нет, {who_sel} не может {v}."
+
+    # ── ЭНЦИКЛОПЕДИЧЕСКИЙ (справочная база, без сюжета) ──
+    if struct.get("type") == "encyclopedic":
+        sub = struct.get("sub", "")
+        items = struct.get("list") or []
+        # (а) «что делает X?» — перечисляем действия и их объекты
+        if sub == "does":
+            parts = []
+            for it in items:
+                a = (it.get("action") or "").strip()
+                objs = it.get("objects") or []
+                if a and objs:
+                    parts.append(f"{a} {', '.join(objs)}")
+                elif a:
+                    parts.append(a)
+            if parts:
+                return f"{who_sel} умеет: {", ".join(parts)}."
+            return f"{who_sel}: данных о действиях нет."
+        # (б) «что/кто + глагол + объект?» — называем агента
+        if sub == "agent":
+            what = struct.get("what", "") or ""
+            wl = _pick_name(items[0], entities) if items else ""
+            if what:
+                return f"{what} — это {wl}."
+            return f"это {wl}."
+        # (в) «из чего создаётся Y?» — перечисляем ингредиенты
+        if sub == "from_what":
+            if items:
+                gen = [
+                    _obj_word(i, "gent") or i for i in items if i
+                ]
+                return f"{who_sel} создаётся из {", ".join(gen)}."
+            return f"{who_sel}: данных о составе нет."
+        return f"{who_sel}."
 
     # ── общий случай: who verb what ──
     ate = _verb_past(verb, g)
