@@ -203,6 +203,10 @@ def _render_final(thought):
     out.append("ЭМОЦИИ good/bad (со шкалой):")
     for e in sorted(thought.get("emotions", []), key=lambda x: x["entity"]):
         g, b = e.get("good", 0), e.get("bad", 0)
+        if not g and not b:
+            # Сущность из базы, ни разу не участвовавшая в событиях рассказа:
+            # не печатаем её в рентгене (иначе там всплывают лиса/ёж и др.).
+            continue
         out.append(f"  {_name(e['entity'])}: good={g} ({_scale_word('good', g)}), "
                    f"bad={b} ({_scale_word('bad', b)})")
     out.append("ЗНАНИЯ (стеки по событию):")

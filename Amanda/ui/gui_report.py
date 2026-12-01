@@ -77,8 +77,13 @@ class ReportMixin:
         if emotions:
             variables = self._emotion_vars()
             for emotion in emotions:
-                values = " ".join("{}={}".format(name, emotion.get(name, 0))
-                                  for name in variables)
+                values = " ".join(
+                    "{}={}".format(name, emotion.get(name, 0))
+                    for name in variables)
+                if not emotion.get("good") and not emotion.get("bad"):
+                    # Участник не сдвинул эмоции и не участвовал в событиях:
+                    # не показываем его в рентгене.
+                    continue
                 lines.append(gui_text.SIM_EMOTION_LINE.format(
                     label=self._ctx().label(int(emotion.get("entity", 0))),
                     values=values))
