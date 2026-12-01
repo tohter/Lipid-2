@@ -211,42 +211,206 @@ class TextTeacher:
             return _noun_of(_lemma(m.group(1).strip())), _noun_of(_lemma(m.group(2).strip()))
         return None
 
+    # ── ЭНЦИКЛОПЕДИЧЕСКИЕ СВЯЗКИ (общие русские глаголы, не под конкретный текст) ──
+
+    # Переходные глаголы-связки «X [глагол] Y» -> X can_do глагол, глагол OBJECT_OF Y.
+    # Общий алгоритм: субъект и прямой объект соединяем через глагол как действие.
+    _BIND_VERBS = {
+        "использовать": "CAUSES",     # «X использует Y»: X использует Y как ресурс
+        "выделять": "CAUSES",
+        "поддерживать": "CAUSES",
+        "создавать": "CAUSES",
+        "производить": "CAUSES",
+        "обеспечивать": "CAUSES",
+        "требовать": "REQUIRES",
+        "содержать": "HAS_PART",
+        "включать": "HAS_PART",
+        "состоять": "HAS_PART",
+    }
+
+    def _split_enum(self, chunk: str):
+        """Разбирает перечисление «свет, воду и углекислый газ» -> список полных лемм.
+        Сохраняет составные термины («углекислый газ»), не сводя к последнему существит.
+        """
+        parts = re.split(r"\s+(?:и|или)\s+", chunk)
+        out = []
+        for p in parts:
+            for item in re.split(r",\s*", p):
+                it = item.strip()
+                if not it:
+                    continue
+                out.append(_lemma(it))
+        return [o for o in out if o]
+
+    def _analyze_use_to_make(self, sent: str):
+        """«X использует A, B и C, чтобы создавать D и выделять E»
+        -> (X, [A,B,C], [(создавать,D),(выделять,E)])."""
+        m = re.search(
+            r"\s*([а-яёА-ЯЁ\- ]+?)\s+использу[а-яё]*\s+(.+?)\s+чтобы\s+(.+?)[\.,]?\s*$",
+            sent)
+        if not m:
+            return None
+        subj = _noun_of(_lemma(m.group(1).strip()))
+        ingredients = self._split_enum(m.group(2).strip())
+        acts_raw = m.group(3).strip()
+        # перечисление действий: «создавать глюкозу и выделять кислород»
+        actions = []
+        for part in self._split_enum(acts_raw):
+            actions.append(part)
+        # каждый элемент — {verb: глагол, obj: объект}: ловим «глагол объект»
+        acts = []
+        for act_word in re.split(r"\s+(?:и|или)\s+", acts_raw):
+            aw = act_word.strip()
+            if not aw:
+                continue
+            ws = _lemma(aw).split()
+            if len(ws) >= 2:
+                acts.append((ws[0], _noun_of(" ".join(ws[1:]))))
+            elif ws:
+                acts.append((ws[0], ""))
+        if subj and ingredients and acts:
+            return subj, ingredients, acts
+        return None
+
+    # местоимения/служебные, не годящиеся в субъект действия
+    _PRO_SUBJECTS = {"он", "она", "оно", "они", "это", "этот", "эта",
+                    "поскольку", "который", "где", "что", "процесс"}
+    # слова-меры перед объектом: «уровень кислорода» -> объект «кислород»
+    _MEASURE_WORDS = {"уровень", "количество", "степень", "величина", "объём"}
+
+    _PRONOUN_GENDER = {"он": "masc", "она": "femn", "оно": "neut",
+                      "они": None, "это": "neut"}
+
+    def _gender_of(self, word: str):
+        """Род существительного через pymorphy3 (или None)."""
+        global _MORPH
+        if _MORPH is None:
+            return None
+        try:
+            p = _MORPH.parse(word)
+            return p[0].tag.gender if p else None
+        except Exception:
+            return None
+
+    def _resolve_pronoun(self, sent: str, pron: str, obj: str):
+        """Местоимение («он») -> ближайшее существительное того же рода в предложении.
+
+        Ищет первое существительное (не объект действия), чей род совпадает с
+        местоимением. Общий алгоритм анaфорического разрешения по роду.
+        """
+        need = self._PRONOUN_GENDER.get(pron)
+        if not need:
+            return None
+        for w in self._words_in(sent):
+            lw = _lemma(w)
+            if lw in _SERVICE or lw in _INTENSIFIERS:
+                continue
+            if lw == obj or lw in self._PRO_SUBJECTS:
+                continue
+            if self._gender_of(lw) == need:
+                return lw
+        return None
+
+    def _analyze_bind_verb(self, sent: str):
+        """«X поддерживает Y», «X выделяет Y», «X содержит Y» -> (X, глагол, Y)."""
+        for verb, rel in self._BIND_VERBS.items():
+            root = verb[:-2] if verb.endswith("ать") else verb
+            pat = rf"\s*([а-яёА-ЯЁ\- ]+?)\s+{root}[а-яё]*\s+(.+?)[\.,]?\s*$"
+            m = re.search(pat, sent)
+            if not m:
+                continue
+            # субъект = последний токен перед глаголом (обычно подлежащее)
+            subj_words = m.group(1).strip().split()
+            subj = _lemma(subj_words[-1]) if subj_words else ""
+            obj_chunk = _lemma(m.group(2).strip())
+            ow = re.split(r"\s+", obj_chunk)
+            while ow and ow[0] in self._MEASURE_WORDS:
+                ow.pop(0)
+            # объект = ПЕРВОЕ существительное группы (не последнее):
+            # «поддерживает уровень кислорода в атмосфере» -> кислород.
+            obj = ""
+            for w in ow:
+                lw = _lemma(w)
+                if lw in _SERVICE or lw in _INTENSIFIERS \
+                        or _is_adjective(lw):
+                    continue
+                obj = _noun_of(lw)
+                break
+            if subj in self._PRO_SUBJECTS:
+                subj = self._resolve_pronoun(sent, subj, obj)
+            if subj and obj:
+                return subj, verb, rel, obj
+        return None
+
+    def _analyze_responsible(self, sent: str):
+        """«за захват света отвечает хлорофилл» -> (действие, объект, субъект)."""
+        m = re.search(r"за\s+(.+?)\s+отвечает\s+(.+?)[\.,]?\s*$", sent)
+        if not m:
+            return None
+        resp_group = m.group(1).strip()   # «захват света»
+        subj = _noun_of(_lemma(m.group(2).strip()))  # хлорофилл
+        rws = [w for w in resp_group.split() if w.strip()]
+        if not rws:
+            return None
+        action = _lemma(rws[0])            # «захват»
+        obj = _noun_of(_lemma(" ".join(rws[1:]))) if len(rws) > 1 else ""
+        if subj and action:
+            return action, obj, subj
+        return None
+
     # ── основной прогон ──
 
     def train(self, text: str) -> dict:
         """Извлекает сущности и связи из текста. Возвращает статистику."""
         stats = {"entities": 0, "synapses": 0, "definitions": 0,
-                 "naming": 0, "can_do": 0, "causes": 0, "synonyms_added": 0}
+                 "naming": 0, "can_do": 0, "causes": 0, "synonyms_added": 0,
+                 "use_to_make": 0, "bind_verb": 0, "responsible": 0}
         for sent in self.sentences(text):
-            # определение: X — это Y
-            defn = self._analyze_definition(sent)
-            if defn:
-                subj, parent, pred = defn
-                stats["definitions"] += 1
-                self._teach_definition(subj, parent, pred, stats)
-                continue
-            # называние: X называют Y
-            naming = self._analyze_naming(sent)
-            if naming:
-                qualifier, name, base = naming
-                stats["naming"] += 1
-                self._teach_naming(base, name, stats)
-                continue
-            # может/способна
+            # «X использует A,B,C, чтобы создавать D» (ищем по всему предложению)
+            utm = self._analyze_use_to_make(sent)
+            if utm:
+                subj, ingredients, acts = utm
+                stats["use_to_make"] += 1
+                self._teach_use_to_make(subj, ingredients, acts, stats)
+            # «за Y отвечает X» (по всему предложению, напр. внутри «где за ... отвечает X»)
+            resp = self._analyze_responsible(sent)
+            if resp:
+                action, obj, subj = resp
+                stats["responsible"] += 1
+                self._teach_responsible(action, obj, subj, stats)
+            # «X может/способна Y» — по первой клаузе (ищем по всему предложению)
             cd = self._analyze_can_do(sent)
             if cd:
                 subj, verb, obj = cd
                 if subj and verb and obj:
                     stats["can_do"] += 1
                     self._teach_can_do(subj, verb, obj, stats)
-                continue
-            # создаёт
+            # «X создаёт Y»
             cause = self._analyze_causes(sent)
             if cause:
                 subj, obj = cause
                 stats["causes"] += 1
                 self._teach_causes(subj, obj, stats)
-                continue
+            # «X поддерживает/выделяет/содержит Y» (только если не сработал use_to_make:
+            #  у них один «шанс» на предложение, чтобы не дублировать действия из «чтобы»)
+            if not utm:
+                bv = self._analyze_bind_verb(sent)
+                if bv:
+                    subj, verb, rel, obj = bv
+                    stats["bind_verb"] += 1
+                    self._teach_bind_verb(subj, verb, rel, obj, stats)
+            # определение: X — это Y (ищем по всему предложению)
+            defn = self._analyze_definition(sent)
+            if defn:
+                subj, parent, pred = defn
+                stats["definitions"] += 1
+                self._teach_definition(subj, parent, pred, stats)
+            # называние: X называют Y
+            naming = self._analyze_naming(sent)
+            if naming:
+                qualifier, name, base = naming
+                stats["naming"] += 1
+                self._teach_naming(base, name, stats)
         self.writer.save()
         return stats
 
@@ -289,6 +453,54 @@ class TextTeacher:
         self._link_causes(subj, obj)
         stats["entities"] += 2
 
+    def _teach_use_to_make(self, subj, ingredients, acts, stats):
+        """«X использует A,B,C, чтобы создавать D и выделять E»: X CAUSES D,
+        X CAUSES E, D/E REQUIRES {A,B,C}."""
+        subj = _lemma(subj)
+        ing = [_lemma(i) for i in ingredients if i]
+        self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
+        for i in ing:
+            self.writer.add_entity(i, {"kind": "entity"}, parent=None)
+        for verb, obj in acts:
+            verb = _lemma(verb)
+            obj = _lemma(obj) if obj else ""
+            if obj:
+                self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
+                # X создаёт/выделяет D
+                self._link_causes(subj, obj)
+                # D требует ингредиентов (для «из чего D»)
+                for i in ing:
+                    self._link_requires(obj, i)
+        stats["entities"] += 1 + len(ing)
+
+    def _teach_responsible(self, action, obj, subj, stats):
+        """«за захват света отвечает хлорофилл»: хлорофилл can_do захват,
+        захват OBJECT_OF свет."""
+        action = _lemma(action)
+        obj = _lemma(obj) if obj else ""
+        subj = _lemma(subj)
+        self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
+        self.writer.add_entity(action, {"kind": "action"}, parent=None)
+        self._add_can_do(subj, action)
+        if obj:
+            self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
+            self._link_object_of(action, obj)
+        stats["entities"] += 2
+
+    def _teach_bind_verb(self, subj, verb, rel, obj, stats):
+        """«X поддерживает/выделяет/содержит Y»: X REL_CAN_DO verb, verb OBJECT_OF Y."""
+        subj, verb, obj = _lemma(subj), _lemma(verb), _lemma(obj)
+        self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
+        self.writer.add_entity(verb, {"kind": "action"}, parent=None)
+        self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
+        self._add_can_do(subj, verb)
+        self._link_object_of(verb, obj)
+        # дополнительная смысловая связь (CAUSES/REQUIRES/HAS_PART)
+        c, o = self._id_of(subj), self._id_of(obj)
+        if c and o and c != o:
+            self.writer.add_synapse(c, o, rel, 200)
+        stats["entities"] += 3
+
     # ── связи ──
 
     def _id_of(self, lemma):
@@ -321,6 +533,12 @@ class TextTeacher:
         c, o = self._id_of(subj), self._id_of(obj)
         if c and o and c != o:
             self.writer.add_synapse(c, o, "CAUSES", 200)
+
+    def _link_requires(self, product, ingredient):
+        """Продукт требует/сделан из ингредиента (для «из чего D»)."""
+        c, o = self._id_of(product), self._id_of(ingredient)
+        if c and o and c != o:
+            self.writer.add_synapse(c, o, "REQUIRES", 180)
 
 
 def train_text_file(path: str, writer: AmandaWriter = None) -> dict:
