@@ -247,8 +247,11 @@ class BoxHandler:
         # применяется ко всем событиям перебором, как и прочие ящики. Движок НЕ
         # знает слова «доверие»: синапс is_increased ссылается на box_id ящика,
         # а рост проверяется по журналу состояний между шагами.
+        participants = {int(v) for ev in events for v in
+                        (ev.get("subject"), ev.get("recipient"),
+                         ev.get("obj")) if v}
         emotions = {eid: {"entity": eid, "good": 0, "bad": 0}
-                    for eid in sorted(self.animated_ids)}
+                    for eid in sorted(self.animated_ids & participants)}
         journal = []
         # Единый числовой след всех изменений: и непосредственных, и выведенных
         # позже из знаний. Он нужен для поиска причины по before/after, а не по
@@ -348,7 +351,7 @@ class BoxHandler:
         #       владелец знает о предательстве.
         # Эмоция: знание о предательстве + нарушенное ожидание -> bad=230;
         # знание о предательстве без ожидания -> bad=180. Веса — из базы.
-        knowledge = {eid: [] for eid in sorted(self.animated_ids)}
+        knowledge = {eid: [] for eid in sorted(self.animated_ids & participants)}
         expectations = {}          # (owner, about) -> True  (неразглашение)
         knowledge_box = next(
             (b for b in self.boxes.values()
