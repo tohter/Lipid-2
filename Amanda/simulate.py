@@ -12,6 +12,7 @@ simulate.py — СБОРКА движения: русский текст -> со
 поведение читается из карточки ящиков в данных.
 """
 import os
+import re
 import tempfile
 from typing import Optional
 
@@ -24,6 +25,8 @@ from lang.ru.understand import (understand, lemmas_of, resolve_anaphora, resolve
 from lang.ru.split import split_hist_question
 from lang.ru.question_ir import question_to_ir
 from lang.ru.question_verify import verify_question_against_text
+from lang.ru.link_verbs import (is_link_verb, link_type, link_obj_case,
+                                is_origin_verb)
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                     "data", "lipid_base.json")
@@ -368,6 +371,30 @@ def _agents_of_action(ctx: BaseContext, graph: Graph, action_id: int) -> list:
     return agents
 
 
+def _question_link_rel(low: str):
+    """Тип синапса, если в вопросе есть глагол-связка (общий ресурс link_verbs).
+
+    «что вызывает дождь» -> CAUSES; «что усиливает эффект» -> INCREASES.
+    Возвращает None, если связки нет (вопрос падает в обычный путь).
+    """
+    from pymorphy3 import MorphAnalyzer
+    try:
+        _m = MorphAnalyzer()
+    except Exception:
+        return None
+    for word in re.findall(r"[а-яёА-ЯЁ]+", low):
+        try:
+            lemma = _m.parse(word)[0].normal_form.lower()
+        except Exception:
+            continue
+        if lemma in ("что", "кто", "какой", "какая", "какое", "какие",
+                     "почему", "зачем", "как", "где", "когда", "чей"):
+            continue
+        if is_link_verb(lemma):
+            return link_type(lemma)
+    return None
+
+
 def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
                          ctx: BaseContext, graph: Graph) -> Optional[dict]:
     """Справочный (энциклопедический) режим без сюжета.
@@ -423,6 +450,31 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
                     "who": first_lem, "what": "", "verb": "",
                     "list": acts}
         return None
+
+    # (2.5) «что вызывает/усиливает/ослабляет X?» -> источники X по связке.
+    # Глагол-связку понималка распознаёт по ОБЩЕМУ ресурсу link_verbs (та же
+    # рамка, что и у учителя): «что вызывает дождь» -> сущности с CAUSES->дождь.
+    link_rel = _question_link_rel(low) if (low.startswith("что ")
+                                            or low.startswith("кто ")) else None
+    if link_rel:
+        target_code = REL[link_rel]  # связка возвращает имя типа, в графе — код
+        sources = []
+        for lem, meta in ctx.base["entities"].items():
+            if not (isinstance(meta, dict) and meta.get("id")):
+                continue
+            eid = int(meta["id"])
+            if eid == first_id:
+                continue
+            for tgt, rel, _l, _w in graph.synapses_of(eid):
+                if rel == target_code and tgt == first_id:
+                    if lem not in sources:
+                        sources.append(lem)
+                    break
+        if sources:
+            return {"type": "encyclopedic", "sub": "agent",
+                    "who": sources[0], "what": first_lem, "verb": "",
+                    "list": sources}
+        # нет источников-связок -> обычный путь (агент действия над объектом)
 
     # (3) «что/кто + конкретный глагол + объект?» -> агент действия над объектом
     if low.startswith("что ") or low.startswith("кто "):

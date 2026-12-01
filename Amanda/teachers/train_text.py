@@ -32,6 +32,7 @@ import sys
 from .amanda_writer import AmandaWriter
 from .teacher_wiki_amanda import AmandaWikiTeacher
 from . import lexicon
+from lang.ru import link_verbs
 
 # Предлоги и служебные — НЕ сущности (живут в понималке).
 PREPOSITIONS = {
@@ -54,6 +55,12 @@ _WORD_RE = re.compile(r"[а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)?")
 # усилители и вводные — не сущности
 _INTENSIFIERS = {"очень", "самый", "весьма", "крайне", "совсем", "сильно",
                  "довольно"}
+
+# границы клаузы (запятая или подчинительный союз) — для локального поиска
+# субъекта связки, не лопатя весь текст (правило хозяина).
+_CLAUSE_BOUNDARIES = {",", "что", "чтобы", "потому", "так", "поскольку",
+                      "который", "которая", "которое", "которые", "если",
+                      "когда", "где", "как"}
 
 _MORPH = None
 _MORPH_TRIED = False
@@ -367,6 +374,108 @@ class TextTeacher:
             return action, obj, subj
         return None
 
+    def _tokens_with_morph(self, sent: str):
+        """Токены предложения с морфологией: лемма, ПОС, падеж, одушевлённость."""
+        out = []
+        for w in re.findall(r"[а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)?", sent):
+            lw = _lemma(w)
+            pos = self._pos(lw) or ""
+            case = None
+            anim = None
+            if pos == "NOUN" or pos == "NPRO":
+                try:
+                    p = _MORPH.parse(w)[0]
+                    case = p.tag.case
+                    anim = p.tag.animacy
+                except Exception:
+                    pass
+            out.append({"lemma": lw, "pos": pos,
+                       "case": case, "anim": anim})
+        return out
+
+    def _analyze_link_verb(self, sent: str):
+        """Служебная связка «X [глагол] Y» -> (субъект, объект, тип_синапса, направление).
+
+        Связка НЕ создаёт карточку-действие (в отличие от обычных глаголов):
+        только синапс между участниками. Неоднозначность решается ЛОКАЛЬНО:
+          - «происходит» — связка происхождения, только если есть предлог от/из;
+          - «вызывает» с одушевлённым объектом (вин. падеж) — обычное действие.
+        """
+        toks = self._tokens_with_morph(sent)
+        for i, t in enumerate(toks):
+            if t["pos"] not in ("VERB", "INFN", "GRND", "PRTF", "PRTS"):
+                continue
+            lemma = t["lemma"]
+            if not link_verbs.is_link_verb(lemma):
+                continue
+            # «происходит»: связка только с предлогом от/из/с/со рядом
+            if link_verbs.is_origin_verb(lemma):
+                tail = " ".join(x["lemma"] for x in toks[i+1:i+5])
+                if not any(p in tail.split() for p in ("от", "из", "с", "со")):
+                    continue
+            obj_case = link_verbs.link_obj_case(lemma)
+            direction = link_verbs.link_direction(lemma)
+            rel = link_verbs.link_type(lemma)
+            # Субъект — первое существительное-именительное СВОЕЙ клаузы, а не всего
+            # предложения: в «...потому что вера в лечение запускает...» связка
+            # «запускает» имеет подлежащее «вера», а не «эффект» из главной клаузы.
+            # Граница клаузы — запятая или подчинительный союз слева от глагола.
+            start = 0
+            for j in range(i - 1, -1, -1):
+                if toks[j]["lemma"] in _CLAUSE_BOUNDARIES:
+                    start = j + 1
+                    break
+            subj = None
+            for tt in toks[start:i]:
+                if tt["pos"] == "NOUN" and tt["case"] == "nomn":
+                    subj = tt["lemma"]
+                    break
+            if not subj:
+                # несклоняемые/в начале предложения («плацебо»->gent): берём первое
+                # существительное клаузы как подлежащее
+                for tt in toks[start:i]:
+                    if tt["pos"] == "NOUN":
+                        subj = tt["lemma"]
+                        break
+            if not subj:
+                for tt in toks:
+                    if tt["pos"] == "NOUN" and tt["case"] == "nomn":
+                        subj = tt["lemma"]
+                        break
+            # объект — для превращения «X превращает A в B» цель = сущ. после предлога
+            # «в»/«во»; для остальных — первый существительный в нужном падеже справа.
+            obj = None
+            if rel == "TRANSFORMS_TO":
+                for j in range(i + 1, len(toks)):
+                    if toks[j]["lemma"] in ("в", "во"):
+                        for k in range(j + 1, len(toks)):
+                            if toks[k]["pos"] == "NOUN":
+                                obj = toks[k]["lemma"]
+                                break
+                        break
+            else:
+                for j in range(i + 1, len(toks)):
+                    tt = toks[j]
+                    if tt["pos"] != "NOUN":
+                        continue
+                    ok_case = (obj_case is None or tt["case"] == obj_case
+                               or (obj_case == "accs" and tt["case"] == "nomn"))
+                    if ok_case and tt["lemma"] != subj:
+                        obj = tt["lemma"]
+                        break
+            if not subj or not obj:
+                continue
+            # одушевлённый объект снимает связку (обычное действие)
+            obj_anim = False
+            for j in range(i + 1, len(toks)):
+                if toks[j]["pos"] == "NOUN" and toks[j]["lemma"] == obj:
+                    obj_anim = toks[j]["anim"] == "anim"
+                    break
+            if link_verbs.anim_suppresses_link(lemma, obj_anim, obj_case):
+                continue
+            return subj, obj, rel, direction
+        return None
+
     # ── ПРОХОД 1: выучить новые слова ──
 
     def _pos(self, word: str):
@@ -571,7 +680,8 @@ class TextTeacher:
         """Извлекает сущности и связи из текста. Возвращает статистику."""
         stats = {"entities": 0, "synapses": 0, "definitions": 0,
                  "naming": 0, "can_do": 0, "causes": 0, "synonyms_added": 0,
-                 "use_to_make": 0, "bind_verb": 0, "responsible": 0}
+                 "use_to_make": 0, "bind_verb": 0, "responsible": 0,
+                 "link_verbs": 0}
         # ПРОХОД 1: выучить новые слова (карточки с обязательным description)
         self._teach_new_words(text, stats)
         # ПРОХОД 2: определить связи между понятиями
@@ -609,6 +719,13 @@ class TextTeacher:
                     subj, verb, rel, obj = bv
                     stats["bind_verb"] += 1
                     self._teach_bind_verb(subj, verb, rel, obj, stats)
+            # служебная связка «X вызывает/усиливает/состоит из Y»
+            # (общий ресурс link_verbs; связка не создаёт карточку-действие)
+            lv = self._analyze_link_verb(sent)
+            if lv:
+                subj, obj, rel, direction = lv
+                stats["link_verbs"] += 1
+                self._teach_link_verb(subj, obj, rel, direction, stats)
             # определение: X — это Y (ищем по всему предложению)
             defn = self._analyze_definition(sent)
             if defn:
@@ -710,6 +827,29 @@ class TextTeacher:
         if c and o and c != o:
             self.writer.add_synapse(c, o, rel, 200)
         stats["entities"] += 3
+
+    def _teach_link_verb(self, subj, obj, rel, direction, stats):
+        """Связка «X вызывает/усиливает/состоит из Y»: синапс между участниками.
+
+        В отличие от обычных глаголов-действий, САМА связка карточкой НЕ
+        создаётся (она не сущность): только сущности участников и синапс.
+        Направление: src->dst (субъект -> объект) либо dst<-src (субъект
+        содержит/является объектом: объект остаётся самостоятельной сущностью,
+        но смысловая стрелка идёт объект -> субъект для структуры).
+        """
+        subj, obj = _lemma(subj), _lemma(obj)
+        if not subj or not obj or subj == obj:
+            return
+        # сущности участников (оба — понятия, не связки)
+        self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
+        self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
+        c, o = self._id_of(subj), self._id_of(obj)
+        if not c or not o or c == o:
+            return
+        # синапс субъект -> объект (тип CAUSES/INCREASES/DECREASES/IS_A/REQUIRES
+        # уже несёт смысл; direction лишь документирует рамку)
+        self.writer.add_synapse(c, o, rel, 200)
+        stats["entities"] += 2
 
     # ── связи ──
 
