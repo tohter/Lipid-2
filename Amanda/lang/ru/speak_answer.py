@@ -372,11 +372,10 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
             return f"{who_sel}: данных о действиях нет."
         # (б) «что/кто + глагол + объект?» — называем агента
         if sub == "agent":
-            what = struct.get("what", "") or ""
             wl = _pick_name(items[0], entities) if items else ""
-            if what:
-                return f"{what} — это {wl}."
-            return f"это {wl}."
+            if wl:
+                return f"{wl}."
+            return "Данных нет."
         # (в) «из чего создаётся Y?» — перечисляем ингредиенты
         if sub == "from_what":
             if items:

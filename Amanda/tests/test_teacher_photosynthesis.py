@@ -89,8 +89,13 @@ class TestTeacherPhotosynthesis(unittest.TestCase):
         self.assertTrue(self._has_syn("OBJECT_OF", "захват", "свет"))
 
     def test_glucose_requires_ingredients(self):
-        """«из чего глюкоза»: глюкоза REQUIRES солнечный свет, вода, углекислый газ."""
-        for ing in ("солнечный свет", "вода", "углекислый газ"):
+        """«из чего глюкоза»: глюкоза REQUIRES свет, вода, углекислый газ.
+        «солнечный» НЕ склеивается с «свет» (признак) — движок свяжет их отдельно;
+        ингредиенты — отдельные сущности свет, вода, углекислый газ."""
+        ids = self._ids()
+        self.assertIn("солнечный", ids, "«солнечный» — отдельное понятие (признак света)")
+        self.assertIn("свет", ids)
+        for ing in ("свет", "вода", "углекислый газ"):
             self.assertTrue(self._has_syn("REQUIRES", "глюкоза", ing),
                             f"глюкоза должна REQUIRES «{ing}»")
 

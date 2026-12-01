@@ -361,6 +361,8 @@ def _agents_of_action(ctx: BaseContext, graph: Graph, action_id: int) -> list:
         if not (isinstance(meta, dict) and meta.get("id")):
             continue
         eid = int(meta["id"])
+        if eid == action_id:  # действие не бывает само своим агентом
+            continue
         if _can_do(graph, eid, action_id):
             agents.append(lem)
     return agents
@@ -424,22 +426,33 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
 
     # (3) «что/кто + конкретный глагол + объект?» -> агент действия над объектом
     if low.startswith("что ") or low.startswith("кто "):
-        obj_id = first_id
-        obj_lem = first_lem
-        agents = []
-        for lem, meta in ctx.base["entities"].items():
-            if not (isinstance(meta, dict) and meta.get("kind") == "action"):
+        # объект действия — первый mention, но для конструкции «уровень кислорода»
+        # первым идёт мера (уровень), а объект действия — следующее слово; поэтому
+        # перебираем mentions по порядку как кандидатов на объект
+        candidates = []
+        seen = set()
+        for m in mentions:
+            i = int(m["id"])
+            if i in seen:
                 continue
-            aid = int(meta.get("id") or 0)
-            if not aid or not _action_hits_object(graph, aid, obj_id):
-                continue
-            for ag in _agents_of_action(ctx, graph, aid):
-                if ag not in agents:
-                    agents.append(ag)
-        if agents:
-            return {"type": "encyclopedic", "sub": "agent",
-                    "who": agents[0], "what": obj_lem, "verb": "",
-                    "list": agents}
+            seen.add(i)
+            candidates.append(i)
+        for obj_id in candidates:
+            obj_lem = ctx.label(obj_id) or ""
+            agents = []
+            for lem, meta in ctx.base["entities"].items():
+                if not (isinstance(meta, dict) and meta.get("id")):
+                    continue
+                aid = int(meta["id"])
+                if not aid or not _action_hits_object(graph, aid, obj_id):
+                    continue
+                for ag in _agents_of_action(ctx, graph, aid):
+                    if ag not in agents:
+                        agents.append(ag)
+            if agents:
+                return {"type": "encyclopedic", "sub": "agent",
+                        "who": agents[0], "what": obj_lem, "verb": "",
+                        "list": agents}
         return None
 
     return None

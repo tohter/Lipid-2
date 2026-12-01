@@ -31,6 +31,7 @@ import sys
 
 from .amanda_writer import AmandaWriter
 from .teacher_wiki_amanda import AmandaWikiTeacher
+from . import lexicon
 
 # Предлоги и служебные — НЕ сущности (живут в понималке).
 PREPOSITIONS = {
@@ -229,9 +230,10 @@ class TextTeacher:
     }
 
     def _split_enum(self, chunk: str):
-        """Разбирает перечисление «свет, воду и углекислый газ» -> список полных лемм.
-        Сохраняет составные термины («углекислый газ»), не сводя к последнему существит.
-        """
+        """Разбирает перечисление «свет, воду и углекислый газ» -> список понятий.
+        Склейку устойчивых терминов («углекислый газ») решает ТА ЖЕ логика, что в
+        _noun_phrase: обычные прилагательные-признаки («солнечный свет») НЕ
+        склеиваются — «солнечный» и «свет» идут отдельными понятиями."""
         parts = re.split(r"\s+(?:и|или)\s+", chunk)
         out = []
         for p in parts:
@@ -239,8 +241,15 @@ class TextTeacher:
                 it = item.strip()
                 if not it:
                     continue
-                out.append(_lemma(it))
-        return [o for o in out if o]
+                # понятия из элемента (тот же разбор, что для карточек-понятий)
+                out.extend(self._concepts_of_chunk(it))
+        return out
+
+    def _concepts_of_chunk(self, chunk: str) -> list:
+        """Понятия из текстового фрагмента: существительные + устойчивые составные
+        термины (через _noun_phrase). Прилагательные-признаки — отдельными понятиями."""
+        ws = _WORD_RE.findall(chunk)
+        return [ph for ph in self._noun_phrase(ws) if ph.strip()]
 
     def _analyze_use_to_make(self, sent: str):
         """«X использует A, B и C, чтобы создавать D и выделять E»
@@ -358,6 +367,204 @@ class TextTeacher:
             return action, obj, subj
         return None
 
+    # ── ПРОХОД 1: выучить новые слова ──
+
+    def _pos(self, word: str):
+        """Часть речи слова через pymorphy3 (или None)."""
+        if _MORPH is None:
+            return None
+        try:
+            p = _MORPH.parse(word)
+            return str(p[0].tag.POS) if p else None
+        except Exception:
+            return None
+
+    def _is_verb(self, word: str) -> bool:
+        """Глагол/причастие/деепричастие (такие слова — синапсы, не карточки)."""
+        return self._pos(word) in ("VERB", "INFN", "GRND", "PRTF", "PRTS",
+                                   "COMP", "LATIV")
+
+    def _is_noun(self, word: str) -> bool:
+        return self._pos(word) == "NOUN"
+
+    _DEMONSTRATIVE = {"этот", "тот", "эта", "это", "эти", "те", "та",
+                      "такой", "каждый", "весь", "вся", "все", "другой",
+                      "любой", "сам", "сама", "само"}
+
+    def _noun_phrase(self, tokens):
+        """Собирает фразы прилагательное+существительное как ОДНО понятие.
+
+        Склеиваем ТОЛЬКО устойчивые термины — те, что RuWordNet знает как
+        единый синсет («углекислый газ», «пищевая цепочка»). Обычные
+        прилагательные-признаки («солнечный», «зелёный», «особый») НЕ
+        склеиваем: и прилагательное, и существительное идут отдельными
+        понятиями (движок свяжет их сам). Глаголы, служебные, местоимения
+        пропускаем — они не дают карточек-понятий."""
+        if not tokens:
+            return []
+        groups = []
+        cur = None
+        for t in tokens:
+            lw = _lemma(t)
+            if lw in _SERVICE or lw in _INTENSIFIERS:
+                continue
+            pos = self._pos(lw)
+            if pos in ("VERB", "INFN", "GRND", "PRTF", "PRTS", "COMP",
+                       "LATIV"):
+                continue
+            if pos in ("ADJF", "ADJS", "ADVB", "NPRO", "PRED", "NUMR",
+                       "PREP", "CONJ", "PRCL", "INTJ"):
+                # прилагательное может начать составной термин (кроме указательных)
+                if pos in ("ADJF", "ADJS") and lw not in self._DEMONSTRATIVE:
+                    cur = [lw] if cur is None else cur
+                continue
+            # существительное (NOUN или иное предметное)
+            if cur and _is_adjective(_lemma(cur[-1])) \
+                    and cur[-1] not in self._DEMONSTRATIVE:
+                # устойчивый термин «прилаг + сущ» (RuWordNet знает его как synset)
+                phrase = " ".join(_lemma(w) for w in cur + [lw]).strip()
+                if self._is_stable_term(phrase):
+                    groups.append(cur + [lw])
+                    cur = None
+                    continue
+                # не устойчивый — прилагательное и сущность раздельно
+                groups.append(list(cur))
+                groups.append([lw])
+                cur = None
+            else:
+                groups.append([lw])
+                cur = None
+        if cur and _is_adjective(_lemma(cur[-1])):
+            groups.append(cur)
+        out = []
+        for g in groups:
+            joined = " ".join(_lemma(w) for w in g).strip()
+            if joined:
+                out.append(joined)
+        return out
+
+    def _is_stable_term(self, phrase: str) -> bool:
+        """Устойчивый ли составной термин: RuWordNet знает его как САМОСТОЯТЕЛЬНОЕ
+        понятие с описанием. «углекислый газ» — да (есть описание); «солнечный
+        свет» — нет (это гипоним света, описания у него нет — не склеиваем)."""
+        try:
+            return any(s.get("definition") for s in lexicon._synsets_of(phrase))
+        except Exception:
+            return False
+
+    def _extract_concepts(self, text: str):
+        """Все существительные-понятия и составные термины текста (без служебных
+        и без глаголов — глаголы остаются синапсами, без карточек-описаний)."""
+        concepts = []
+        for sent in self.sentences(text):
+            ws = _WORD_RE.findall(sent)
+            for ph in self._noun_phrase(ws):
+                # одиночные глаголы в карточки-понятия не берём
+                if not ph.strip():
+                    continue
+                concepts.append(ph)
+        # уникальные, в порядке появления
+        seen = set()
+        out = []
+        for c in concepts:
+            if c not in seen:
+                seen.add(c)
+                out.append(c)
+        return out
+
+    def _parent_desc(self, parent: str, context: set):
+        """Description для карточки родителя (согласованный по контексту).
+        Без углубления выше: только сама карточка родителя."""
+        rw = lexicon.ruwordnet_pick(parent, context)
+        if rw and rw.get("description"):
+            return rw["description"]
+        return lexicon.wiktionary_description(parent)
+
+    def _text_context(self, text: str) -> set:
+        """Леммы всех слов текста — контекст для выбора значения слова."""
+        import pymorphy3
+        try:
+            m = pymorphy3.MorphAnalyzer()
+        except Exception:
+            return set()
+        ctx = set()
+        for w in re.findall(r"[а-яёА-ЯЁ]+", text):
+            try:
+                l = m.parse(w)[0].normal_form.lower()
+            except Exception:
+                continue
+            if len(l) > 3:
+                ctx.add(l)
+        return ctx
+
+    def _teach_new_words(self, text: str, stats: dict) -> None:
+        """Проход 1: заводит карточку для каждого нового понятия текста.
+
+        Значение многозначного слова СОГЛАСУЕТСЯ по контексту текста и
+        Wiktionary-толкованию (см. lexicon.pick_synset). Description — из
+        выбранного синсета RuWordNet, при пустом — Wiktionary (сеть), запас —
+        контекст предложения. Синонимы и родитель — из ЭТОГО ЖЕ синсета, чтобы
+        они не расходились с описанием. Родитель — на одну ступень вверх
+        (гипероним), карточка создаётся автоматически."""
+        context = self._text_context(text)
+        ctx_map = {}
+        for sent in self.sentences(text):
+            for c in self._extract_concepts(sent):
+                if c not in ctx_map:
+                    ctx_map[c] = sent
+        for concept in self._extract_concepts(text):
+            meta = self.writer._entity_cache.get(concept)
+            has = bool(isinstance(meta, dict) and "id" in meta)
+            has_desc = bool(isinstance(meta, dict) and meta.get("description"))
+            # слово известно и с описанием — не трогаем
+            if has and has_desc and meta.get("synonyms") is not None:
+                continue
+            # согласованные данные из RuWordNet (один синсет), запас — Wiktionary
+            rw = lexicon.ruwordnet_pick(concept, context)
+            desc = ""
+            if has and has_desc:
+                desc = meta["description"]
+            else:
+                if rw and rw.get("description"):
+                    desc = rw["description"]
+                if not desc:
+                    desc = lexicon.wiktionary_description(concept)
+                if not desc:
+                    desc = (ctx_map.get(concept) or "")[:220]
+            synonyms = (rw or {}).get("synonyms") or []
+            fields = {"kind": "entity"}
+            if desc:
+                fields["description"] = desc[:220]
+            if synonyms:
+                fields["synonyms"] = synonyms
+            # родитель — на ОДНУ ступень вверх (гипероним выбранного синсета)
+            parent = (rw or {}).get("hypernym") or ""
+            self._ensure_parent(parent, stats, context)
+            self.writer.add_entity(concept, fields, parent=parent or None)
+            if not has:
+                stats["entities"] += 1
+            elif not has_desc:
+                stats["descriptions_added"] = stats.get("descriptions_added", 0) + 1
+
+    def _ensure_parent(self, parent: str, stats: dict, context: set) -> None:
+        """Создаёт карточку родителя (на одну ступень), если её ещё нет.
+        Родитель получает description и синонимы — но без углубления выше."""
+        if not parent:
+            return
+        meta = self.writer._entity_cache.get(parent)
+        if isinstance(meta, dict) and "id" in meta:
+            return
+        desc = self._parent_desc(parent, context)
+        rw = lexicon.ruwordnet_pick(parent, context)
+        synonyms = (rw or {}).get("synonyms") or []
+        fields = {"kind": "class"}
+        if desc:
+            fields["description"] = desc[:220]
+        if synonyms:
+            fields["synonyms"] = synonyms
+        self.writer.add_entity(parent, fields)
+        stats["entities"] += 1
+
     # ── основной прогон ──
 
     def train(self, text: str) -> dict:
@@ -365,6 +572,9 @@ class TextTeacher:
         stats = {"entities": 0, "synapses": 0, "definitions": 0,
                  "naming": 0, "can_do": 0, "causes": 0, "synonyms_added": 0,
                  "use_to_make": 0, "bind_verb": 0, "responsible": 0}
+        # ПРОХОД 1: выучить новые слова (карточки с обязательным description)
+        self._teach_new_words(text, stats)
+        # ПРОХОД 2: определить связи между понятиями
         for sent in self.sentences(text):
             # «X использует A,B,C, чтобы создавать D» (ищем по всему предложению)
             utm = self._analyze_use_to_make(sent)
