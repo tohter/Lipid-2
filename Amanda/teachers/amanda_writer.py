@@ -177,6 +177,22 @@ class AmandaWriter:
             self._write_back(canon, existing)
             return existing
 
+        if existing is None:
+            # Новое слово, но среди его синонимов уже есть слово из базы ->
+            # это не новая сущность, а ещё одно имя существующей. Не плодим
+            # дубль: добавляем новое слово в synonyms существующей карточки.
+            for cand in fields.get("synonyms") or []:
+                cand_clean = _strip_tags(cand).strip().lower()
+                if not cand_clean or cand_clean == w:
+                    continue
+                ccanon, cexist = self.find_existing(cand_clean)
+                if cexist is not None:
+                    syns = cexist.setdefault("synonyms", [])
+                    if w not in [_strip_tags(s) for s in syns]:
+                        syns.append(w)
+                    self._write_back(ccanon, cexist)
+                    return cexist
+
         if existing is not None:
             # Слово уже есть — ДОПОЛНЯЕМ, не затираем.
             merged = self._merge_fields(existing, fields, w)
