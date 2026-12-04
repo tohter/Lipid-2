@@ -42,6 +42,7 @@ import os
 import re
 import urllib.parse
 import urllib.request
+from functools import lru_cache
 from typing import Dict, Optional
 
 _UA = {"User-Agent": "LipidQwen/1.0 (learning)"}
@@ -65,6 +66,7 @@ def _rwn():
     return _RWN
 
 
+@lru_cache(maxsize=512)
 def _synsets_of(lemma: str):
     """Все уникальные синсеты слова из RuWordNet (без загрузки источника)."""
     wn = _rwn()
@@ -85,8 +87,68 @@ def _synsets_of(lemma: str):
     return synsets
 
 
+_STOP = {"и", "или", "а", "но", "да", "же", "ли", "не", "ни",
+          "для", "из", "в", "во", "с", "со", "на", "по", "от", "о",
+          "об", "за", "над", "под", "перед", "между", "при", "у", "к",
+          "до", "это", "как", "так", "такой", "также", "который",
+          "которая", "которое", "которые", "которого", "которых", "чей",
+          "весь", "вся", "всё", "все", "ещё", "уже", "быть",
+          "только", "тем", "то", "чтобы", "потому", "поскольку", "если",
+          "будто", "хотя", "однако", "причём", "притом", "другой", "один",
+          "сам", "сама", "само", "сами", "без", "про", "через", "надо"}
+
+
+def _content_word(word: str) -> bool:
+    """Знаменательное ли слово (не предлог/союз/частица/местоимение/числит.).
+    Исключаем служебные слова из стоп-списка и по морфологии pymorphy."""
+    w = word.strip().lower()
+    if not w or w in _STOP or len(w) < 2:
+        return False
+    global _MORPH
+    if _MORPH is None:
+        try:
+            import pymorphy3
+            _MORPH = pymorphy3.MorphAnalyzer()
+        except Exception:
+            _MORPH = False
+    if not _MORPH:
+        return True
+    try:
+        tag = _MORPH.parse(w)[0].tag
+        if tag.POS in ("PREP", "CONJ", "PRCL", "NPRO", "INTJ", "NUMR"):
+            return False
+        if tag.POS == "VERB" and w in ("быть", "есть", "стать", "являться"):
+            return False
+    except Exception:
+        pass
+    return True
+
+
 def _synset_bag(syn: Dict, lemmatize) -> set:
-    """Множество лемм слов из синсета: синонимы + гиперонимы + описание."""
+    """Множество ЗНАМЕНАТЕЛЬНЫХ лемм из синсета: синонимы + гиперонимы +
+    описание (служебные слова отфильтрованы, чтобы не давать ложных
+    совпадений с текстом по «который», «состоять» и т.п.)."""
+    bag = set()
+    for name in syn["senses"]:
+        for t in re.findall(r"[а-яё]+", name.lower()):
+            if _content_word(t):
+                bag.add(lemmatize(t))
+    for h in syn["hypernyms"]:
+        for t in re.findall(r"[а-яё]+", h.lower()):
+            if _content_word(t):
+                bag.add(lemmatize(t))
+    for w in re.findall(r"[а-яё]+", syn["definition"].lower()):
+        if _content_word(w):
+            bag.add(lemmatize(w))
+    return bag
+
+
+def _synset_bag_raw(syn: Dict, lemmatize) -> set:
+    """Неотфильтрованный bag (синонимы + гиперонимы + описание), БЕЗ отсева
+    служебных слов. Нужен для СЛАБОГО Wiktionary-сигнала: там незначимые
+    совпадения по «в»/«быть» бывают единственным различителем («вера» ->
+    «убеждённость» совпадает с толкованием только через предлог «в»), и
+    фильтрация их выкидывала, лишая сигнал силы."""
     bag = set()
     for name in syn["senses"]:
         for t in re.findall(r"[а-яё]+", name.lower()):
@@ -119,6 +181,51 @@ def _lemmatize(word: str) -> str:
 _MORPH = None
 
 
+def _synset_name_bag(syn: Dict, lemmatize) -> set:
+    """Только ИМЕННЫЕ смысловые слова синсета: синонимы + гиперонимы
+    (БЕЗ описания). Описание бытовых значений длинное и засоряет выбор
+    служебными/общими словами («состоять», «помещение»), поэтому для
+    сильного контекстного сигнала берём только имена/гиперонимы."""
+    bag = set()
+    for name in syn["senses"]:
+        for t in re.findall(r"[а-яё]+", name.lower()):
+            if _content_word(t):
+                bag.add(lemmatize(t))
+    for h in syn["hypernyms"]:
+        for t in re.findall(r"[а-яё]+", h.lower()):
+            if _content_word(t):
+                bag.add(lemmatize(t))
+    return bag
+
+
+def _synset_hypernyms(syn: Dict, lemmatize) -> set:
+    """Леммы гиперонимов синсета (один уровень)."""
+    out = set()
+    for h in syn["hypernyms"]:
+        for t in re.findall(r"[а-яё]+", h.lower()):
+            if _content_word(t):
+                out.add(lemmatize(t))
+    return out
+
+
+@lru_cache(maxsize=32)
+def _topic_markers(context: frozenset) -> set:
+    """ДОМИНИРУЮЩИЕ тематические маркеры текста: гиперонимы слов контекста
+    (один уровень), встречающиеся НЕ МЕНЕЕ 2 РАЗ. Редкие гиперонимы
+    (одноразовые, вроде «помещение»/«снаряд») отбрасываем, чтобы при ничьей
+    по общим словам предпочесть синсет с тематическим гиперонимом текста
+    (научный текст -> повторяющиеся биологические гиперонимы)."""
+    freq = {}
+    for w in context or ():
+        if not _content_word(w):
+            continue
+        for s in _synsets_of(w):
+            for h in s["hypernyms"]:
+                for t in re.findall(r"[а-яё]+", h.lower()):
+                    if _content_word(t):
+                        lem = _lemmatize(t)
+                        freq[lem] = freq.get(lem, 0) + 1
+    return {k for k, v in freq.items() if v >= 2}
 def _wikt_desc_words(lemma: str) -> set:
     """Леммы слов первого словарного толкования Wiktionary (для согласования).
     Если сети нет — пустое множество, тогда выбор идёт только по контексту."""
@@ -161,8 +268,20 @@ def pick_synset(lemma: str, context: Optional[set] = None,
     if len(synsets) == 1:
         return synsets[0]
 
-    # сильный сигнал: контекст
-    crows = [(len(_synset_bag(s, _lemmatize) & context), s) for s in synsets]
+    # сильный сигнал: контекст по ИМЕННЫМ словам (без шумного описания)
+    marks = _topic_markers(frozenset(context))
+    crows = []
+    for s in synsets:
+        nb = _synset_name_bag(s, _lemmatize)
+        n = len(nb & context)
+        # тематический бонус: гипероним синсета совпал с тематикой текста
+        # (научный текст -> биологические гиперонимы "биологическая сущность").
+        # Бонус только за ДВОЙНОЕ совпадение с доминирующими гиперонимами, чтобы
+        # бытовые синсеты ("помещение для животных") не получали его по одиночному
+        # совпадению со словом перечисления ("животное").
+        if marks and len(_synset_hypernyms(s, _lemmatize) & marks) >= 2:
+            n += 1
+        crows.append((n, s))
     crows.sort(key=lambda r: r[0], reverse=True)
     if len(crows) > 1 and crows[0][0] >= 2 and crows[0][0] > crows[1][0]:
         return crows[0][1]
@@ -173,7 +292,11 @@ def pick_synset(lemma: str, context: Optional[set] = None,
         best = None
         best_score = -1
         for s in synsets:
-            bag = _synset_bag(s, _lemmatize)
+            # Для Wiktionary берём НЕотфильтрованный bag (вкл. описание и
+            # служебные): толкование согласуется с описанием синсета
+            # («вера» -> «убеждённость»), а незначимые совпадения по «в»/«быть»
+            # тут — рабочий различитель, их не выкидываем.
+            bag = _synset_bag_raw(s, _lemmatize)
             score = len(bag & wset) + len(bag & context)
             if score > best_score:
                 best_score = score

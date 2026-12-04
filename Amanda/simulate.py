@@ -421,6 +421,34 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
     first_id = int(mentions[0]["id"])
     first_lem = ctx.label(first_id) or ""
 
+    # (0.5) «где хранится/находится/есть X?» -> место C, где C REQUIRES X
+    # (рамка локативной связки учителя: «в ядре хранится информация» ->
+    #  ядро REQUIRES информация; вопрос о месте -> контейнер-содержимое)
+    where_g = re.match(r"^где\s+(хранится|находится|есть|содержится|лежит|располагается|храниться|находиться)", low)
+    if where_g:
+        REQ = REL["REQUIRES"]
+        # тема — сущность, чьё МЕСТО ищем. «где хранится генетическая информация»:
+        # mentions[0]=генетический(признак), mentions[1]=информация(тема). Поэтому
+        # перебираем ВСЕ mentions как кандидатов (не только первое).
+        for cand_id in (int(m["id"]) for m in mentions):
+            containers = []
+            for lem, meta in ctx.base["entities"].items():
+                if not (isinstance(meta, dict) and meta.get("id")):
+                    continue
+                cid = int(meta["id"])
+                if cid == cand_id:
+                    continue
+                for tgt, rel, _l, _w in graph.synapses_of(cid):
+                    if rel == REQ and tgt == cand_id:
+                        if lem not in containers:
+                            containers.append(lem)
+                        break
+            if containers:
+                return {"type": "encyclopedic", "sub": "where",
+                        "who": ctx.label(cand_id) or "", "what": containers[0],
+                        "verb": "", "list": containers}
+        return None
+
     # (1) «из чего создаётся Y?» -> ингредиенты Y (REQUIRES)
     if "из чего" in low:
         REQ = REL["REQUIRES"]

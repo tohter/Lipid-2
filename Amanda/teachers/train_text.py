@@ -62,6 +62,16 @@ _CLAUSE_BOUNDARIES = {",", "что", "чтобы", "потому", "так", "п
                       "который", "которая", "которое", "которые", "если",
                       "когда", "где", "как"}
 
+# Локативные связки «в МЕСТЕ есть/хранится СОДЕРЖИМОЕ» -> МЕСТО REQUIRES СОДЕРЖИМОЕ.
+# «есть» обрабатываем как локатив ТОЛЬКО если рядом стоит предлог-место (в/на).
+_LOCATIVE_VERBS = {"храниться", "находиться", "содержаться", "располагаться",
+                  "иметься", "лежать", "есть"}
+_LOCATIVE_PREPS = {"в", "во", "внутри", "на"}
+# Кванторные/неинформативные «места», которые не дают полезного синапса
+# («в большинстве которых есть ядро» -> большинство НЕ место).
+_LOCATIVE_SKIP_PLACE = {"большинство", "часть", "ряд", "один", "некоторые",
+                       "некоторый", "много", "все", "группа", "число"}
+
 _MORPH = None
 _MORPH_TRIED = False
 
@@ -476,6 +486,51 @@ class TextTeacher:
             return subj, obj, rel, direction
         return None
 
+    # ── ЛОКАТИВНАЯ СВЯЗКА: «в МЕСТЕ есть/хранится СОДЕРЖИМОЕ» ────────
+    def _analyze_locative(self, sent: str):
+        """Локативная конструкция «[в/внутри/на] МЕСТО [хранится/есть/...] СОДЕРЖИМОЕ»
+        -> (место, содержимое). Место — сущ. после предлога «в/на» ПЕРЕД глаголом;
+        содержимое — последнее существительное после глагола (глубинная тема:
+        «в ядре хранится ... генетической информации» -> содержимое = информация).
+        «есть» — локатив только при наличии предлога-места рядом."""
+        toks = self._tokens_with_morph(sent)
+        for i, t in enumerate(toks):
+            if t["pos"] not in ("VERB", "INFN", "GRND", "PRTF", "PRTS"):
+                continue
+            lemma = t["lemma"]
+            if lemma not in _LOCATIVE_VERBS:
+                continue
+            # место: сущ., перед которым (слева) стоит предлог «в/на» ДО глагола
+            place = None
+            for j in range(i - 1, -1, -1):
+                if toks[j]["pos"] == "NOUN":
+                    if j > 0 and toks[j - 1]["lemma"] in _LOCATIVE_PREPS:
+                        place = toks[j]["lemma"]
+                    elif j + 1 < i and toks[j + 1]["lemma"] in _LOCATIVE_PREPS:
+                        place = toks[j]["lemma"]
+                    if place:
+                        break
+            if not place or _lemma(place) in _LOCATIVE_SKIP_PLACE:
+                continue
+            # содержимое: последнее сущ. после глагола (глубинная тема)
+            content = None
+            for j in range(i + 1, len(toks)):
+                if toks[j]["pos"] == "NOUN":
+                    content = toks[j]["lemma"]
+            if not content or content == place:
+                continue
+            return place, content
+        return None
+
+    def _teach_locative(self, place, content, stats):
+        """«в ядре хранится информация»: ядро REQUIRES информация
+        (место-вместилище содержит содержимое). Для вопроса «где хранится X»."""
+        place, content = _lemma(place), _lemma(content)
+        self.writer.add_entity(place, {"kind": "entity"}, parent=None)
+        self.writer.add_entity(content, {"kind": "entity"}, parent=None)
+        self._link_requires(place, content)
+        stats["entities"] += 2
+
     # ── ПРОХОД 1: выучить новые слова ──
 
     def _pos(self, word: str):
@@ -681,7 +736,7 @@ class TextTeacher:
         stats = {"entities": 0, "synapses": 0, "definitions": 0,
                  "naming": 0, "can_do": 0, "causes": 0, "synonyms_added": 0,
                  "use_to_make": 0, "bind_verb": 0, "responsible": 0,
-                 "link_verbs": 0}
+                 "link_verbs": 0, "locative": 0}
         # ПРОХОД 1: выучить новые слова (карточки с обязательным description)
         self._teach_new_words(text, stats)
         # ПРОХОД 2: определить связи между понятиями
@@ -726,6 +781,13 @@ class TextTeacher:
                 subj, obj, rel, direction = lv
                 stats["link_verbs"] += 1
                 self._teach_link_verb(subj, obj, rel, direction, stats)
+            # локативная связка «в МЕСТЕ хранится/есть СОДЕРЖИМОЕ»
+            # (общий ресурс link_verbs не трогаем: рамка своя, с предлогом-местом)
+            lc = self._analyze_locative(sent)
+            if lc:
+                place, content = lc
+                stats["locative"] += 1
+                self._teach_locative(place, content, stats)
             # определение: X — это Y (ищем по всему предложению)
             defn = self._analyze_definition(sent)
             if defn:

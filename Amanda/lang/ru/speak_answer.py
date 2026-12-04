@@ -384,6 +384,13 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
                 ]
                 return f"{who_sel} создаётся из {", ".join(gen)}."
             return f"{who_sel}: данных о составе нет."
+        # (г) «где хранится X?» — называем место-контейнер (предложный падеж)
+        if sub == "where":
+            if items:
+                place = _obj_word(items[0], "loct") \
+                    or (_pick_name(items[0], entities) or (items[0] or ""))
+                return f"в {place}."
+            return f"{who_sel}: данных о месте нет."
         return f"{who_sel}."
 
     # ── общий случай: who verb what ──
