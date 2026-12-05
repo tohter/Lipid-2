@@ -510,11 +510,11 @@ class TextTeacher:
 
     # ── ЛОКАТИВНАЯ СВЯЗКА: «в МЕСТЕ есть/хранится СОДЕРЖИМОЕ» ────────
     def _analyze_locative(self, sent: str):
-        """Локативная конструкция «[в/внутри/на] МЕСТО [хранится/есть/...] СОДЕРЖИМОЕ»
-        -> (место, содержимое). Место — сущ. после предлога «в/на» ПЕРЕД глаголом;
-        содержимое — последнее существительное после глагола (глубинная тема:
-        «в ядре хранится ... генетической информации» -> содержимое = информация).
-        «есть» — локатив только при наличии предлога-места рядом."""
+        """Локативная конструкция: содержимое LOCATED_IN место.
+        Поддерживаются оба порядка:
+        1. «[в/внутри/на] МЕСТО [хранится/есть/...] СОДЕРЖИМОЕ» (место ПЕРЕД глаголом)
+        2. «СОДЕРЖИМОЕ [хранится/есть/...] [в/на] МЕСТО» (место ПОСЛЕ глагола)
+        -> (место, содержимое)."""
         toks = self._tokens_with_morph(sent)
         for i, t in enumerate(toks):
             if t["pos"] not in ("VERB", "INFN", "GRND", "PRTF", "PRTS"):
@@ -522,23 +522,47 @@ class TextTeacher:
             lemma = t["lemma"]
             if lemma not in _LOCATIVE_VERBS:
                 continue
-            # место: сущ., перед которым (слева) стоит предлог «в/на» ДО глагола
-            place = None
+            # Порядок 1: место ПЕРЕД глаголом («в ядре хранится информация»)
+            place_before = None
             for j in range(i - 1, -1, -1):
                 if toks[j]["pos"] == "NOUN":
                     if j > 0 and toks[j - 1]["lemma"] in _LOCATIVE_PREPS:
-                        place = toks[j]["lemma"]
+                        place_before = toks[j]["lemma"]
                     elif j + 1 < i and toks[j + 1]["lemma"] in _LOCATIVE_PREPS:
-                        place = toks[j]["lemma"]
-                    if place:
+                        place_before = toks[j]["lemma"]
+                    if place_before:
                         break
-            if not place or _lemma(place) in _LOCATIVE_SKIP_PLACE:
-                continue
-            # содержимое: последнее сущ. после глагола (глубинная тема)
-            content = None
+            # Порядок 2: место ПОСЛЕ глагола («информация хранится в ядре»)
+            # Ищем сущ. с предлогом «в/на» слева (пропуская прилагательные)
+            place_after = None
             for j in range(i + 1, len(toks)):
                 if toks[j]["pos"] == "NOUN":
-                    content = toks[j]["lemma"]
+                    # ищем предлог «в/на» где-то слева от сущ. (пропуская ADJF)
+                    for k in range(j - 1, max(i, j - 4), -1):
+                        if toks[k]["lemma"] in _LOCATIVE_PREPS:
+                            place_after = toks[j]["lemma"]
+                            break
+                        if not toks[k]["pos"].startswith("ADJ"):  # не прилагательное — стоп
+                            break
+                    if place_after:
+                        break
+            # Содержимое: зависит от порядка
+            content = None
+            if place_before:
+                # Порядок 1: содержимое ПОСЛЕ глагола (последнее сущ.)
+                for j in range(i + 1, len(toks)):
+                    if toks[j]["pos"] == "NOUN":
+                        content = toks[j]["lemma"]
+            elif place_after:
+                # Порядок 2: содержимое ПЕРЕД глаголом (подлежащее)
+                for j in range(i - 1, -1, -1):
+                    if toks[j]["pos"] == "NOUN":
+                        content = toks[j]["lemma"]
+                        break
+            # Выбор: если место найдено в любом порядке — используем его
+            place = place_before or place_after
+            if not place or _lemma(place) in _LOCATIVE_SKIP_PLACE:
+                continue
             if not content or content == place:
                 continue
             return place, content
