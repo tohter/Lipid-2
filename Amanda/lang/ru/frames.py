@@ -1,0 +1,330 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+ТАБЛИЦА ЯЗЫКОВЫХ РАМОК (Frames)
+
+Единый ресурс для учителя и понималки: как оборот или глагол
+превращается в отношение из реестра.
+
+Строка таблицы:
+  - pattern: шаблон или глагол (лемма)
+  - rel: отношение из реестра (HAS_PART, CAUSES, и т.д.)
+  - obj_case: падеж объекта (accs, datv, gent, inst, loct)
+  - direction: направление (src->dst, dst<-src, trf, enum)
+  - enum: признак «перечисление» (True/False)
+  - priority: приоритет (больше = выше)
+
+Никаких слов предметной области — только слова языка и отношения.
+"""
+from dataclasses import dataclass
+from typing import Dict, List, Optional, Tuple, Any
+from enum import Enum
+
+from engine.relations import REGISTRY
+
+
+class FrameType(Enum):
+    """Тип рамки."""
+    CAUSAL = "causal"           # X вызывает Y
+    INCREASE = "increase"       # X увеличивает Y
+    DECREASE = "decrease"       # X уменьшает Y
+    STRUCTURE = "structure"     # X состоит из Y
+    TRANSFORM = "transform"     # X превращается в Y
+    LOCATION = "location"       # X хранится в Y
+    DEPENDS = "depends"         # X зависит от Y
+    MADE_FROM = "made_from"     # X создан из Y
+    DEFINITION = "definition"   # X — это Y
+    CAN_DO = "can_do"           # X может Y
+    ENUM_SUBJECT = "enum"       # A, B и C делают D
+
+
+@dataclass(frozen=True)
+class Frame:
+    """Описание языковой рамки."""
+    pattern: str                # глагол или шаблон
+    rel: str                    # отношение из реестра
+    obj_case: str               # падеж объекта
+    direction: str              # направление
+    frame_type: FrameType       # тип рамки
+    enum: bool = False          # перечисление (A, B и C)
+    priority: int = 0           # приоритет (больше = выше)
+    description: str = ""       # для документации
+
+
+class FramesTable:
+    """Таблица языковых рамок."""
+    
+    def __init__(self):
+        self._by_pattern: Dict[str, List[Frame]] = {}
+        self._register_defaults()
+    
+    def _register_defaults(self):
+        """Зарегистрировать рамки по умолчанию."""
+        
+        # ── КАУЗАЛЬНЫЕ (порождает) -> CAUSES ──────────────────────────
+        causal_verbs = [
+            "вызывать", "приводить", "порождать", "запускать",
+            "обусловливать", "создавать", "образовывать", "вырабатывать",
+            "производить", "обеспечивать", "придавать", "поддерживать",
+            "влиять", "изменять", "воздействовать", "оказывать",
+        ]
+        for verb in causal_verbs:
+            self._add(Frame(
+                pattern=verb,
+                rel="CAUSES",
+                obj_case="accs",
+                direction="src->dst",
+                frame_type=FrameType.CAUSAL,
+                description=f"«{verb}» → CAUSES"
+            ))
+        
+        # ── ВОЗДЕЙСТВИЕ/ВЛИЯНИЕ (направленное) ───────────────────────
+        increase_verbs = ["усиливать", "повышать", "увеличивать"]
+        for verb in increase_verbs:
+            self._add(Frame(
+                pattern=verb,
+                rel="INCREASES",
+                obj_case="accs",
+                direction="src->dst",
+                frame_type=FrameType.INCREASE,
+                description=f"«{verb}» → INCREASES"
+            ))
+        
+        decrease_verbs = ["ослаблять", "снижать", "подавлять", "уменьшать"]
+        for verb in decrease_verbs:
+            self._add(Frame(
+                pattern=verb,
+                rel="DECREASES",
+                obj_case="accs",
+                direction="src->dst",
+                frame_type=FrameType.DECREASE,
+                description=f"«{verb}» → DECREASES"
+            ))
+        
+        # ── СТРУКТУРА/ИЕРАРХИЯ ────────────────────────────────────────
+        # «состоять из» → HAS_PART (новое отношение!)
+        self._add(Frame(
+            pattern="состоять",
+            rel="HAS_PART",
+            obj_case="gent",
+            direction="dst<-src",
+            frame_type=FrameType.STRUCTURE,
+            description="«X состоит из Y» → X HAS_PART Y"
+        ))
+        
+        # «содержать», «включать», «входить» → HAS_PART
+        for verb in ["содержать", "включать", "входить"]:
+            self._add(Frame(
+                pattern=verb,
+                rel="HAS_PART",
+                obj_case="accs",
+                direction="dst<-src",
+                frame_type=FrameType.STRUCTURE,
+                description=f"«{verb}» → HAS_PART"
+            ))
+        
+        # «требовать» → REQUIRES
+        self._add(Frame(
+            pattern="требовать",
+            rel="REQUIRES",
+            obj_case="gent",
+            direction="dst<-src",
+            frame_type=FrameType.DEPENDS,
+            description="«X требует Y» → X REQUIRES Y"
+        ))
+        
+        # «наследовать», «относиться», «являться» → IS_A
+        for verb in ["наследовать", "относиться", "являться", "представлять"]:
+            self._add(Frame(
+                pattern=verb,
+                rel="IS_A",
+                obj_case="accs",
+                direction="dst<-src",
+                frame_type=FrameType.STRUCTURE,
+                description=f"«{verb}» → IS_A"
+            ))
+        
+        # ── ПРЕВРАЩЕНИЕ ───────────────────────────────────────────────
+        for verb in ["превращать", "превращаться", "переходить"]:
+            self._add(Frame(
+                pattern=verb,
+                rel="TRANSFORMS_TO",
+                obj_case="accs",
+                direction="trf",
+                frame_type=FrameType.TRANSFORM,
+                description=f"«{verb}» → TRANSFORMS_TO"
+            ))
+        
+        # ── ЛОКАТИВ (НОВОЕ!) ──────────────────────────────────────────
+        # «храниться», «находиться», «располагаться» → LOCATED_IN
+        locative_verbs = [
+            "храниться", "находиться", "содержаться", "располагаться",
+            "иметься", "лежать", "быть",
+        ]
+        for verb in locative_verbs:
+            self._add(Frame(
+                pattern=verb,
+                rel="LOCATED_IN",
+                obj_case="locT",  # местный падеж (в/на + предл. падеж)
+                direction="dst<-src",
+                frame_type=FrameType.LOCATION,
+                description=f"«{verb}» → LOCATED_IN"
+            ))
+        
+        # ── ЗАВИСИМОСТЬ (НОВОЕ!) ──────────────────────────────────────
+        # «зависеть от» → DEPENDS_ON
+        self._add(Frame(
+            pattern="зависеть",
+            rel="DEPENDS_ON",
+            obj_case="gent",  # от + род. падеж
+            direction="dst<-src",
+            frame_type=FrameType.DEPENDS,
+            description="«X зависит от Y» → X DEPENDS_ON Y"
+        ))
+        
+        # ── МАТЕРИАЛ (НОВОЕ!) ─────────────────────────────────────────
+        # «создаваться из», «образоваться из», «получаться из» → MADE_FROM
+        made_from_verbs = ["создаваться", "образоваться", "получаться", "сделаться"]
+        for verb in made_from_verbs:
+            self._add(Frame(
+                pattern=verb,
+                rel="MADE_FROM",
+                obj_case="gent",  # из + род. падеж
+                direction="dst<-src",
+                frame_type=FrameType.MADE_FROM,
+                description=f"«{verb} из» → MADE_FROM"
+            ))
+        
+        # ── СПОСОБНОСТЬ ───────────────────────────────────────────────
+        # «мочь», «уметь», «способный» → CAN_DO (через HAS_PROPERTY)
+        # CAN_DO — это свойство сущности, не синапс в графе
+        for verb in ["мочь", "уметь", "способный"]:
+            self._add(Frame(
+                pattern=verb,
+                rel="HAS_PROPERTY",  # CAN_DO хранится как свойство
+                obj_case="inf",  # инфинитив
+                direction="src->dst",
+                frame_type=FrameType.CAN_DO,
+                description=f"«{verb}» → CAN_DO (свойство)"
+            ))
+        
+        # ── ОПРЕДЕЛЕНИЕ ────────────────────────────────────────────────
+        # «это», «является» → IS_A (определение)
+        self._add(Frame(
+            pattern="это",
+            rel="IS_A",
+            obj_case="nom",  # именительный
+            direction="dst<-src",
+            frame_type=FrameType.DEFINITION,
+            description="«X — это Y» → X IS_A Y"
+        ))
+        
+        # ── ОТВЕТСТВЕННОСТЬ ───────────────────────────────────────────
+        # «отвечать за» → REQUIRES (или отдельное отношение?)
+        self._add(Frame(
+            pattern="отвечать",
+            rel="REQUIRES",
+            obj_case="accs",  # за + вин. падеж
+            direction="src->dst",
+            frame_type=FrameType.DEPENDS,
+            description="«X отвечает за Y» → X REQUIRES Y"
+        ))
+        
+        # ── ИСПОЛЬЗОВАТЬ ДЛЯ ──────────────────────────────────────────
+        # «использовать для», «служить для» → REQUIRES
+        for verb in ["использовать", "служить", "предназначаться"]:
+            self._add(Frame(
+                pattern=verb,
+                rel="REQUIRES",
+                obj_case="accs",  # для + род. падеж
+                direction="src->dst",
+                frame_type=FrameType.DEPENDS,
+                description=f"«{verb} для» → REQUIRES"
+            ))
+    
+    def _add(self, frame: Frame):
+        """Добавить рамку в таблицу."""
+        if frame.pattern not in self._by_pattern:
+            self._by_pattern[frame.pattern] = []
+        self._by_pattern[frame.pattern].append(frame)
+    
+    def get_frames(self, pattern: str) -> List[Frame]:
+        """Получить все рамки для шаблона/глагола."""
+        return self._by_pattern.get(pattern, [])
+    
+    def get_frame(self, pattern: str, frame_type: FrameType = None) -> Optional[Frame]:
+        """Получить рамку по шаблону и типу."""
+        frames = self._by_pattern.get(pattern, [])
+        if frame_type is None:
+            return frames[0] if frames else None
+        for f in frames:
+            if f.frame_type == frame_type:
+                return f
+        return None
+    
+    def all_patterns(self) -> List[str]:
+        """Все шаблоны в таблице."""
+        return list(self._by_pattern.keys())
+    
+    def all_frames(self) -> List[Frame]:
+        """Все рамки."""
+        result = []
+        for frames in self._by_pattern.values():
+            result.extend(frames)
+        return result
+
+
+# Глобальный экземпляр таблицы
+TABLE = FramesTable()
+
+
+# ── Функции для совместимости со старым link_verbs.py ─────────────────
+
+def is_link_verb(lemma: str) -> bool:
+    """Лемма — служебная связка (есть в таблице)."""
+    return lemma in TABLE._by_pattern
+
+
+def link_type(lemma: str) -> Optional[str]:
+    """Тип синапса, который даёт связка."""
+    frame = TABLE.get_frame(lemma)
+    return frame.rel if frame else None
+
+
+def link_direction(lemma: str) -> Optional[str]:
+    """Направление связи."""
+    frame = TABLE.get_frame(lemma)
+    return frame.direction if frame else None
+
+
+def link_obj_case(lemma: str) -> Optional[str]:
+    """Падеж объекта."""
+    frame = TABLE.get_frame(lemma)
+    return frame.obj_case if frame else None
+
+
+def get_frame_type(lemma: str) -> Optional[FrameType]:
+    """Тип рамки."""
+    frame = TABLE.get_frame(lemma)
+    return frame.frame_type if frame else None
+
+
+# ── Предлоги для локативных рамок ─────────────────────────────────────
+
+LOCATIVE_PREPS = {"в", "во", "внутри", "на", "под", "над", "за", "перед", "между", "при"}
+
+# Глаголы, у которых одушевлённый объект снимает связку
+ANIM_SUPPRESS_VERBS = {"вызывать", "усиливать", "ослаблять", "влиять", "изменять", "воздействовать"}
+
+
+def is_locative_context(tokens: List[str]) -> bool:
+    """Есть ли локативный предлог в контексте."""
+    for t in tokens:
+        if isinstance(t, str) and t.lower() in LOCATIVE_PREPS:
+            return True
+    return False
+
+
+def anim_suppresses_link(lemma: str, obj_anim: bool, obj_case: str) -> bool:
+    """Одушевлённый объект снимает связку."""
+    return lemma in ANIM_SUPPRESS_VERBS and obj_anim and obj_case == "accs"
