@@ -270,29 +270,12 @@ class FramesTable:
             frame_type=FrameType.DEFINITION,
             description="«X — это Y» → X IS_A Y"
         ))
-        
-        # ── ОТВЕТСТВЕННОСТЬ ───────────────────────────────────────────
-        # «отвечать за» → REQUIRES (или отдельное отношение?)
-        self._add(Frame(
-            pattern="отвечать",
-            rel="REQUIRES",
-            obj_case="accs",  # за + вин. падеж
-            direction="src->dst",
-            frame_type=FrameType.DEPENDS,
-            description="«X отвечает за Y» → X REQUIRES Y"
-        ))
-        
-        # ── ИСПОЛЬЗОВАТЬ ДЛЯ ──────────────────────────────────────────
-        # «использовать для», «служить для» → REQUIRES
-        for verb in ["использовать", "служить", "предназначаться"]:
-            self._add(Frame(
-                pattern=verb,
-                rel="REQUIRES",
-                obj_case="accs",  # для + род. падеж
-                direction="src->dst",
-                frame_type=FrameType.DEPENDS,
-                description=f"«{verb} для» → REQUIRES"
-            ))
+
+        # Примечание: «отвечать за», «использовать для», «служить для»,
+        # «предназначаться для» НЕ живут здесь: они не лежат в старой
+        # таблице связок и не дают честного синапса в активном разборе
+        # (анти-тест test_anti_no_synapse: «служить источником» — не связь).
+        # «использовать» разбирается _BIND_VERBS/use_to_make в учителе.
     
     def _add(self, frame: Frame):
         """Добавить рамку в таблицу."""

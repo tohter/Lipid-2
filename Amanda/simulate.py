@@ -444,12 +444,28 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
     first_lem = ctx.label(first_id) or ""
 
     # (0.5) «где хранится/находится/есть X?» -> место P, где X LOCATED_IN P
-    # (рамка локативной связки учителя: «в ядре хранится информация» ->
-    #  содержимое LOCATED_IN место; вопрос о месте -> читаем LOCATED_IN.
-    #  Отдельный тип от REQUIRES: «для работы нужны ток» -> работа REQUIRES ток,
-    #  это НЕ локатив — «где хранится ток?» остаётся без ответа.)
-    where_g = re.match(r"^где\s+(хранится|находится|есть|содержится|лежит|располагается|храниться|находиться)", low)
-    if where_g:
+    # Глагол-связку берём из таблицы рамок (frames.TABLE), а не из списка в коде:
+    # «где <слово> X» — если это слово даёт LOCATED_IN, вопрос о месте.
+    if low.startswith("где "):
+        where_ok = False
+        try:
+            from pymorphy3 import MorphAnalyzer
+            _m = MorphAnalyzer()
+        except Exception:
+            _m = None
+        for w in re.findall(r"[а-яё]+", low):
+            lemma = w
+            if _m is not None:
+                try:
+                    lemma = _m.parse(w)[0].normal_form.lower()
+                except Exception:
+                    lemma = w
+            if link_type(lemma) == "LOCATED_IN":
+                where_ok = True
+                break
+    else:
+        where_ok = False
+    if where_ok:
         LOC = REL["LOCATED_IN"]
         # тема — сущность, чьё МЕСТО ищем. «где хранится генетическая информация»:
         # mentions[0]=генетический(признак), mentions[1]=информация(тема). Поэтому
@@ -468,12 +484,15 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
                         "verb": "", "list": containers}
         return None
 
-    # (1) «из чего создаётся Y?» -> ингредиенты Y (REQUIRES)
+    # (1) «из чего создаётся/состоит Y?» -> ингредиенты Y
     if "из чего" in low:
-        # Полный перенос: состав/материал теперь может быть в любом из трёх
-        # отношений — HAS_PART («состоит из»), MADE_FROM («создаётся из»),
-        # REQUIRES (старое «требует», сохранено для совместимости базы).
-        codes = {REL["HAS_PART"], REL["MADE_FROM"], REL["REQUIRES"]}
+        # Отношения берём из таблицы рамок, а не пишем имена в коде:
+        # «состоять из» → HAS_PART, «создаваться/образоваться из» → MADE_FROM.
+        # REQUIRES — старое отношение для того же оборота (совместимость базы).
+        codes = {REL[link_type("состоять")],
+                 REL[link_type("создаваться")],
+                 REL["REQUIRES"]}
+        codes.discard(None)
         ings = []
         for tgt, rel, _l, _w in graph.synapses_of(first_id):
             if rel in codes:
@@ -504,10 +523,15 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
         return None
 
     # (2.5) «что вызывает/усиливает/ослабляет X?» -> источники X по связке.
-    # Глагол-связку понималка распознаёт по ОБЩЕМУ ресурсу link_verbs (та же
+    # Глагол-связку понималка распознаёт по таблице рамок frames.TABLE (та же
     # рамка, что и у учителя): «что вызывает дождь» -> сущности с CAUSES->дождь.
+    # Берём только каузальные/влияющие связки: этот вопрос — про источники
+    # влияния, не про локатив/материал/свойство (их ведут свои ветки).
     link_rel = _question_link_rel(low) if (low.startswith("что ")
                                             or low.startswith("кто ")) else None
+    INFLUENCE_RELS = {"CAUSES", "INCREASES", "DECREASES"}
+    if link_rel not in INFLUENCE_RELS:
+        link_rel = None
     if link_rel:
         target_code = REL[link_rel]  # связка возвращает имя типа, в графе — код
         # цель — одна из упомянутых сущностей (первая может быть прилагательным-
