@@ -2909,3 +2909,63 @@ test_what_supports_oxygen; падали и до задачи о согласов
 
 ---
 
+
+---
+
+## ФАЗА 3: Хранилище SQLite
+
+**Дата:** 2026-12-05
+**Ветка:** phase-3-sqlite
+
+### Выполнено
+
+1. **engine/store.py** — интерфейс Store на SQLite:
+   - `find(word)` → список entity_id (для омонимов)
+   - `add_entity(word, card)` → entity_id
+   - `add_synonym(entity_id, form)`
+   - `link(src, rel, dst, weight)` — синапс
+   - `neighbors(id, rel, depth, limit)` — исходящие связи
+   - `incoming(id, rel, limit)` — входящие связи
+   - Транзакции с откатом
+   - Индексы: word, form, (src, rel), (dst, rel)
+   - Импорт/экспорт JSON, круговая сходимость
+
+2. **Схема SQLite:**
+   - `entity` — сущности (id, word, kind, description, animated, parent_id, data JSON)
+   - `synonym` — синонимы (entity_id, form)
+   - `synapse` — синапсы (src, dst, rel, weight, layer)
+   - `box` — ящики (id, name, kind, data JSON)
+   - `trigger` — триггеры (word, box_id)
+   - `publicity` — публичность (name, prefixes JSON)
+   - `meta` — метаданные (next_entity_id)
+
+3. **tests/test_store.py** — 13 тестов, все зелёные
+
+### Тесты
+
+| Метрика | Значение |
+|---------|----------|
+| Всего тестов | 159 |
+| Прошло | 155 |
+| Упало | 4 (те же, что и до Фазы 3) |
+| Время | 33.4с |
+
+**Новые тесты:** 13/13 OK
+
+### Тесты масштаба
+
+| Операция | 1000 сущностей |
+|----------|----------------|
+| Пакетная вставка | < 1с |
+| Пакетный поиск | < 1с |
+
+### Критерий выхода — ВЫПОЛНЕН
+
+- [x] Интерфейс Store определён
+- [x] Реализация на SQLite с индексами
+- [x] Импорт/экспорт JSON, круговая сходимость
+- [x] Тесты зелёные (13/13)
+- [x] Старые тесты проходят без изменений (4 падения — те же)
+
+---
+
