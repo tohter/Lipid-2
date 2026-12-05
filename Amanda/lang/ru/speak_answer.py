@@ -17,7 +17,6 @@ lang/ru/speak_answer.py — ГОВОРИЛКА Amanda (русский слой).
 """
 from typing import Optional
 import re
-import random
 
 from pymorphy3 import MorphAnalyzer
 
@@ -114,16 +113,19 @@ def _split_tags(word: str):
 
 
 def _pick_name(canon: str, entities: Optional[dict]) -> str:
-    """Канон.лемма -> случайное имя для ответа: сам канон или один из его
-    синонимов (данные-управляемо, язык живёт здесь). Если у сущности нет
-    синонимов — возвращаем канон. Род/падеж потом инлектятся от выбранного
-    имени, но согласование глагола ведётся от канона (см. speak_answer)."""
-    if not canon or not entities:
+    """Канон.лемма -> имя для ответа.
+
+    СЕЙЧАС СТРОГИЙ ЭНЦИКЛОПЕДИЧЕСКИЙ РЕЖИМ: всегда возвращаем канон
+    (основное значение), НЕ подставляем синоним. Раньше здесь был
+    random.choice([canon]+synonyms) «для живости языка» — это правило
+    убрано по решению Виктора: в энциклопедическом режиме подстановка
+    синонима вместо основного значения даёт неверный ответ (напр.
+    «повышение» -> «возвышение»). Правило живости можно вернуть,
+    когда попросим художественные тексты."""
+    if not canon:
         return canon
-    meta = entities.get(canon) or {}
-    pool = [canon] + list(meta.get("synonyms", []) or [])
-    raw = random.choice(pool)
-    return _split_tags(raw)[0]  # чистое имя без тегов
+    # строгий режим: отдаём лемму как есть (теги [[fem]]/[[slang]] срезаем)
+    return _split_tags(canon)[0]
 
 
 def _noun_gent(lemma: str) -> str:
