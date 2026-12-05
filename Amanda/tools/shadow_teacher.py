@@ -14,7 +14,7 @@ import sys, os, json, shutil, io, contextlib, tempfile
 
 SRC = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.getcwd()
 CASES = sys.argv[2] if len(sys.argv) > 2 else os.path.join(
-    os.path.dirname(os.path.abspath(__file__)), "..", "NEW_TASK", "cases.json")
+    os.path.dirname(os.path.abspath(__file__)), "..", "tests", "heldout", "cases.json")
 
 ROOT = os.path.join(tempfile.mkdtemp(prefix="shadow_teacher_"), "Amanda")
 shutil.copytree(SRC, ROOT, ignore=shutil.ignore_patterns(
