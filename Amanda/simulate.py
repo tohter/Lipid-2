@@ -444,28 +444,25 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
     first_id = int(mentions[0]["id"])
     first_lem = ctx.label(first_id) or ""
 
-    # (0.5) «где хранится/находится/есть X?» -> место C, где C REQUIRES X
+    # (0.5) «где хранится/находится/есть X?» -> место P, где X LOCATED_IN P
     # (рамка локативной связки учителя: «в ядре хранится информация» ->
-    #  ядро REQUIRES информация; вопрос о месте -> контейнер-содержимое)
+    #  содержимое LOCATED_IN место; вопрос о месте -> читаем LOCATED_IN.
+    #  Отдельный тип от REQUIRES: «для работы нужны ток» -> работа REQUIRES ток,
+    #  это НЕ локатив — «где хранится ток?» остаётся без ответа.)
     where_g = re.match(r"^где\s+(хранится|находится|есть|содержится|лежит|располагается|храниться|находиться)", low)
     if where_g:
-        REQ = REL["REQUIRES"]
+        LOC = REL["LOCATED_IN"]
         # тема — сущность, чьё МЕСТО ищем. «где хранится генетическая информация»:
         # mentions[0]=генетический(признак), mentions[1]=информация(тема). Поэтому
         # перебираем ВСЕ mentions как кандидатов (не только первое).
         for cand_id in (int(m["id"]) for m in mentions):
             containers = []
-            for lem, meta in ctx.base["entities"].items():
-                if not (isinstance(meta, dict) and meta.get("id")):
+            for tgt, rel, _l, _w in graph.synapses_of(cand_id):
+                if rel != LOC:
                     continue
-                cid = int(meta["id"])
-                if cid == cand_id:
-                    continue
-                for tgt, rel, _l, _w in graph.synapses_of(cid):
-                    if rel == REQ and tgt == cand_id:
-                        if lem not in containers:
-                            containers.append(lem)
-                        break
+                lem = ctx.label(tgt) or ""
+                if lem and lem not in containers:
+                    containers.append(lem)
             if containers:
                 return {"type": "encyclopedic", "sub": "where",
                         "who": ctx.label(cand_id) or "", "what": containers[0],

@@ -545,12 +545,14 @@ class TextTeacher:
         return None
 
     def _teach_locative(self, place, content, stats):
-        """«в ядре хранится информация»: ядро REQUIRES информация
-        (место-вместилище содержит содержимое). Для вопроса «где хранится X»."""
+        """«в ядре хранится информация»: содержимое LOCATED_IN место
+        (место-вместилище содержит содержимое). Для вопроса «где хранится X».
+        Отдельный тип LOCATED_IN, НЕ REQUIRES: REQUIRES — необходимость
+        («для X нужны A»), LOCATED_IN — локатив. Направление содержимое -> место."""
         place, content = _lemma(place), _lemma(content)
         self.writer.add_entity(place, {"kind": "entity"}, parent=None)
         self.writer.add_entity(content, {"kind": "entity"}, parent=None)
-        self._link_requires(place, content)
+        self._link_located_in(content, place)
         stats["entities"] += 2
 
     # ── НАУЧНЫЕ СВЯЗКИ (общие русские рамки научного текста) ─────
@@ -1212,6 +1214,12 @@ class TextTeacher:
         c, o = self._id_of(product), self._id_of(ingredient)
         if c and o and c != o:
             self.writer.add_synapse(c, o, "REQUIRES", 180)
+
+    def _link_located_in(self, content, place):
+        """Содержимое расположено в месте (для «где хранится X»)."""
+        c, p = self._id_of(content), self._id_of(place)
+        if c and p and c != p:
+            self.writer.add_synapse(c, p, "LOCATED_IN", 180)
 
 
 def train_text_file(path: str, writer: AmandaWriter = None) -> dict:
