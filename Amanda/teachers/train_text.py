@@ -32,7 +32,7 @@ import sys
 from .amanda_writer import AmandaWriter
 from .teacher_wiki_amanda import AmandaWikiTeacher
 from . import lexicon
-from lang.ru import link_verbs
+from lang.ru import frames as link_verbs
 
 # Предлоги и служебные — НЕ сущности (живут в понималке).
 PREPOSITIONS = {
@@ -441,6 +441,18 @@ class TextTeacher:
             obj_case = link_verbs.link_obj_case(lemma)
             direction = link_verbs.link_direction(lemma)
             rel = link_verbs.link_type(lemma)
+            # Глаголы LOCATED_IN / MADE_FROM / DEPENDS_ON / HAS_PROPERTY и «это»
+            # разбираются своими анализаторами (_analyze_locative / _made_from /
+            # _depends_on / _can_do / _definition) — не дублируем их здесь, иначе
+            # после перехода на таблицу рамок получим двойные/конкурирующие связи.
+            # Глаголы «служить/использовать/предназначаться/отвечать» — обороты
+            # не требуют связи (тест test_anti_no_synapse: «служить источником»
+            # не синапс). «требовать» остаётся: это честное REQUIRES.
+            if rel in ("LOCATED_IN", "MADE_FROM", "DEPENDS_ON", "HAS_PROPERTY"):
+                continue
+            if lemma in ("служить", "использовать", "предназначаться",
+                         "отвечать"):
+                continue
             # Субъект — первое существительное-именительное СВОЕЙ клаузы, а не всего
             # предложения: в «...потому что вера в лечение запускает...» связка
             # «запускает» имеет подлежащее «вера», а не «эффект» из главной клаузы.

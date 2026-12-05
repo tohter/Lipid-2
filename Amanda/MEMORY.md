@@ -94,10 +94,21 @@ H5 вещества) поэтому отвечают «не знаю» (в ба�
 теперь OK.
 
 ### Заметка о модулях
-Новые модули (`engine/relations.py`, `store.py`, `questions.py`, `negation.py`)
-всё ещё НЕ подключены к `simulate.py`. `lang/ru/frames.py` подключён ЧАСТИЧНО
-(только `is_necessity_question`). Лесенку `_encyclopedic_answer` план Фазы 5
-заменяет на Thinker через таблицу рамок — НЕ сделано.
+`lang/ru/frames.py` (таблица рамок) ТЕПЕРЬ ПОДКЛЮЧЁН на обоих концах:
+- `teachers/train_text.py` — импорт `from lang.ru import frames as link_verbs`;
+  «состоять/содержать/включать/входить» → HAS_PART, «создаваться/образоваться/
+  получаться/сделаться» → MADE_FROM.
+- `simulate.py` — link_verbs-функции берутся из frames; ветка «из чего»
+  читает HAS_PART+MADE_FROM+REQUIRES (тройное чтение).
+- `engine/ir.py REL` дополнен HAS_PART(0x20)/MADE_FROM(0x21)/DEPENDS_ON(0x23)/
+  HAS_PROPERTY(0x24) — граф теперь физически может их хранить (совпадает с REGISTRY).
+- `_analyze_link_verb` НЕ дублирует глаголы с отдельными анализаторами
+  (LOCATED_IN/MADE_FROM/DEPENDS_ON/HAS_PROPERTY, «это», «служить/использовать/
+  предназначаться/отвечать»). «требовать» — остаётся честным REQUIRES.
+- `engine/questions.py` Thinker: починен баг `RELATIONS`→`REGISTRY`, но Thinker
+  ВСЁ ЕЩЁ не подключён к `simulate.py`; его классификатор на строковых маркерах
+  признан анти-паттерном. По решению Виктора выбран **вариант B**: переписать
+  рабочую лесенку `_encyclopedic_answer` на frames, а не доращивать Thinker.
 
 ## Состояние git
 - Ветка `phase-9-heldout-answers` (от main).
@@ -113,8 +124,11 @@ H5 вещества) поэтому отвечают «не знаю» (в ба�
 - `teachers/train_text.py` — учитель текста (`_analyze_link_verb` и научные
   анализаторы). Учитель выучивает ПРАВИЛЬНЫЕ связи — проблема не в нём.
 - `lang/ru/speak_answer.py` — говорилка (форматирует ответ).
-- `lang/ru/frames.py`, `engine/questions.py`, `engine/relations.py`,
-  `engine/negation.py`, `engine/store.py` — новые модули (не подключены).
+- `lang/ru/frames.py` — таблица рамок (ЕДИНЫЙ источник связок для учителя и
+  понималки, подключён). `engine/questions.py` (Thinker, не подключён),
+  `engine/relations.py` (REGISTRY), `engine/negation.py`, `engine/store.py`.
+- `tools/shadow_thinker.py`, `tools/shadow_teacher.py` — теневые прогоны
+  (сравнение старого/нового пути, ничего не меняют).
 - `NEW_TASK/cases.json` — отложенный набор; `run_heldout.py` — прогон.
 - `data/lipid_base.json` — база (оригинал не трогать).
 

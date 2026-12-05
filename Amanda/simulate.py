@@ -25,9 +25,8 @@ from lang.ru.understand import (understand, lemmas_of, resolve_anaphora, resolve
 from lang.ru.split import split_hist_question
 from lang.ru.question_ir import question_to_ir
 from lang.ru.question_verify import verify_question_against_text
-from lang.ru.link_verbs import (is_link_verb, link_type, link_obj_case,
-                                is_origin_verb)
-from lang.ru.frames import is_necessity_question
+from lang.ru.frames import (is_link_verb, link_type, link_obj_case,
+                            is_origin_verb, is_necessity_question)
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                     "data", "lipid_base.json")
@@ -471,11 +470,16 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
 
     # (1) «из чего создаётся Y?» -> ингредиенты Y (REQUIRES)
     if "из чего" in low:
-        REQ = REL["REQUIRES"]
+        # Полный перенос: состав/материал теперь может быть в любом из трёх
+        # отношений — HAS_PART («состоит из»), MADE_FROM («создаётся из»),
+        # REQUIRES (старое «требует», сохранено для совместимости базы).
+        codes = {REL["HAS_PART"], REL["MADE_FROM"], REL["REQUIRES"]}
         ings = []
         for tgt, rel, _l, _w in graph.synapses_of(first_id):
-            if rel == REQ:
-                ings.append(ctx.label(tgt) or "")
+            if rel in codes:
+                lem = ctx.label(tgt) or ""
+                if lem and lem not in ings:
+                    ings.append(lem)
         if ings:
             return {"type": "encyclopedic", "sub": "from_what",
                     "who": first_lem, "what": "", "verb": "",

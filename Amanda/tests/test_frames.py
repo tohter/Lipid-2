@@ -72,9 +72,9 @@ class TestFramesTable(unittest.TestCase):
         self.assertEqual(get_frame_type("зависеть"), FrameType.DEPENDS)
     
     def test_obj_case(self):
-        """Падеж объекта определяется."""
+        """Падеж объекта определяется (граммемы pymorphy3: loct, nomn)."""
         self.assertEqual(link_obj_case("вызывать"), "accs")
-        self.assertEqual(link_obj_case("храниться"), "locT")
+        self.assertEqual(link_obj_case("храниться"), "loct")
         self.assertEqual(link_obj_case("зависеть"), "gent")
     
     def test_direction(self):
@@ -162,6 +162,40 @@ class TestFramesCoverage(unittest.TestCase):
         ]
         for verb in key_verbs:
             self.assertTrue(is_link_verb(verb), f"Глагол «{verb}» отсутствует")
+
+
+class TestLinkVerbsParity(unittest.TestCase):
+    """Сверка frames.TABLE со старым link_verbs (перед полным переносом).
+
+    Падеж и направление КАЖДОЙ связки из link_verbs должны совпадать
+    (кроме НАМЕРЕННОГО перевода REQUIRES→HAS_PART для глаголов
+    целого-части). Это гарантия, что перенос не сломает извлечение.
+    """
+
+    # намеренный структурный перенос: REQUIRES -> HAS_PART
+    STRUCTURAL = {"состоять", "содержать", "включать", "входить"}
+
+    def test_case_and_direction_match(self):
+        from lang.ru import link_verbs as lv
+        for verb in lv.LINK_VERBS:
+            self.assertTrue(is_link_verb(verb),
+                            f"Связка «{verb}» есть в link_verbs, но нет в frames")
+            self.assertEqual(link_obj_case(verb), lv.link_obj_case(verb),
+                             f"«{verb}»: падеж объекта расходится")
+            self.assertEqual(link_direction(verb), lv.link_direction(verb),
+                             f"«{verb}»: направление расходится")
+            if verb in self.STRUCTURAL:
+                self.assertEqual(link_type(verb), "HAS_PART",
+                                 f"«{verb}»: должно быть HAS_PART")
+            else:
+                self.assertEqual(link_type(verb), lv.link_type(verb),
+                                 f"«{verb}»: тип отношения расходится")
+
+    def test_prepyatstvovat_present(self):
+        """«препятствовать» не потерян при переносе."""
+        self.assertTrue(is_link_verb("препятствовать"))
+        self.assertEqual(link_type("препятствовать"), "DECREASES")
+        self.assertEqual(link_obj_case("препятствовать"), "datv")
 
 
 if __name__ == "__main__":

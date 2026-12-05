@@ -3371,3 +3371,55 @@ H2 лейкоциты/память, H3 энергия, H4 товары, H5 ве�
 
 Остальные 3 падения — предсуществующие (подтверждено прогоном на `main` через
 worktree), не входили в цель этой ветки (0 «неверно» на held-out).
+
+---
+
+## Фаза 4+5 (продолжение): полный перенос на таблицу рамок frames.TABLE
+
+**Задача Виктора:** «надо переводить на новые рамки», вариант полного переноса.
+Оба конца провода (учитель `train_text.py` и понималка `simulate.py`) раньше
+работали на старом `link_verbs`; таблица рамок Фазы 4 (`lang/ru/frames.py`)
+существовала, но подключена не была. Сделано:
+
+### Шаг 1. Починка таблицы рамок
+- Исправлены **невалидные для pymorphy3 падежи**: `locT`→`loct`, `nom`→`nomn`.
+  (Падение было реальным: `ValueError: 'locT' is not a valid grammeme`.)
+- Вернуты **верные падежи объекта** для глаголов: `приводить`/`придавать`→`datv`,
+  `являться`→`inst`, `относиться`→`datv` (были ошибочно все `accs`).
+- Возвращён потерянный глагол `препятствовать` (DECREASES, datv) — был только в старом `link_verbs`.
+- Добавлены `is_origin_verb`/`is_origin_context` (паритет с link_verbs).
+- Новый тест паритета `TestLinkVerbsParity` в `tests/test_frames.py`: падеж,
+  направление и тип каждой из 36 связок link_verbs совпадают с frames
+  (кроме намеренного структурного переноса REQUIRES→HAS_PART).
+- Тест `test_obj_case` обновлён: `locT`→`loct` (валидная граммема pymorphy3).
+
+### Шаг 2. Единый реестр отношений
+`engine/ir.py REL` (код графа/компилятора) не содержал HAS_PART/MADE_FROM/
+DEPENDS_ON/HAS_PROPERTY — граф физически не мог их хранить. Добавлены теми же
+кодами, что в `engine/relations.REGISTRY` (0x20/0x21/0x23/0x24). Сверка кодов — без расхождений.
+
+### Шаг 3. Учитель → frames.TABLE
+- `train_text.py`: импорт `from lang.ru import frames as link_verbs` (у frames есть
+  все функции совместимости). «состоять/содержать/включать/входить» теперь → HAS_PART,
+  «создаваться/образоваться/получаться/сделаться» → MADE_FROM.
+- `_analyze_link_verb` больше не дублирует глаголы, у которых есть свой анализатор
+  (LOCATED_IN/MADE_FROM/DEPENDS_ON/HAS_PROPERTY и «это»), и не трогает
+  «служить/использовать/предназначаться/отвечать» (анти-тест test_anti_no_synapse:
+  «служить источником» — не синапс). «требовать» начинается остаётся честным REQUIRES.
+
+### Шаг 4. Понималка → frames.TABLE
+- `simulate.py`: импорт link_verbs-функций заменён на `lang.ru.frames`.
+- Ветка «из чего» читает **HAS_PART + MADE_FROM + REQUIRES** (тройное чтение —
+  полный перенос с сохранением совместимости старой базы).
+
+### Проверка
+- Релевантные тесты: **3 failed (предсуществующие), 68+ passed** — регрессий нет.
+  Отдельно поймана и закрыта регрессия `test_teacher_science::test_anti_no_synapse`
+  (из-за «служить»).
+- Полный прогон: **3 failed, 219 passed** — ровно 3 предсуществующих
+  (`test_what_amplifies_effect`, `test_telo_requires_kletka`, `test_from_what_bodies`).
+- **Held-out: 35 верно / 29 не знаю / 0 неверно** — без изменений против эталона.
+
+### Файлы
+`lang/ru/frames.py`, `engine/ir.py`, `teachers/train_text.py`, `simulate.py`,
+`tests/test_frames.py`, `tools/shadow_teacher.py`, `tools/shadow_thinker.py`.

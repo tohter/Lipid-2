@@ -92,9 +92,9 @@ class FramesTable:
         
         # ── КАУЗАЛЬНЫЕ (порождает) -> CAUSES ──────────────────────────
         causal_verbs = [
-            "вызывать", "приводить", "порождать", "запускать",
+            "вызывать", "порождать", "запускать",
             "обусловливать", "создавать", "образовывать", "вырабатывать",
-            "производить", "обеспечивать", "придавать", "поддерживать",
+            "производить", "обеспечивать", "поддерживать",
             "влиять", "изменять", "воздействовать", "оказывать",
         ]
         for verb in causal_verbs:
@@ -105,6 +105,17 @@ class FramesTable:
                 direction="src->dst",
                 frame_type=FrameType.CAUSAL,
                 description=f"«{verb}» → CAUSES"
+            ))
+
+        # «приводить к чему», «придавать чему» → CAUSES (объект в дательном)
+        for verb in ("приводить", "придавать"):
+            self._add(Frame(
+                pattern=verb,
+                rel="CAUSES",
+                obj_case="datv",
+                direction="src->dst",
+                frame_type=FrameType.CAUSAL,
+                description=f"«{verb} к/чему» → CAUSES"
             ))
         
         # ── ВОЗДЕЙСТВИЕ/ВЛИЯНИЕ (направленное) ───────────────────────
@@ -161,13 +172,25 @@ class FramesTable:
             frame_type=FrameType.DEPENDS,
             description="«X требует Y» → X REQUIRES Y"
         ))
+
+        # «препятствовать чему» → DECREASES (падеж объекта дательный)
+        self._add(Frame(
+            pattern="препятствовать",
+            rel="DECREASES",
+            obj_case="datv",
+            direction="src->dst",
+            frame_type=FrameType.DECREASE,
+            description="«X препятствует Y» → X DECREASES Y"
+        ))
         
         # «наследовать», «относиться», «являться» → IS_A
-        for verb in ["наследовать", "относиться", "являться", "представлять"]:
+        # («относиться к + дат», «являться + твор» — падежи объекта как в link_verbs)
+        for verb, case in (("наследовать", "accs"), ("относиться", "datv"),
+                           ("являться", "inst"), ("представлять", "accs")):
             self._add(Frame(
                 pattern=verb,
                 rel="IS_A",
-                obj_case="accs",
+                obj_case=case,
                 direction="dst<-src",
                 frame_type=FrameType.STRUCTURE,
                 description=f"«{verb}» → IS_A"
@@ -194,7 +217,7 @@ class FramesTable:
             self._add(Frame(
                 pattern=verb,
                 rel="LOCATED_IN",
-                obj_case="locT",  # местный падеж (в/на + предл. падеж)
+                obj_case="loct",  # местный падеж (в/на + предл. падеж)
                 direction="dst<-src",
                 frame_type=FrameType.LOCATION,
                 description=f"«{verb}» → LOCATED_IN"
@@ -242,7 +265,7 @@ class FramesTable:
         self._add(Frame(
             pattern="это",
             rel="IS_A",
-            obj_case="nom",  # именительный
+            obj_case="nomn",  # именительный
             direction="dst<-src",
             frame_type=FrameType.DEFINITION,
             description="«X — это Y» → X IS_A Y"
@@ -357,3 +380,21 @@ def is_locative_context(tokens: List[str]) -> bool:
 def anim_suppresses_link(lemma: str, obj_anim: bool, obj_case: str) -> bool:
     """Одушевлённый объект снимает связку."""
     return lemma in ANIM_SUPPRESS_VERBS and obj_anim and obj_case == "accs"
+
+
+# ── Предлоги/глаголы происхождения (паритет с link_verbs) ────────────
+_ORIGIN_PREPS = {"от", "из", "с", "со"}
+
+
+def is_origin_verb(lemma: str) -> bool:
+    """«происходить» — связка происхождения, только с предлогом от/из."""
+    return lemma in ("происходить",)
+
+
+def is_origin_context(tokens) -> bool:
+    """Есть ли после «происходит» предлог от/из/с/со (источник происхождения)."""
+    for t in tokens:
+        lemma = getattr(t, "lemma", t)
+        if lemma in _ORIGIN_PREPS:
+            return True
+    return False

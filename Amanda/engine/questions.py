@@ -25,7 +25,6 @@ from typing import Dict, List, Optional, Tuple, Any, Set
 from enum import Enum
 
 from engine.relations import REGISTRY
-from lang.ru.frames import TABLE, FrameType
 
 
 class QuestionType(Enum):
@@ -175,7 +174,7 @@ class GraphNavigator:
             
             # Проверяем синапсы REL_CAN_DO
             for tgt, r, _l, _w in self.graph.synapses_of(eid):
-                if r == RELATIONS["CAN_DO"].id and tgt == action_id:
+                if r == REGISTRY.get_id("REL_CAN_DO") and tgt == action_id:
                     results.append(eid)
                     break
         
@@ -194,13 +193,13 @@ class GraphNavigator:
             
             # Проверяем HAS_PART (обратное направление)
             for tgt, r, _l, _w in self.graph.synapses_of(eid):
-                if r == RELATIONS["HAS_PART"].id and tgt == entity_id:
+                if r == REGISTRY.get_id("HAS_PART") and tgt == entity_id:
                     results.append(eid)
                     break
             
             # Проверяем LOCATED_IN
             for tgt, r, _l, _w in self.graph.synapses_of(entity_id):
-                if r == RELATIONS["LOCATED_IN"].id and tgt == eid:
+                if r == REGISTRY.get_id("LOCATED_IN") and tgt == eid:
                     results.append(eid)
                     break
         
