@@ -2,9 +2,9 @@
 # -*- coding: utf-8 -*-
 """ТЕСТ ГЛАГОЛОВ-СВЯЗОК (служебных рамок отношений).
 
-Связки — ОБЩИЙ языковой ресурс (lang/ru/link_verbs.py), читаемый И учителем
-(создаёт синапсы, НЕ карточку-действие), И понималкой (разворачивает синапс
-из вопроса пользователя). Тест проверяет полный цикл: обучение на научном
+Связки — ОБЩИЙ языковой ресурс (lang/ru/frames.py, таблица рамок), читаемый И
+учителем (создаёт синапсы, НЕ карточку-действие), И понималкой (разворачивает
+синапс из вопроса пользователя). Тест проверяет полный цикл: обучение на научном
 тексте -> слияние в базу -> ответ на вопрос-связку.
 
 Примеры:
@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import simulate
 from teachers.amanda_writer import AmandaWriter, merge_learned
 from teachers.train_text import TextTeacher
-from lang.ru.link_verbs import is_link_verb, link_type
+from lang.ru.frames import is_link_verb, link_type
 
 PLACEBO = (
     "Эффект плацебо возникает потому, что вера в лечение запускает реальные "
@@ -43,14 +43,21 @@ NEBO = (
 
 class _Base(unittest.TestCase):
     text = ""
+    empty_base = False  # True -> не тянем реальную базу, работаем с чистого листа
 
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="amanda_link_")
         base = os.path.join(self.tmp, "base.json")
         draft = os.path.join(self.tmp, "learned.json")
-        shutil.copy(simulate.DATA, base)
-        with open(draft, "w", encoding="utf-8") as f:
-            json.dump({"entities": {}, "synapses": []}, f, ensure_ascii=False)
+        if self.empty_base:
+            for p in (base, draft):
+                with open(p, "w", encoding="utf-8") as f:
+                    json.dump({"entities": {}, "synapses": []}, f,
+                              ensure_ascii=False)
+        else:
+            shutil.copy(simulate.DATA, base)
+            with open(draft, "w", encoding="utf-8") as f:
+                json.dump({"entities": {}, "synapses": []}, f, ensure_ascii=False)
         w = AmandaWriter(base_path=base, draft_path=draft)
         TextTeacher(writer=w).train(self.text)
         merge_learned(base_path=base, draft_path=draft)
@@ -78,14 +85,21 @@ class TestLinkVerbResource(unittest.TestCase):
         self.assertEqual(link_type("усиливать"), "INCREASES")
         self.assertEqual(link_type("ослаблять"), "DECREASES")
         self.assertEqual(link_type("превращать"), "TRANSFORMS_TO")
-        self.assertEqual(link_type("состоять"), "REQUIRES")
+        self.assertEqual(link_type("состоять"), "HAS_PART")
         self.assertEqual(link_type("являться"), "IS_A")
 
 
 class TestPlaceboLink(_Base):
-    """Плацебо: вера запускает изменения, лекарство усиливает действие."""
+    """Плацебо: вера запускает изменения, лекарство усиливает действие.
+
+    Работаем с ЧИСТОЙ базой: на реальной «действие» — синоним «работы», а в
+    «действие терапии» понималка законно видит «метод лечения», так что
+    исходная проверка (синапс к отдельной сущности «действие») там
+    недетерминирована и не про предмет теста — про извлечение связки учителем.
+    """
 
     text = PLACEBO
+    empty_base = True
 
     def test_teacher_created_synapses(self):
         """Учитель создал синапсы-связки без карточки-глагола."""
@@ -114,6 +128,7 @@ class TestPlaceboLink(_Base):
         # вопрос отвечается (слово озвучки недетерминировано из-за синонимов)
         r = self.ask("Что усиливает действие терапии?")
         self.assertEqual(r["answer_status"], "explained", r)
+        self.assertIn("лекарство", r["answer"])
 
 
 class TestPhotosynthesisLink(_Base):

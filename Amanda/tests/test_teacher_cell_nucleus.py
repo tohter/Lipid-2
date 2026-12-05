@@ -87,9 +87,14 @@ class TestCellNucleusBase(unittest.TestCase):
         self.assertNotIn("людей", card.get("parent", ""))
 
     def test_telo_requires_kletka(self):
-        """«тела состоят из клеток» -> тело REQUIRES клетка."""
-        self.assertTrue(self._syn("REQUIRES", "тело", "клетка"),
-                        "нет синапса тело REQUIRES клетка")
+        """«тела состоят из клеток» -> тело HAS_PART клетка.
+
+        ПЕРЕНОС НА РАМКИ: оборот «состоит из» теперь даёт HAS_PART (целое-часть)
+        по таблице рамок frames.py, а не старое REQUIRES. Смысл тот же (тело —
+        целое, клетка — часть), отношение уточнено осознанно.
+        """
+        self.assertTrue(self._syn("HAS_PART", "тело", "клетка"),
+                        "нет синапса тело HAS_PART клетка")
 
     def test_yadro_located_in_informaciya(self):
         """«в ядре хранится ... информации» -> информация LOCATED_IN ядро.
