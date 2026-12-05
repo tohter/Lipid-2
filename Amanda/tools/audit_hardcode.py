@@ -57,17 +57,35 @@ DOMAIN_WORDS_SAMPLE = {
 
 
 def extract_string_literals(filepath: Path) -> List[Tuple[int, str]]:
-    """Извлечь все строковые литералы из Python-файла."""
+    """Извлечь все строковые литералы из Python-файла.
+
+    Докстринги и модульные комментарии (строковое выражение-документация)
+    в список НЕ попадают: это текст для человека, а не исполняемые данные,
+    которые учитель мог бы принять за знание.
+    """
     try:
         with open(filepath, encoding="utf-8") as f:
             source = f.read()
         tree = ast.parse(source)
     except Exception as e:
         return [(0, f"ERROR: {e}")]
-    
+
+    # Собираем узлы-докстринги (первое выражение модуля/класса/функции).
+    doc_nodes = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef,
+                             ast.AsyncFunctionDef)):
+            body = getattr(node, "body", None) or []
+            if (body and isinstance(body[0], ast.Expr)
+                    and isinstance(body[0].value, ast.Constant)
+                    and isinstance(body[0].value.value, str)):
+                doc_nodes.add(id(body[0].value))
+
     literals = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if id(node) in doc_nodes:
+                continue  # докстринг — не данные
             literals.append((node.lineno, node.value))
         elif isinstance(node, ast.JoinedStr):
             # f-строки: извлекаем строковые части

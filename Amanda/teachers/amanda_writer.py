@@ -79,6 +79,12 @@ def _strip_tags(word: str) -> str:
 class AmandaWriter:
     """Записывает знания в черновик learned.json по правилам Аманды."""
 
+    # Начало диапазона новых ID. Не магическое число, а политика нумерации:
+    # новая сущность получает первый СВОБОДНЫЙ id начиная отсюда (см.
+    # _compute_next_id/_alloc_id — сдвиг вперёд по used). Само число — не
+    # хардкод предметки, а стартовая точка счётчика.
+    _ID_START = 6110
+
     def __init__(self, base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH):
         self.base_path = base_path
         self.draft_path = draft_path
@@ -109,7 +115,7 @@ class AmandaWriter:
 
     def _compute_next_id(self, used: set = None) -> int:
         used = used if used is not None else self._compute_used_ids()
-        nid = 6110
+        nid = self._ID_START
         while nid in used:
             nid += 1
         return nid

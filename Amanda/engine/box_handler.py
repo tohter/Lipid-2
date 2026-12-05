@@ -528,7 +528,7 @@ class BoxHandler:
             if rel_code != agg_code:
                 continue
             self._born_emotion.append({
-                "box_id": 9401,
+                "box_id": (self.emotion_box or {}).get("id"),
                 "source": eid,
                 "target": tgt,
                 "rel": agg_name,

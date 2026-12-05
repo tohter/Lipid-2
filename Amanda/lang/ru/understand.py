@@ -151,7 +151,15 @@ def understand(text: str, base: Dict) -> List[dict]:
         # предложению. Маркеры передаются данными из базы.
         negation_markers = set(base.get(
             "negation_markers", {"не", "никто", "ни", "никому"}))
-        public_keywords = base.get("public_keywords", _PUBLIC_PREFIXES)
+        # Метки публичности берём из ДАННЫХ базы в порядке приоритета:
+        #   publicity.public.keywords (основное место) -> public_keywords
+        #   (совместимость) -> константа _PUBLIC_PREFIXES (последний резерв).
+        # Код не должен диктовать, какие слова означают «вслух/всем».
+        public_keywords = (
+            (base.get("publicity") or {}).get("public", {}).get("keywords")
+            or base.get("public_keywords")
+            or _PUBLIC_PREFIXES
+        )
         audience_id = int(any(k in sent.lower() for k in public_keywords))
 
         # ── для каждого глагола: субъект = ближайшее сущ. (им.) перед ним ────
@@ -280,10 +288,6 @@ def understand(text: str, base: Dict) -> List[dict]:
 
     return events
 
-
-# ── определение флага аудитории (private/public) для движка ─────────────
-def is_public(text: str) -> bool:
-    return any(p in text.lower() for p in _PUBLIC_PREFIXES)
 
 # ── леммы слов текста (для поиска сущностей в вопросе) ─────────────────
 def lemmas_of(text: str) -> set:
