@@ -105,10 +105,11 @@ H5 вещества) поэтому отвечают «не знаю» (в ба�
 - `_analyze_link_verb` НЕ дублирует глаголы с отдельными анализаторами
   (LOCATED_IN/MADE_FROM/DEPENDS_ON/HAS_PROPERTY, «это», «служить/использовать/
   предназначаться/отвечать»). «требовать» — остаётся честным REQUIRES.
-- `engine/questions.py` Thinker: починен баг `RELATIONS`→`REGISTRY`, но Thinker
-  ВСЁ ЕЩЁ не подключён к `simulate.py`; его классификатор на строковых маркерах
-  признан анти-паттерном. По решению Виктора выбран **вариант B**: переписать
-  рабочую лесенку `_encyclopedic_answer` на frames, а не доращивать Thinker.
+- `engine/questions.py` (Thinker) и `lang/ru/questions.py` (старый парсер вопроса)
+  **УДАЛЕНЫ** как мёртвый код: Thinker не был подключён к реальному пути (только
+  тест), старый парсер заменён `lang/ru/question_ir.py` и не импортировался
+  нигде. Вместе с ними удалены `tests/test_questions.py`, `tools/shadow_thinker.py`.
+  Таблица рамок `frames.py` — единственный источник связок.
 - **Лесенка `_encyclopedic_answer` ПЕРЕПИСАНА на frames**: ветка «где» —
   лемматизация + `link_type=="LOCATED_IN"` (без списка глаголов); «из чего» —
   коды из frames (HAS_PART/MADE_FROM + REQUIRES для совместимости); вопрос
@@ -131,10 +132,9 @@ H5 вещества) поэтому отвечают «не знаю» (в ба�
   анализаторы). Учитель выучивает ПРАВИЛЬНЫЕ связи — проблема не в нём.
 - `lang/ru/speak_answer.py` — говорилка (форматирует ответ).
 - `lang/ru/frames.py` — таблица рамок (ЕДИНЫЙ источник связок для учителя и
-  понималки, подключён). `engine/questions.py` (Thinker, не подключён),
-  `engine/relations.py` (REGISTRY), `engine/negation.py`, `engine/store.py`.
-- `tools/shadow_thinker.py`, `tools/shadow_teacher.py` — теневые прогоны
-  (сравнение старого/нового пути, ничего не меняют).
+  понималки, подключён). `engine/relations.py` (REGISTRY), `engine/negation.py`,
+  `engine/store.py`.
+- `tools/shadow_teacher.py` — теневой прогон учителя (link_verbs vs frames).
 - `NEW_TASK/cases.json` — отложенный набор; `run_heldout.py` — прогон.
 - `data/lipid_base.json` — база (оригинал не трогать).
 

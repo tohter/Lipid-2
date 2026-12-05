@@ -3457,3 +3457,21 @@ DEPENDS_ON/HAS_PROPERTY — граф физически не мог их хра�
 
 ### Файлы
 `lang/ru/frames.py`, `teachers/train_text.py`, `simulate.py`.
+
+---
+
+## Удалён мёртвый код вопросов (Thinker и старый парсер)
+
+Проверка показала: `engine/questions.py` (Thinker, Фаза 5) использовался только
+своим тестом и диагностическим `tools/shadow_thinker.py`; в реальном пути
+(`simulate.py`, учитель, UI) не участвовал. `lang/ru/questions.py` (IRParser,
+бывший brain/ir.py) не импортировался нигде — заменён `lang/ru/question_ir.py`.
+
+Удалено (право наводить порядок внутри Amanda — по решению Виктора):
+- `engine/questions.py`, `tests/test_questions.py`, `tools/shadow_thinker.py`
+  (Thinker: классификатор на строковых маркерах — анти-паттерн, дублировал хардкод);
+- `lang/ru/questions.py` (мёртвый старый парсер вопроса).
+- Поправлен докстринг `lang/ru/ability.py` (убрана ссылка на удалённый файл).
+
+Полный прогон: **3 failed (предсуществующие), 205 passed** (было 219 — минус 14
+тестов Thinker). Единственный источник связок — `lang/ru/frames.py`.
