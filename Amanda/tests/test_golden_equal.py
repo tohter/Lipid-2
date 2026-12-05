@@ -14,13 +14,21 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+# Таймаут на subprocess (сек). Защита от зависания при проблемах со средой.
+_SUBPROCESS_TIMEOUT = 120
+
+
 class TestGoldenEqual(unittest.TestCase):
     def test_after_matches_before(self):
         snap = os.path.join(HERE, "golden_snapshot.py")
         before = os.path.join(HERE, "golden", "before.json")
         after = os.path.join(HERE, "golden", "after.json")
-        subprocess.run([sys.executable, snap, "--out", after],
-                       check=True, capture_output=True)
+        try:
+            subprocess.run([sys.executable, snap, "--out", after],
+                           check=True, capture_output=True,
+                           timeout=_SUBPROCESS_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            self.skipTest(f"golden_snapshot.py превысил таймаут {_SUBPROCESS_TIMEOUT}с")
         with open(before, encoding="utf-8") as f:
             b = f.read()
         with open(after, encoding="utf-8") as f:

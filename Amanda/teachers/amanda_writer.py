@@ -92,11 +92,12 @@ class AmandaWriter:
         self._entity_cache = dict(self.base.get("entities", {}))
         for lem, meta in self.draft["entities"].items():
             self._entity_cache.setdefault(lem, meta)
-        self._next_id = self._compute_next_id()
+        self._used = self._compute_used_ids()
+        self._next_id = self._compute_next_id(self._used)
 
     # ── внутреннее: идентификаторы и словник ──
 
-    def _compute_next_id(self) -> int:
+    def _compute_used_ids(self) -> set:
         used = set()
         for meta in self._entity_cache.values():
             if isinstance(meta, dict) and "id" in meta:
@@ -104,6 +105,10 @@ class AmandaWriter:
         for syn in self.base.get("synapses", []) + self.draft.get("synapses", []):
             used.add(int(syn.get("source")))
             used.add(int(syn.get("target")))
+        return used
+
+    def _compute_next_id(self, used: set = None) -> int:
+        used = used if used is not None else self._compute_used_ids()
         nid = 6110
         while nid in used:
             nid += 1
@@ -111,7 +116,10 @@ class AmandaWriter:
 
     def _alloc_id(self) -> int:
         nid = self._next_id
-        self._next_id += 1
+        while nid in self._used:
+            nid += 1
+        self._next_id = nid + 1
+        self._used.add(nid)
         return nid
 
     def all_words(self) -> Dict[str, int]:

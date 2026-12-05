@@ -44,8 +44,8 @@ class WindowTest(unittest.TestCase):
     def tearDown(self):
         self.gui._cancel_pump()
         self.gui.bridge.close()
-        self.root.withdraw()
-        self.root.update()
+        # destroy, а не только withdraw — освобождает ресурсы X11
+        self.root.destroy()
         self.tmp.cleanup()
 
     def test_tabs_share_bottom_input(self):

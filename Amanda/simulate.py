@@ -486,22 +486,34 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
                                             or low.startswith("кто ")) else None
     if link_rel:
         target_code = REL[link_rel]  # связка возвращает имя типа, в графе — код
-        sources = []
-        for lem, meta in ctx.base["entities"].items():
-            if not (isinstance(meta, dict) and meta.get("id")):
+        # цель — одна из упомянутых сущностей (первая может быть прилагательным-
+        # признаком, как «вулканическая активность»); перебираем все mentions
+        candidates = []
+        seen = set()
+        for m in mentions:
+            i = int(m["id"])
+            if i in seen:
                 continue
-            eid = int(meta["id"])
-            if eid == first_id:
-                continue
-            for tgt, rel, _l, _w in graph.synapses_of(eid):
-                if rel == target_code and tgt == first_id:
-                    if lem not in sources:
-                        sources.append(lem)
-                    break
-        if sources:
-            return {"type": "encyclopedic", "sub": "agent",
-                    "who": sources[0], "what": first_lem, "verb": "",
-                    "list": sources}
+            seen.add(i)
+            candidates.append(i)
+        for target_id in candidates:
+            target_lem = ctx.label(target_id) or ""
+            sources = []
+            for lem, meta in ctx.base["entities"].items():
+                if not (isinstance(meta, dict) and meta.get("id")):
+                    continue
+                eid = int(meta["id"])
+                if eid == target_id:
+                    continue
+                for tgt, rel, _l, _w in graph.synapses_of(eid):
+                    if rel == target_code and tgt == target_id:
+                        if lem not in sources:
+                            sources.append(lem)
+                        break
+            if sources:
+                return {"type": "encyclopedic", "sub": "agent",
+                        "who": sources[0], "what": target_lem, "verb": "",
+                        "list": sources}
         # нет источников-связок -> обычный путь (агент действия над объектом)
 
     # (3) «что/кто + конкретный глагол + объект?» -> агент действия над объектом

@@ -368,10 +368,23 @@ def ruwordnet_lookup(lemma: str) -> Optional[Dict]:
 
 _WIKT_CACHE = {}
 _WIKT_PAUSE = 3.0   # сек между запросами (429 при частых запросах)
+_WIKT_NET_DOWN = False   # сетевая «рубильник»: при недоступности не дёргать сеть
 _last_wikt = 0.0
+
+# ── Офлайн-режим (AMANDA_OFFLINE=1) ──
+# Без сети, без пауз, без кеша на диск. Для тестов и CI.
+_OFFLINE = os.environ.get("AMANDA_OFFLINE", "").strip() in ("1", "true", "yes")
+
+
+def _is_offline() -> bool:
+    """Проверить офлайн-режим (можно переключить в рантайме)."""
+    return _OFFLINE
 
 
 def _http_get(url: str, timeout: int = 25) -> str:
+    """HTTP GET с паузой между запросами. В офлайн-режиме сразу бросает OSError."""
+    if _is_offline():
+        raise OSError("AMANDA_OFFLINE: сеть отключена")
     import time
     global _last_wikt
     now = time.monotonic()
@@ -379,16 +392,30 @@ def _http_get(url: str, timeout: int = 25) -> str:
         time.sleep(_WIKT_PAUSE - (now - _last_wikt))
     _last_wikt = time.monotonic()
     req = urllib.request.Request(url, headers=_UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    # timeout ниже: при заблокированной сети быстро падать, а не висеть
+    with urllib.request.urlopen(req, timeout=min(timeout, 8)) as r:
         return r.read().decode("utf-8", "replace")
 
 
 def _wiktionary_wikitext(lemma: str) -> str:
     """Сырой wikitext статьи (с кешем, паузой и 1 повтором при пустом ответе).
     Пустой ответ при живом интернете — почти всегда 429/временный сбой:
-    пробуем ещё раз после паузы."""
+    пробуем ещё раз после паузы.
+
+    Кеш ДВУХ уровней: память (_WIKT_CACHE) + диск (_WIKT_DISK). Диск нужен,
+    чтобы массовое обучение научных текстов не дёргало сеть заново после
+    перезапуска процесса (первые прогоны медленные; повторные — без сети).
+
+    В офлайн-режиме (AMANDA_OFFLINE=1) сразу возвращает пустую строку.
+    """
+    if _is_offline():
+        return ""
+    _disk_load()
     if lemma in _WIKT_CACHE:
         return _WIKT_CACHE[lemma]
+    global _WIKT_NET_DOWN
+    if _WIKT_NET_DOWN:
+        return ""
     import json
     wt = ""
     for attempt in (0, 1):
@@ -399,13 +426,47 @@ def _wiktionary_wikitext(lemma: str) -> str:
             wt = json.loads(_http_get(url)).get("parse", {}).get("wikitext", {}) \
                 .get("*", "")
         except Exception:
+            # сеть недоступна/заблокирована — не висим и не долбим дальше
+            _WIKT_NET_DOWN = True
             wt = ""
+            break
         if wt:
             break
         import time
         time.sleep(_WIKT_PAUSE)
-    _WIKT_CACHE[lemma] = wt
+    # НЕ кешируем пустой ответ при сетевом сбое — это зависимость от состояния сети
+    if wt:
+        _WIKT_CACHE[lemma] = wt
+        _disk_save()
     return wt
+
+
+_WIKT_DISK = "/tmp/amanda_wikt_cache.json"
+_WIKT_DISK_LOADED = False
+
+
+def _disk_load():
+    global _WIKT_DISK_LOADED
+    if _WIKT_DISK_LOADED:
+        return
+    _WIKT_DISK_LOADED = True
+    import json
+    try:
+        with open(_WIKT_DISK, encoding="utf-8") as f:
+            _WIKT_CACHE.update(json.load(f))
+    except Exception:
+        pass
+
+
+def _disk_save():
+    import json, tempfile, os
+    try:
+        tmp = _WIKT_DISK + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(_WIKT_CACHE, f, ensure_ascii=False)
+        os.replace(tmp, _WIKT_DISK)
+    except Exception:
+        pass
 
 
 def wiktionary_description(lemma: str) -> str:

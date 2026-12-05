@@ -1,0 +1,66 @@
+[wiki] ⛔ core.records / core.worldfile недоступны (No module named 'core.records') — запись во Вселенную ОТКЛЮЧЕНА, знания не сохраняются
+[wiki] ⚠ служба сведения форм НЕ внедрена (No module named 'core.records') — часть полезных категорий будет принята за форму самого слова
+test_backward_has_incoming_index (test_abilities_chain.TestAbilitiesChain.test_backward_has_incoming_index)
+У сожрать есть входящий синапс от Хищника (incoming-индекс работает). ... ok
+test_forward_only_reaches_too_far (test_abilities_chain.TestAbilitiesChain.test_forward_only_reaches_too_far)
+Только forward от кошки разбегается вверх по IS_A до эукариоты — ... ok
+test_graph_has_hierarary (test_abilities_chain.TestAbilitiesChain.test_graph_has_hierarary)
+В графе есть цепочка кошка -IS_A-> Хищник и Хищник -CAN_DO-> сожрать. ... ok
+test_inheritance_deltas_what_cat_can_do (test_abilities_chain.TestAbilitiesChain.test_inheritance_deltas_what_cat_can_do)
+Наследование признаков по дельтам классов (модель хозяина): ... ok
+test_nearest_intersection_is_predator (test_abilities_chain.TestAbilitiesChain.test_nearest_intersection_is_predator)
+Ближайшее пересечение фронтов = Хищник (а не млекопитающее/животное/ ... ok
+test_sum_is_minimum_not_diverged (test_abilities_chain.TestAbilitiesChain.test_sum_is_minimum_not_diverged)
+Сумма (dist_f + dist_b) минимальна именно у Хищника — не у высших ... ok
+test_canary_mood_three_steps_data_model (test_adverb_to_verb.TestAdverbToVerb.test_canary_mood_three_steps_data_model) ... ok
+test_verselo_in_separate_sentences_attaches_correctly (test_adverb_to_verb.TestAdverbToVerb.test_verselo_in_separate_sentences_attaches_correctly) ... ok
+test_veselo_attaches_only_to_play_not_cohabitation (test_adverb_to_verb.TestAdverbToVerb.test_veselo_attaches_only_to_play_not_cohabitation) ... ok
+test_h1_friendship_only_no_reason (test_contract.TestHonestAnswer.test_h1_friendship_only_no_reason) ... ok
+test_h2_negated_betrayal (test_contract.TestHonestAnswer.test_h2_negated_betrayal) ... ok
+test_h3_unknown_action_no_event (test_contract.TestHonestAnswer.test_h3_unknown_action_no_event) ... ok
+test_h4_question_without_history (test_contract.TestHonestAnswer.test_h4_question_without_history) ... ok
+test_h5_original_story_regression (test_contract.TestHonestAnswer.test_h5_original_story_regression) ... ok
+test_h6_distant_betrayal_no_aggression (test_contract.TestHonestAnswer.test_h6_distant_betrayal_no_aggression) ... ok
+test_h7_substring_publicity (test_contract.TestHonestAnswer.test_h7_substring_publicity) ... ok
+test_emotions_unfolded_per_animated_default_zero (test_emotions_journal.TestEmotionsJournal.test_emotions_unfolded_per_animated_default_zero) ... ok
+test_journal_records_stepwise_states (test_emotions_journal.TestEmotionsJournal.test_journal_records_stepwise_states) ... ok
+test_scale_is_data_not_code (test_emotions_journal.TestEmotionsJournal.test_scale_is_data_not_code) ... ok
+test_veselo_raises_good_for_both_players (test_emotions_journal.TestEmotionsJournal.test_veselo_raises_good_for_both_players) ... ok
+test_what_captures_light (test_encyclopedic_mode.TestEncyclopedicMode.test_what_captures_light) ... /home/tohter/LipidQwen/.venv/lib/python3.12/site-packages/ruwordnet/models.py:7: MovedIn20Warning: Deprecated API features detected! These feature(s) are not compatible with SQLAlchemy 2.0. To prevent incompatible upgrades prior to updating applications, ensure requirements files are pinned to "sqlalchemy<2.0". Set environment variable SQLALCHEMY_WARN_20=1 to show all deprecation warnings.  Set environment variable SQLALCHEMY_SILENCE_UBER_WARNING=1 to silence this message. (Background on SQLAlchemy 2.0 at: https://sqlalche.me/e/b8d9)
+  Base = declarative_base()
+ok
+test_what_does_chlorophyll (test_encyclopedic_mode.TestEncyclopedicMode.test_what_does_chlorophyll) ... ok
+test_what_glucose_made_from (test_encyclopedic_mode.TestEncyclopedicMode.test_what_glucose_made_from) ... ok
+test_what_supports_oxygen (test_encyclopedic_mode.TestEncyclopedicMode.test_what_supports_oxygen) ... FAIL
+test_kind_branching_only_emotion_knowledge (test_engine_neutral.TestEngineNeutral.test_kind_branching_only_emotion_knowledge)
+Любое сравнение значения с 'kind' должно встречаться только для ... ok
+test_module_compiles_and_imports (test_engine_neutral.TestEngineNeutral.test_module_compiles_and_imports) ... ok
+test_no_cyrillic_literals_outside_docstrings (test_engine_neutral.TestEngineNeutral.test_no_cyrillic_literals_outside_docstrings) ... ok
+test_no_hex_opcodes_in_code (test_engine_neutral.TestEngineNeutral.test_no_hex_opcodes_in_code)
+Движок не знает числовых кодов отношений — ссылается на них ... ok
+test_rel_names_only_from_ir (test_engine_neutral.TestEngineNeutral.test_rel_names_only_from_ir)
+Белый список: каждое имя REL_*, встреченное в коде движка ... ok
+test_after_matches_before (test_golden_equal.TestGoldenEqual.test_after_matches_before) ... FAIL
+test_betrayal_unseen_no_knowledge_no_aggression (test_knowledge_expectation.TestKnowledgeExpectation.test_betrayal_unseen_no_knowledge_no_aggression)
+Владелец НЕ видел нарушение -> знания о предательстве нет, ... ok
+test_betrayal_with_expectation_gives_aggression (test_knowledge_expectation.TestKnowledgeExpectation.test_betrayal_with_expectation_gives_aggression)
+Полный рассказ: кошка видит разболтала её секрет -> ... ok
+test_betrayal_without_expectation_gives_anger (test_knowledge_expectation.TestKnowledgeExpectation.test_betrayal_without_expectation_gives_anger)
+Знание о предательстве, но БЕЗ ожидания неразглашения -> bad=180 ... ok
+test_key_verbs_recognized (test_link_verbs.TestLinkVerbResource.test_key_verbs_recognized) ... ok
+test_types_mapped (test_link_verbs.TestLinkVerbResource.test_types_mapped) ... ok
+test_transforms_synapse (test_link_verbs.TestPhotosynthesisLink.test_transforms_synapse) ... /home/tohter/LipidQwen/Amanda/tests/test_link_verbs.py:125: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/amanda_link_jzehnv0n/base.json' mode='r' encoding='utf-8'>
+  draft = json.load(open(os.path.join(self.tmp, "base.json"),
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_teacher_created_synapses (test_link_verbs.TestPlaceboLink.test_teacher_created_synapses)
+Учитель создал синапсы-связки без карточки-глагола. ... /home/tohter/LipidQwen/Amanda/tests/test_link_verbs.py:92: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/amanda_link_1jrv1lqo/base.json' mode='r' encoding='utf-8'>
+  draft = json.load(open(os.path.join(self.tmp, "base.json"),
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+ok
+test_what_amplifies_effect (test_link_verbs.TestPlaceboLink.test_what_amplifies_effect) ... /home/tohter/LipidQwen/Amanda/tests/test_link_verbs.py:106: ResourceWarning: unclosed file <_io.TextIOWrapper name='/tmp/amanda_link_6qszcban/base.json' mode='r' encoding='utf-8'>
+  draft = json.load(open(os.path.join(self.tmp, "base.json"),
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+FAIL
+test_what_launches_changes (test_link_verbs.TestPlaceboLink.test_what_launches_changes) ... ok
+test_what_light_made_of (test_link_verbs.TestSkyLink.test_what_light_made_of) ... 

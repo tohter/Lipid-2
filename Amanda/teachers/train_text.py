@@ -262,6 +262,21 @@ class TextTeacher:
                 out.extend(self._concepts_of_chunk(it))
         return out
 
+    def _enum_segments(self, chunk: str):
+        """Разбивает перечисление на ФРАГМЕНТЫ-строки (по «и/или» и запятым),
+        не трогая внутренности фрагмента. «уровень доверия, прозрачность задач и
+        предсказуемость обратной связи» -> [«уровень доверия», «прозрачность
+        задач», «предсказуемость обратной связи»].
+        Используется там, где нужно взять ОДНО главное понятие на фрагмент."""
+        parts = re.split(r"\s+(?:и|или)\s+", chunk)
+        out = []
+        for p in parts:
+            for item in re.split(r",\s*", p):
+                it = item.strip()
+                if it:
+                    out.append(it)
+        return out
+
     def _concepts_of_chunk(self, chunk: str) -> list:
         """Понятия из текстового фрагмента: существительные + устойчивые составные
         термины (через _noun_phrase). Прилагательные-признаки — отдельными понятиями."""
@@ -399,7 +414,7 @@ class TextTeacher:
                     anim = p.tag.animacy
                 except Exception:
                     pass
-            out.append({"lemma": lw, "pos": pos,
+            out.append({"raw": w, "lemma": lw, "pos": pos,
                        "case": case, "anim": anim})
         return out
 
@@ -435,6 +450,13 @@ class TextTeacher:
                 if toks[j]["lemma"] in _CLAUSE_BOUNDARIES:
                     start = j + 1
                     break
+            # Анафора: если в клаузе перед глаголом есть местоимение-подлежащее
+            # («он поддерживает уровень кислорода») — реальный субъект — антецедент
+            # (фотосинтез), который связка здесь не разрешает. Не выдумываем
+            # подлежащее из первого существительного («уровень»): ложная связь
+            # хуже отсутствующей.
+            if any(tt["pos"] == "NPRO" for tt in toks[start:i]):
+                continue
             subj = None
             for tt in toks[start:i]:
                 if tt["pos"] == "NOUN" and tt["case"] == "nomn":
@@ -469,7 +491,7 @@ class TextTeacher:
                     if tt["pos"] != "NOUN":
                         continue
                     ok_case = (obj_case is None or tt["case"] == obj_case
-                               or (obj_case == "accs" and tt["case"] == "nomn"))
+                               or (obj_case == "accs" and tt["case"] in ("nomn", "gent")))
                     if ok_case and tt["lemma"] != subj:
                         obj = tt["lemma"]
                         break
@@ -530,6 +552,206 @@ class TextTeacher:
         self.writer.add_entity(content, {"kind": "entity"}, parent=None)
         self._link_requires(place, content)
         stats["entities"] += 2
+
+    # ── НАУЧНЫЕ СВЯЗКИ (общие русские рамки научного текста) ─────
+    # Служебные рамки Pass 2, которых нет в link_verbs (инверсия, перечисление,
+    # пассивный разворот, «необходимо для», «зависит от»). Не хардкод знаний:
+    # только грамматика. Все новые связи ложатся в существующие типы REL.
+    _NAUKA_PASSIVE = ("обусловлено", "обусловлен", "обусловлена",
+                      "обусловлены", "вызвано", "вызван", "вызвана",
+                      "вызваны", "порождено", "порождён", "порождена",
+                      "порождены", "определяется")
+    _NAUKA_REQUIRE_PREDS = ("необходимы", "необходим", "необходима",
+                            "необходимо", "нужны", "нужен", "нужна",
+                            "требуются", "требуется")
+    _NAUKA_MADE_FROM = ("создаётся", "образуется", "получается",
+                        "производится", "синтезируется", "формируется")
+
+    def _noun_chain_lead(self, chunk: str):
+        """Главное существительное фрагмента: убираем меры-слова и прилагательные,
+        берём первое существительное («уровень доверия» -> доверие)."""
+        ws = _WORD_RE.findall(_lemma(chunk))
+        for w in ws:
+            lw = _lemma(w)
+            if lw in _SERVICE or lw in _INTENSIFIERS or lw in self._MEASURE_WORDS:
+                continue
+            if _is_adjective(lw):
+                continue
+            return _noun_of(lw)
+        return _noun_of(_lemma(chunk))
+
+    def _analyze_influenced_by(self, sent: str):
+        """Инверсия влияния: «На X (напрямую) влияют A, B и C»
+        -> A CAUSES X, B CAUSES X, C CAUSES X. Объект — сущ. после «на»
+        ДО глагола; источники — перечисление ПОСЛЕ глагола."""
+        sent = sent.lower()
+        m = re.search(r"на\s+([а-яё\- ]+?)\s+(?:напрямую|прямо|непосредственно)?\s*влия(?:ют|ет)\s+(.+?)[\.,]?\s*$", sent)
+        if not m:
+            return None
+        target = self._noun_chain_lead(m.group(1).strip())
+        sources = [self._noun_chain_lead(p) for p in self._enum_segments(m.group(2).strip())]
+        sources = [s for s in sources if s and s != target]
+        if not target or not sources:
+            return None
+        return target, sources
+
+    def _teach_influenced_by(self, target, sources, stats):
+        for s in sources:
+            self.writer.add_entity(s, {"kind": "entity"}, parent=None)
+            self._link_causes(s, target)
+        self.writer.add_entity(target, {"kind": "entity"}, parent=None)
+        stats["entities"] += 1 + len(sources)
+
+    def _analyze_depends_on(self, sent: str):
+        """«X зависит от A, B и C» -> A CAUSES X, B CAUSES X, C CAUSES X
+        (фактор влияет на явление; прагматичный CAUSES, не REQUIRES)."""
+        sent = sent.lower()
+        m = re.search(r"([а-яё\- ]+?)\s+зависит\s+от\s+(.+?)[\.,]?\s*$", sent)
+        if not m:
+            return None
+        target = self._noun_chain_lead(m.group(1).strip())
+        factors = [self._noun_chain_lead(p) for p in self._enum_segments(m.group(2).strip())]
+        factors = [f for f in factors if f and f != target]
+        if not target or not factors:
+            return None
+        return target, factors
+
+    def _teach_depends_on(self, target, factors, stats):
+        for f in factors:
+            self.writer.add_entity(f, {"kind": "entity"}, parent=None)
+            self._link_causes(f, target)
+        self.writer.add_entity(target, {"kind": "entity"}, parent=None)
+        stats["entities"] += 1 + len(factors)
+
+    def _analyze_requires_list(self, sent: str):
+        """«для X необходимы A, B и C» -> X REQUIRES A, X REQUIRES B, X REQUIRES C.
+        Закрывает вопрос «Что необходимо для X?»."""
+        sent = sent.lower()
+        m = re.search(r"для\s+([а-яё\- ]+?)\s+(?:" + "|".join(self._NAUKA_REQUIRE_PREDS) + r")\s+(.+?)[\.,]?\s*$", sent)
+        if not m:
+            return None
+        target = self._noun_chain_lead(m.group(1).strip())
+        items = [self._noun_chain_lead(p) for p in self._enum_segments(m.group(2).strip())]
+        items = [it for it in items if it and it != target]
+        if not target or not items:
+            return None
+        return target, items
+
+    def _teach_requires_list(self, target, items, stats):
+        self.writer.add_entity(target, {"kind": "entity"}, parent=None)
+        for it in items:
+            self.writer.add_entity(it, {"kind": "entity"}, parent=None)
+            self._link_requires(target, it)
+        stats["entities"] += 1 + len(items)
+
+    def _analyze_passive_cause(self, sent: str):
+        """Пассивная причина: «Y обусловлено/вызвано/порождено X»
+        -> X CAUSES Y (разворот: источник в творительном, субъект до глагола).
+        Закрывает «движение плит обусловлено конвективными потоками»."""
+        sent = sent.lower()
+        m = re.search(r"([а-яё\- ]+?)\s+(" + "|".join(self._NAUKA_PASSIVE) + r")\s+(.+?)[\.,]?\s*$", sent)
+        if not m:
+            return None
+        target = self._noun_chain_lead(m.group(1).strip())
+        source = self._noun_chain_lead(m.group(3).strip())
+        if not target or not source or source == target:
+            return None
+        return source, target
+
+    def _teach_passive_cause(self, source, target, stats):
+        self.writer.add_entity(source, {"kind": "entity"}, parent=None)
+        self.writer.add_entity(target, {"kind": "entity"}, parent=None)
+        self._link_causes(source, target)
+        stats["entities"] += 2
+
+    def _analyze_made_from(self, sent: str):
+        """«D создаётся/образуется/получается из A и B»
+        -> D REQUIRES A, D REQUIRES B. Закрывает «Из чего создаётся D?»."""
+        sent = sent.lower()
+        m = re.search(r"([а-яё\- ]+?)\s+(" + "|".join(self._NAUKA_MADE_FROM) + r")\s+из\s+(.+?)[\.,]?\s*$", sent)
+        if not m:
+            return None
+        product = self._noun_chain_lead(m.group(1).strip())
+        mats = [self._noun_chain_lead(p) for p in self._enum_segments(m.group(3).strip())]
+        mats = [ma for ma in mats if ma and ma != product]
+        if not product or not mats:
+            return None
+        return product, mats
+
+    def _teach_made_from(self, product, mats, stats):
+        self.writer.add_entity(product, {"kind": "entity"}, parent=None)
+        for ma in mats:
+            self.writer.add_entity(ma, {"kind": "entity"}, parent=None)
+            self._link_requires(product, ma)
+        stats["entities"] += 1 + len(mats)
+
+    def _analyze_enum_subject(self, sent: str):
+        """Составное подлежащее + связка: «A, B и C [создают/усиливают] D»
+        -> A REL D, B REL D, C REL D. Рел из link_verbs или _BIND_VERBS.
+        Закрывает «микронеровности поверхностей и межмолекулярное
+        взаимодействие создают сопротивление сдвигу»."""
+        low = sent.lower()
+        toks = self._tokens_with_morph(low)
+        for i, t in enumerate(toks):
+            if t["pos"] not in ("VERB", "INFN", "GRND", "PRTF", "PRTS"):
+                continue
+            lemma = t["lemma"]
+            rel = link_verbs.link_type(lemma) if link_verbs.is_link_verb(lemma) else None
+            if rel is None:
+                for v, r in self._BIND_VERBS.items():
+                    root = v[:-2] if v.endswith("ать") else v
+                    if lemma.startswith(root):
+                        rel = r
+                        break
+            if rel is None or rel in ("TRANSFORMS_TO", "IS_A", "REQUIRES"):
+                continue
+            # подстрока ДО глагола — из оригинальной строки (сохраняем
+            # запятые и «и», чтобы сегменты перечисления не слиплись)
+            end = low.find(t["raw"])
+            if end < 0:
+                continue
+            pre = low[:end]
+            # урезаем до последней границы клаузы (запятая/союз/точка),
+            # чтобы подлежащее бралось ТОЛЬКО из своей клаузы:
+            # «эффект плацебо возникает потому, что вера запускает ...» -> «вера»
+            for b in _CLAUSE_BOUNDARIES:
+                last = pre.rfind(" " + b + " ")
+                if last > -1:
+                    pre = pre[last + len(b) + 2:]
+            last = pre.rfind(".")
+            if last > -1:
+                pre = pre[last + 1:]
+            # разбиваем по «и»/запятым; в каждом сегменте — первый существительный
+            subjects = [self._noun_chain_lead(p) for p in self._enum_segments(pre)]
+            # только чистые существительные (отсекаем причастия «накопленный»,
+            # наречия «напротив» как мнимые подлежащие)
+            subjects = [s for s in subjects if s and self._pos(s) == "NOUN"]
+            subjects = list(dict.fromkeys(subjects))
+            if len(subjects) < 2:
+                continue
+            # объект — первое существительное после глагола (кроме субъектов)
+            obj = None
+            for j in range(i + 1, len(toks)):
+                tt = toks[j]
+                if tt["pos"] != "NOUN":
+                    continue
+                if tt["lemma"] in subjects:
+                    continue
+                obj = tt["lemma"]
+                break
+            if not obj:
+                continue
+            return subjects, rel, obj
+        return None
+
+    def _teach_enum_subject(self, subjects, rel, obj, stats):
+        self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
+        for s in subjects:
+            self.writer.add_entity(s, {"kind": "entity"}, parent=None)
+            c, o = self._id_of(s), self._id_of(obj)
+            if c and o and c != o:
+                self.writer.add_synapse(c, o, rel, 200)
+        stats["entities"] += 1 + len(subjects)
 
     # ── ПРОХОД 1: выучить новые слова ──
 
@@ -774,9 +996,48 @@ class TextTeacher:
                     subj, verb, rel, obj = bv
                     stats["bind_verb"] += 1
                     self._teach_bind_verb(subj, verb, rel, obj, stats)
+            # научная инверсия «На X влияют A, B и C» -> источники CAUSES X.
+            # Обрабатываем ДО link_verb: «влияют» есть в link_verbs (CAUSES) и
+            # активный разбор дал бы мусорное «сплочённость CAUSES уровень».
+            ib = self._analyze_influenced_by(sent)
+            if ib:
+                target, sources = ib
+                stats["influenced_by"] = stats.get("influenced_by", 0) + 1
+                self._teach_influenced_by(target, sources, stats)
+            # «X зависит от A, B и C» -> факторы CAUSES X
+            dp = self._analyze_depends_on(sent)
+            if dp:
+                target, factors = dp
+                stats["depends_on"] = stats.get("depends_on", 0) + 1
+                self._teach_depends_on(target, factors, stats)
+            # «для X необходимы A, B и C» -> X REQUIRES A/B/C
+            rq = self._analyze_requires_list(sent)
+            if rq:
+                target, items = rq
+                stats["requires_list"] = stats.get("requires_list", 0) + 1
+                self._teach_requires_list(target, items, stats)
+            # пассивная причина «Y обусловлено/вызвано X» -> источник CAUSES Y
+            pc = self._analyze_passive_cause(sent)
+            if pc:
+                source, target = pc
+                stats["passive_cause"] = stats.get("passive_cause", 0) + 1
+                self._teach_passive_cause(source, target, stats)
+            # «D создаётся/образуется из A и B» -> D REQUIRES A/B
+            mf = self._analyze_made_from(sent)
+            if mf:
+                product, mats = mf
+                stats["made_from"] = stats.get("made_from", 0) + 1
+                self._teach_made_from(product, mats, stats)
+            # составное подлежащее + связка: «A, B и C [создают/усиливают] D»
+            es = self._analyze_enum_subject(sent)
+            if es:
+                subjects, rel, obj = es
+                stats["enum_subject"] = stats.get("enum_subject", 0) + 1
+                self._teach_enum_subject(subjects, rel, obj, stats)
             # служебная связка «X вызывает/усиливает/состоит из Y»
-            # (общий ресурс link_verbs; связка не создаёт карточку-действие)
-            lv = self._analyze_link_verb(sent)
+            # (общий ресурс link_verbs; связка не создаёт карточку-действие).
+            # Пропускаем, если инверсия влияния уже дала правильные источники.
+            lv = None if ib else self._analyze_link_verb(sent)
             if lv:
                 subj, obj, rel, direction = lv
                 stats["link_verbs"] += 1

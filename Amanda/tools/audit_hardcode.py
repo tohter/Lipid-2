@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+АУДИТ ХАРДКОДА: поиск слов предметной области и числовых ID в коде.
+
+Проверяет файлы в engine/, lang/, simulate.py, teachers/ на:
+  1. Строковые литералы со словами предметной области (не служебные слова)
+  2. Числовые ID сущностей (0x01-0xFF в контексте REL, или конкретные числа)
+
+Исключения (допустимо в коде):
+  - Служебные слова языка (предлоги, союзы, частицы)
+  - Грамматические категории (части речи, падежи)
+  - REL-константы в engine/ir.py (это реестр отношений)
+  - Таблицы языковых рамок (link_verbs.py) — пока не мигрированы
+
+Запуск:
+  python tools/audit_hardcode.py [--verbose]
+"""
+import os
+import re
+import sys
+import ast
+from pathlib import Path
+from typing import Set, List, Tuple
+
+# Служебные слова языка (допустимы в коде)
+SERVICE_WORDS = {
+    # предлоги
+    "в", "во", "с", "со", "на", "по", "из", "от", "до", "у", "к", "за",
+    "над", "под", "перед", "между", "при", "о", "об", "про", "через",
+    # союзы
+    "и", "или", "а", "но", "да", "же", "ли", "не", "ни",
+    # частицы
+    "бы", "б", "ли", "же", "быть",
+    # местоимения
+    "я", "ты", "он", "она", "оно", "они", "мы", "вы", "он", "ей", "им",
+    "его", "её", "их", "себя", "свой",
+    # вопросительные слова
+    "что", "кто", "где", "куда", "откуда", "когда", "как", "почему", "зачем",
+    "какой", "какая", "какое", "какие", "чей", "сколько",
+    # служебные глаголы
+    "быть", "есть", "стать", "являться", "может", "могут", "умеет", "могут",
+    # общие слова (не предметная область)
+    "слово", "поле", "значение", "тип", "код", "имя", "id", "rel",
+    "entity", "synapse", "box", "trigger", "publicity",
+    # технические
+    "true", "false", "none", "null", "int", "str", "list", "dict",
+    "open", "read", "write", "close", "load", "save",
+}
+
+# Слова предметной области из тестов и nauka.txt (для примера)
+DOMAIN_WORDS_SAMPLE = {
+    "кошка", "канарейка", "светофор", "автомобиль", "дождь", "огонь",
+    "пожар", "клетка", "ядро", "фотосинтез", "глюкоза", "трение",
+    "доверие", "предательство", "агрессия", "секрет",
+}
+
+
+def extract_string_literals(filepath: Path) -> List[Tuple[int, str]]:
+    """Извлечь все строковые литералы из Python-файла."""
+    try:
+        with open(filepath, encoding="utf-8") as f:
+            source = f.read()
+        tree = ast.parse(source)
+    except Exception as e:
+        return [(0, f"ERROR: {e}")]
+    
+    literals = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            literals.append((node.lineno, node.value))
+        elif isinstance(node, ast.JoinedStr):
+            # f-строки: извлекаем строковые части
+            for value in node.values:
+                if isinstance(value, ast.Constant) and isinstance(value.value, str):
+                    literals.append((node.lineno, value.value))
+    return literals
+
+
+def extract_numeric_ids(filepath: Path) -> List[Tuple[int, int]]:
+    """Извлечь числовые литералы, похожие на ID сущностей."""
+    try:
+        with open(filepath, encoding="utf-8") as f:
+            source = f.read()
+        tree = ast.parse(source)
+    except Exception:
+        return []
+    
+    ids = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, int):
+            # Ищем числа в диапазоне ID сущностей (1000-9999 обычно)
+            if 1000 <= node.value <= 99999:
+                ids.append((node.lineno, node.value))
+    return ids
+
+
+def audit_file(filepath: Path, verbose: bool = False) -> Tuple[List[str], List[str]]:
+    """Аудит одного файла. Возвращает (string_findings, numeric_findings)."""
+    string_findings = []
+    numeric_findings = []
+    
+    literals = extract_string_literals(filepath)
+    for lineno, s in literals:
+        # Ищем слова предметной области в строках
+        words = re.findall(r'[а-яё]{3,}', s.lower())
+        for w in words:
+            if w in DOMAIN_WORDS_SAMPLE and w not in SERVICE_WORDS:
+                string_findings.append(f"{filepath}:{lineno}: слово '{w}' в {s[:50]!r}")
+    
+    ids = extract_numeric_ids(filepath)
+    for lineno, num in ids:
+        numeric_findings.append(f"{filepath}:{lineno}: числовой ID {num}")
+    
+    return string_findings, numeric_findings
+
+
+def audit_directory(dirpath: Path, verbose: bool = False) -> Tuple[List[str], List[str]]:
+    """Аудит всех Python-файлов в директории."""
+    all_strings = []
+    all_numbers = []
+    
+    if not dirpath.exists():
+        return all_strings, all_numbers
+    
+    for pyfile in dirpath.rglob("*.py"):
+        # Пропускаем __pycache__
+        if "__pycache__" in str(pyfile):
+            continue
+        s, n = audit_file(pyfile, verbose)
+        all_strings.extend(s)
+        all_numbers.extend(n)
+    
+    return all_strings, all_numbers
+
+
+def main():
+    verbose = "--verbose" in sys.argv or "-v" in sys.argv
+    
+    root = Path(__file__).parent.parent
+    dirs_to_audit = [
+        root / "engine",
+        root / "lang",
+        root / "teachers",
+    ]
+    files_to_audit = [
+        root / "simulate.py",
+    ]
+    
+    total_strings = []
+    total_numbers = []
+    
+    for d in dirs_to_audit:
+        s, n = audit_directory(d, verbose)
+        total_strings.extend(s)
+        total_numbers.extend(n)
+    
+    for f in files_to_audit:
+        if f.exists():
+            s, n = audit_file(f, verbose)
+            total_strings.extend(s)
+            total_numbers.extend(n)
+    
+    print("=" * 60)
+    print("АУДИТ ХАРДКОДА")
+    print("=" * 60)
+    print(f"\nСтроковых литералов со словами предметной области: {len(total_strings)}")
+    for line in total_strings[:20]:
+        print(f"  {line}")
+    if len(total_strings) > 20:
+        print(f"  ... и ещё {len(total_strings) - 20}")
+    
+    print(f"\nЧисловых ID сущностей: {len(total_numbers)}")
+    for line in total_numbers[:20]:
+        print(f"  {line}")
+    if len(total_numbers) > 20:
+        print(f"  ... и ещё {len(total_numbers) - 20}")
+    
+    print("\n" + "=" * 60)
+    print(f"ИТОГО находок: {len(total_strings) + len(total_numbers)}")
+    print("=" * 60)
+    
+    return len(total_strings) + len(total_numbers)
+
+
+if __name__ == "__main__":
+    sys.exit(0 if main() == 0 else 1)
