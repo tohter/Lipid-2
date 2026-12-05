@@ -145,8 +145,20 @@ H5 вещества) поэтому отвечают «не знаю» (в ба�
   понималки, подключён). `engine/relations.py` (REGISTRY), `engine/negation.py`,
   `engine/store.py`.
 - `tools/shadow_teacher.py` — теневой прогон учителя (link_verbs vs frames).
+- `tests/test_no_hardcode.py` — СТРАЖ хардкода: аудит различает докстринги (AST),
+  падает при новой находке вне `_ALLOWED` (белый список по пути+маркеру, с
+  причинами). Аудит: 113 → 19 находок, все законны.
+- `engine/spellguard.py` УДАЛЁН (мёртвый код): держал предметные слова и ID.
 - `NEW_TASK/cases.json` — отложенный набор; `run_heldout.py` — прогон.
-- `data/lipid_base.json` — база (оригинал не трогать).
+- `data/lipid_base.json` — база (оригинал не трогать). Содержит `publicity.public/private.keywords`
+  (слова аудитории, их читает `understand.py`) и пустое `audience_canon`.
+
+## Состояние на текущий момент (все долги Фаз 4–6 закрыты)
+- **210 passed, 0 failed**; **held-out 37/27/0**; **золотой снимок before==after**.
+- Единственный источник связок — `lang/ru/frames.py` (учитель + понималка).
+- Thinker, `lang/ru/questions.py`, `is_public`, `spellguard` — удалены как мёртвые.
+- "Три пункта" из последнего запроса Виктора (spellguard / страж / аудитория) — СДЕЛАНЫ.
+- Незакрытое: push (main впереди origin на ~45 коммитов).
 
 ## Виртуальная среда
 `/home/tohter/LipidQwen/.venv/` (общая с родительским проектом).
