@@ -16,11 +16,40 @@
 
 Никаких слов предметной области — только слова языка и отношения.
 """
+import re
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple, Any
 from enum import Enum
 
 from engine.relations import REGISTRY
+
+
+# ── ПАТТЕРН ВОПРОСА-НЕОБХОДИМОСТИ ────────────────────────────────────
+# «что необходимо/нужно/требуется для X» -> ищем, что нужно X (REQUIRES X).
+# Маркеры СЛУЖЕБНЫЕ (модальные предикаты необходимости) — это грамматика
+# языка, а не слова предметной области, поэтому живут здесь как языковой ресурс.
+NECESSITY_MARKERS = frozenset({
+    "необходимо", "необходимы", "необходима", "необходим",
+    "нужно", "нужны", "нужна", "нужен",
+    "требуется", "требуются", "требовалось", "требовались",
+})
+
+
+def is_necessity_question(low: str) -> bool:
+    """Вопрос «что необходимо/нужно/требуется для X» — о том, что нужно X.
+
+    Структура: «что» + маркер необходимости + «для» + X. Маркеры — служебные
+    слова (грамматика), не предметная область. Возвращает True, если вопрос
+    спрашивает о REQUIRES упомянутой сущности.
+    """
+    if not low.startswith("что "):
+        return False
+    if not re.search(r"(?:^|\s)для(?:\s|$)", low):
+        return False
+    for w in re.findall(r"[а-яё]+", low):
+        if w in NECESSITY_MARKERS:
+            return True
+    return False
 
 
 class FrameType(Enum):

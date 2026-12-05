@@ -386,6 +386,15 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
                 ]
                 return f"{who_sel} создаётся из {", ".join(gen)}."
             return f"{who_sel}: данных о составе нет."
+        # (в2) «что необходимо/нужно для X?» — что нужно X (REQUIRES X).
+        # Глагол «требовать» управляет родительным падежом (требует чего?).
+        if sub == "requires":
+            if items:
+                gen = [
+                    _obj_word(i, "gent") or i for i in items if i
+                ]
+                return f"{who_sel} требует {", ".join(gen)}."
+            return f"{who_sel}: данных о необходимости нет."
         # (г) «где хранится X?» — называем место-контейнер (предложный падеж)
         if sub == "where":
             if items:

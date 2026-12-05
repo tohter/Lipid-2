@@ -27,6 +27,7 @@ from lang.ru.question_ir import question_to_ir
 from lang.ru.question_verify import verify_question_against_text
 from lang.ru.link_verbs import (is_link_verb, link_type, link_obj_case,
                                 is_origin_verb)
+from lang.ru.frames import is_necessity_question
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                     "data", "lipid_base.json")
@@ -263,6 +264,28 @@ def _definition_or_capability_answer(qtext: str, question_ir: Optional[dict],
         verb_pos = clause.get("verbs", []) or []
         if mentions or verb_pos:
             break
+
+    # (0) вопрос-необходимость «что необходимо/нужно/требуется для X?» ->
+    # что нужно X (исходящие REQUIRES сущности X). Маркеры необходимости —
+    # языковой ресурс (frames.is_necessity_question), не хардкод. Этот вопрос
+    # НЕ определение, поэтому ветку ставим ДО ветки определения.
+    if is_necessity_question(low):
+        REQ = REL["REQUIRES"]
+        reqs = []
+        for m in mentions:
+            mid = int(m["id"])
+            for tgt, rel, _l, _w in graph.synapses_of(mid):
+                if rel == REQ:
+                    lab = ctx.label(tgt) or ""
+                    if lab and lab not in reqs:
+                        reqs.append(lab)
+        if reqs:
+            return {"type": "encyclopedic", "sub": "requires",
+                    "who": ctx.label(int(mentions[0]["id"])) if mentions else "",
+                    "what": "", "verb": "", "list": reqs}
+        # нет данных о необходимости — честно «не знаю», НЕ проваливаемся
+        # в ветку определения (там был бы ложный ответ «X — это ...»).
+        return None
 
     # (1) определение: один участник, нет глагола-действия
     if definition_q and len(mentions) == 1 and not verb_pos:
