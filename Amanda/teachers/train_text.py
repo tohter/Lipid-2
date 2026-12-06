@@ -65,7 +65,10 @@ _CLAUSE_BOUNDARIES = {",", "что", "чтобы", "потому", "так", "п
 # Локативные связки «в МЕСТЕ есть/хранится СОДЕРЖИМОЕ» -> МЕСТО REQUIRES СОДЕРЖИМОЕ.
 # «есть» обрабатываем как локатив ТОЛЬКО если рядом стоит предлог-место (в/на).
 _LOCATIVE_VERBS = {"храниться", "находиться", "содержаться", "располагаться",
-                  "иметься", "лежать", "есть"}
+                  "иметься", "лежать", "есть",
+                  # научный пассив «упакована/заключён в», «встроен в»
+                  "упаковать", "заключить", "встроить", "поместить",
+                  "разместить", "помещаться", "заключаться"}
 _LOCATIVE_PREPS = {"в", "во", "внутри", "на"}
 # Кванторные/неинформативные «места», которые не дают полезного синапса
 # («в большинстве которых есть ядро» -> большинство НЕ место).
@@ -186,7 +189,25 @@ class TextTeacher:
         return out
 
     def sentences(self, text: str):
-        return [s.strip() for s in _SENT_RE.findall(text) if s.strip()]
+        """Предложения текста.
+
+        Заголовки отрезаются от тела: строка без точки в конце (короткая, до
+        ~12 слов) — заголовок — не склеивается со следующим абзацем. Без
+        этого «Физика:\nКвантовая декогеренция...\nВ классической...»
+        становилось ОДНИМ «предложением», и первое тире в тексте
+        ошибочно считалось определением («декогеренция — это Физика...»).
+        """
+        out = []
+        for chunk in _SENT_RE.findall(text):
+            # внутри одного «предложения» могут быть переводы строк:
+            # отделяем строки-заголовки (без конечной точки)
+            lines = [l.strip() for l in chunk.split("\n") if l.strip()]
+            for ln in lines:
+                if len(_WORD_RE.findall(ln)) <= 12 and not ln.endswith((".", "!", "?")):
+                    # короткая строка без точки — заголовок, в разбор не идёт
+                    continue
+                out.append(ln)
+        return out
 
     # ── анализ конструкций ──
 
@@ -204,12 +225,35 @@ class TextTeacher:
         return ws[0] if ws else ""
 
     def _analyze_definition(self, sent: str):
-        """«X — это Y» / «X — это Y с Z» -> (subject, definition_predicate)."""
+        """«X — это Y» / «X — Y» / «X — это Y с Z» -> (subject, parent, predicate).
+
+        Второй случай — научный стиль: «Нуклеосома — октамер гистоновых белков».
+        Отличаем от перечисления с тире по позиции: подлежащее короткое (до 4 слов)
+        и стоит В НАЧАЛЕ предложения (тире сразу после него).
+        """
         m = re.match(r"\s*([а-яёА-ЯЁ\- ]+?)\s*[—-]\s*это\s+(.+)", sent)
         if not m:
-            return None
-        subj = _lemma(m.group(1).strip())
-        pred = m.group(2).strip()
+            # «X — Y»: без «это», только если X короткий (≤ 4 слов) и
+            # тире стоит в начале предложения (до 4-го слова)
+            m2 = re.match(r"\s*([а-яёА-ЯЁ\-]+(?:\s+[а-яёА-ЯЁ\-]+)?)\s*[—-]\s+([^,;:]+)", sent)
+            if not m2:
+                return None
+            cand = m2.group(1).strip()
+            # подлежащее — максимум 2 слова, без союзов/глаголов
+            if len(cand.split()) > 2:
+                return None
+            if any(w.lower() in _SERVICE for w in cand.split()):
+                return None
+            subj = _lemma(cand)
+            pred = m2.group(2).strip()
+            # подлежащее-определение не должно быть глагольной фразой
+            if not subj or self._pos(subj.split()[-1]) not in ("NOUN", None):
+                return None
+            if subj in _SERVICE:
+                return None
+        else:
+            subj = _lemma(m.group(1).strip())
+            pred = m.group(2).strip()
         # родитель = первое СУЩЕСТВИТЕЛЬНОЕ предиката (пропуск прилаг./усилит.)
         parent = ""
         for w in self._words_in(pred):
@@ -595,10 +639,18 @@ class TextTeacher:
             # Содержимое: зависит от порядка
             content = None
             if place_before:
-                # Порядок 1: содержимое ПОСЛЕ глагола (последнее сущ.)
-                for j in range(i + 1, len(toks)):
-                    if toks[j]["pos"] == "NOUN":
-                        content = toks[j]["lemma"]
+                # Порядок 1: содержимое ПОСЛЕ глагола (последнее сущ.).
+                # НО для пассива («ДНК упакована в хроматин») содержимое —
+                # ПОДЛЕЖАЩЕЕ перед глаголом; место — с предлогом после.
+                if t["pos"] == "PRTS":
+                    for j in range(i - 1, -1, -1):
+                        if toks[j]["pos"] == "NOUN":
+                            content = toks[j]["lemma"]
+                            break
+                else:
+                    for j in range(i + 1, len(toks)):
+                        if toks[j]["pos"] == "NOUN":
+                            content = toks[j]["lemma"]
             elif place_after:
                 # Порядок 2: содержимое ПЕРЕД глаголом (подлежащее)
                 for j in range(i - 1, -1, -1):

@@ -402,6 +402,12 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
                     or (_pick_name(items[0], entities) or (items[0] or ""))
                 return f"в {place}."
             return f"{who_sel}: данных о месте нет."
+        # (г2) «от чего зависит X?» — факторы, от которых зависит X
+        if sub == "depends":
+            if items:
+                gen = [_obj_word(i, "gent") or i for i in items if i]
+                return f"{who_sel} зависит от {", ".join(gen)}."
+            return f"{who_sel}: данных о зависимостях нет."
         return f"{who_sel}."
 
     # ── общий случай: who verb what ──

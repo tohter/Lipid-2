@@ -505,6 +505,25 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
                     "list": ings}
         return None
 
+    # (1.5) «от чего зависит X?» / «что от чего зависит» -> факторы Y с DEPENDS_ON->X.
+    # Учитель пишет «X -[DEPENDS_ON]-> Y» (X зависит от Y). Вопрос «от чего
+    # зависит X» спрашивает про цели этих связей.
+    if low.startswith("от чего") or low.startswith("отчего"):
+        DEP = REL["DEPENDS_ON"]
+        for cand_id in (int(m["id"]) for m in mentions):
+            factors = []
+            for tgt, rel, _l, _w in graph.synapses_of(cand_id):
+                if rel != DEP:
+                    continue
+                lem = ctx.label(tgt) or ""
+                if lem and lem not in factors:
+                    factors.append(lem)
+            if factors:
+                return {"type": "encyclopedic", "sub": "depends",
+                        "who": ctx.label(cand_id) or "", "what": "",
+                        "verb": "", "list": factors}
+        return None
+
     # (2) «что делает X?» -> действия X (REL_CAN_DO) и их объекты
     if low.startswith("что делает "):
         CAN = REL["REL_CAN_DO"]
