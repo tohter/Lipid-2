@@ -522,6 +522,25 @@ def is_locative_context(tokens: List[str]) -> bool:
     return False
 
 
+# Предлоги, которые с винительным падежом задают НАПРАВЛЕНИЕ («куда?»),
+# а с предложным — место («где?»): «входила в паз» (accs) ≠ «в пазу» (loct).
+DIRECTION_PREPS = {"в", "во", "на"}
+
+
+def is_direction_phrase(prep: str, cases) -> bool:
+    """«в/на» + словоформа без предложного разбора — направление («куда?»).
+
+    Общее грамматическое правило русского языка (не предметное слово):
+    «заготовка входила в паз» — куда?, а не «паз — часть заготовки».
+    С «в/на» именительный падеж невозможен; если у формы НЕТ предложного
+    разбора (`loct`/`loc2`), значит это винительный (направление).
+    «в ядре/в пазу» — предложный, место.
+    """
+    if prep not in DIRECTION_PREPS:
+        return False
+    return not ({"loct", "loc2"} & set(cases or ()))
+
+
 def anim_suppresses_link(lemma: str, obj_anim: bool, obj_case: str) -> bool:
     """Одушевлённый объект снимает связку."""
     return lemma in ANIM_SUPPRESS_VERBS and obj_anim and obj_case == "accs"

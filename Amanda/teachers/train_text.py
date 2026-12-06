@@ -481,18 +481,49 @@ class TextTeacher:
             lw = _lemma(w)
             pos = self._pos(lw) or ""
             case = None
+            cases = None
             anim = None
             proper = _is_proper_name(w)
             if pos == "NOUN" or pos == "NPRO":
                 try:
-                    p = _MORPH.parse(w)[0]
+                    parses = _MORPH.parse(w)
+                    p = parses[0]
                     case = p.tag.case
                     anim = p.tag.animacy
+                    # все падежные разборы формы: нужны, чтобы отличить
+                    # омонимию им./вин. («в ядро») от предложного («в ядре»)
+                    cases = {q.tag.case for q in parses}
                 except Exception:
                     pass
             out.append({"raw": w, "lemma": lw, "pos": pos,
-                       "case": case, "anim": anim, "proper": proper})
+                       "case": case, "cases": cases, "anim": anim,
+                       "proper": proper})
         return out
+
+    def _is_direction_object(self, toks, idx):
+        """Объект введён предлогом «в/на» и стоит в винительном падеже —
+        это направление («куда?»), а не место/часть («где?»).
+
+        «заготовка входила в паз» (куда?) не даёт заготовка HAS_PART паз.
+        Прилагательные между предлогом и существительным пропускаем
+        («в дубовый паз»).
+
+        Омонимию им./вин. («в ядро»: pymorphy может дать nomn первым)
+        разрешает предлог: с «в/на» именительный невозможен, поэтому если
+        у формы НЕТ предложного разбора («в ядре» = loct), это направление.
+        """
+        if idx is None or idx < 0 or idx >= len(toks):
+            return False
+        j = idx - 1
+        while j >= 0 and toks[j]["pos"].startswith("ADJ"):
+            j -= 1
+        if j < 0:
+            return False
+        cases = toks[idx].get("cases")
+        if cases is None:  # морфология недоступна — только явный винительный
+            return (toks[idx]["case"] == "accs"
+                    and toks[j]["lemma"] in link_verbs.DIRECTION_PREPS)
+        return link_verbs.is_direction_phrase(toks[j]["lemma"], cases)
 
     _SCIENCE_LINK_VERBS = {"способствовать", "содействовать", "коррелировать",
                            "связывать", "связать", "проявляться", "характеризоваться"}
@@ -567,12 +598,14 @@ class TextTeacher:
             # объект — для превращения «X превращает A в B» цель = сущ. после предлога
             # «в»/«во»; для остальных — первый существительный в нужном падеже справа.
             obj = None
+            obj_idx = None
             if rel == "TRANSFORMS_TO":
                 for j in range(i + 1, len(toks)):
                     if toks[j]["lemma"] in ("в", "во"):
                         for k in range(j + 1, len(toks)):
                             if toks[k]["pos"] == "NOUN":
                                 obj = toks[k]["lemma"]
+                                obj_idx = k
                                 break
                         break
             else:
@@ -584,8 +617,13 @@ class TextTeacher:
                                or (obj_case == "accs" and tt["case"] in ("nomn", "gent")))
                     if ok_case and tt["lemma"] != subj:
                         obj = tt["lemma"]
+                        obj_idx = j
                         break
             if not subj or not obj:
+                continue
+            # «в/на + винительный» — направление, а не часть:
+            # «заготовка входила в паз» (куда?) не даёт HAS_PART.
+            if rel == "HAS_PART" and self._is_direction_object(toks, obj_idx):
                 continue
             # одушевлённый объект снимает связку (обычное действие)
             obj_anim = False
@@ -930,6 +968,7 @@ class TextTeacher:
                 continue
             # объект — первое существительное после глагола (кроме субъектов)
             obj = None
+            obj_idx = None
             for j in range(i + 1, len(toks)):
                 tt = toks[j]
                 if tt["pos"] != "NOUN":
@@ -937,8 +976,14 @@ class TextTeacher:
                 if tt["lemma"] in subjects:
                     continue
                 obj = tt["lemma"]
+                obj_idx = j
                 break
             if not obj:
+                continue
+            # «в/на + винительный» — направление, а не часть (то же правило,
+            # что в _analyze_link_verb): «каждый раз заготовка входила в паз»
+            # не даёт перечислению HAS_PART к пазу.
+            if rel == "HAS_PART" and self._is_direction_object(toks, obj_idx):
                 continue
             return subjects, rel, obj
         return None
