@@ -383,6 +383,8 @@ MODAL_MAY = {
     "иногда", "бывает", "бывают", "случается", "случаются",
     "способен", "способна", "способно", "способны",
     "возможно", "вероятно", "наверное", "порой",
+    # склонность — та же грамматика возможности, не предметное слово
+    "склонен", "склонна", "склонно", "склонны",
 }
 
 MODAL_PROBABLY_NOT = {
@@ -456,15 +458,17 @@ def detect_modality(low_or_tokens) -> str:
     if not words:
         return "must"
     joined = " ".join(words)
-    # «обычно не» / «как правило не» — могут быть разделены словами:
-    # «обычно музыка не вызывает…» -> probably_not
-    if (("обычно" in words or "редко" in words or "изредка" in words)
+    # «обычно не» / «как правило не» / «почти всегда не» — могут быть
+    # разделены словами: «обычно музыка не вызывает…» -> probably_not
+    if (("обычно" in words or "редко" in words or "изредка" in words
+         or "почти всегда" in joined or "как правило" in joined)
             and "не" in words):
-        return "probably_not"
-    if "как правило" in joined and "не" in words:
         return "probably_not"
     if any(w in MODAL_PROBABLY_NOT for w in words):
         return "probably_not"
+    # «почти всегда» — устойчивая тенденция (но не категорическое всегда)
+    if "почти всегда" in joined:
+        return "may"
     if any(w in MODAL_MAY for w in words):
         return "may"
     if is_hedged(words):

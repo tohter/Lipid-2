@@ -102,6 +102,24 @@ class TestModalityMarkers(unittest.TestCase):
                   "Музыка изредка вызывает боль."):
             self.assertEqual(detect_modality(s), "probably_not", s)
 
+    def test_tendency_is_may(self):
+        # «склонна/склонен» и «почти всегда» — тенденция, не категоричность.
+        for s in ("Память склонна идеализировать прошлое.",
+                  "Он склонен верить в лучшее.",
+                  "Они склонны ошибаться.",
+                  "Спешка почти всегда оборачивается потерей."):
+            self.assertEqual(detect_modality(s), "may", s)
+
+    def test_tendency_negated_is_probably_not(self):
+        # «почти всегда не» — это «обычно нет», а не «может».
+        self.assertEqual(
+            detect_modality("Спешка почти всегда не снижает точность."),
+            "probably_not")
+
+    def test_plain_always_is_not_may(self):
+        # Одиночное «всегда» — категоричность, маркером may не является.
+        self.assertEqual(detect_modality("Всегда идёт дождь."), "must")
+
     def test_plain_is_must(self):
         self.assertEqual(detect_modality("Музыка вызывает мурашки."), "must")
 
@@ -195,6 +213,16 @@ class TestModalityInBase(_TrainCase):
         # Про мурашки и ползти ничего не сказано — честное «не знаю».
         a = self.answer("Что вызывает фотосинтез?")
         self.assertTrue("не нашлось" in a or "не знаю" in a, a)
+
+
+class TestTendencyInBase(_TrainCase):
+    texts = ("Память склонна вызывать тревогу.",
+             "Спешка почти всегда снижает точность.")
+
+    def test_tendency_written_as_may(self):
+        mods = {(a, c): m for a, _r, c, m in self.edges()}
+        self.assertEqual(mods.get(("память", "тревога")), "may")
+        self.assertEqual(mods.get(("спешка", "точность")), "may")
 
 
 class TestModalityNotFromHedge(_TrainCase):
