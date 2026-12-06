@@ -1170,110 +1170,173 @@ class TextTeacher:
         self._teach_new_words(text, stats)
         # ПРОХОД 2: определить связи между понятиями
         for sent in self.sentences(text):
-            # «X использует A,B,C, чтобы создавать D» (ищем по всему предложению)
-            utm = self._analyze_use_to_make(sent)
-            if utm:
-                subj, ingredients, acts = utm
-                stats["use_to_make"] += 1
-                self._teach_use_to_make(subj, ingredients, acts, stats)
-            # «за Y отвечает X» (по всему предложению, напр. внутри «где за ... отвечает X»)
-            resp = self._analyze_responsible(sent)
-            if resp:
-                action, obj, subj = resp
-                stats["responsible"] += 1
-                self._teach_responsible(action, obj, subj, stats)
-            # «X может/способна Y» — по первой клаузе (ищем по всему предложению)
-            cd = self._analyze_can_do(sent)
-            if cd:
-                subj, verb, obj = cd
-                if subj and verb and obj:
-                    stats["can_do"] += 1
-                    self._teach_can_do(subj, verb, obj, stats)
-            # «X создаёт Y»
-            cause = self._analyze_causes(sent)
-            if cause:
-                subj, obj = cause
-                stats["causes"] += 1
-                self._teach_causes(subj, obj, stats)
-            # «X поддерживает/выделяет/содержит Y» (только если не сработал use_to_make:
-            #  у них один «шанс» на предложение, чтобы не дублировать действия из «чтобы»)
-            if not utm:
-                bv = self._analyze_bind_verb(sent)
-                if bv:
-                    subj, verb, rel, obj = bv
-                    stats["bind_verb"] += 1
-                    self._teach_bind_verb(subj, verb, rel, obj, stats)
-            # научная инверсия «На X влияют A, B и C» -> источники CAUSES X.
-            # Обрабатываем ДО link_verb: «влияют» есть в link_verbs (CAUSES) и
-            # активный разбор дал бы мусорное «сплочённость CAUSES уровень».
-            ib = self._analyze_influenced_by(sent)
-            if ib:
-                target, sources = ib
-                stats["influenced_by"] = stats.get("influenced_by", 0) + 1
-                self._teach_influenced_by(target, sources, stats)
-            # «X зависит от A, B и C» -> факторы CAUSES X
-            dp = self._analyze_depends_on(sent)
-            if dp:
-                target, factors = dp
-                stats["depends_on"] = stats.get("depends_on", 0) + 1
-                self._teach_depends_on(target, factors, stats)
-            # «для X необходимы A, B и C» -> X REQUIRES A/B/C
-            rq = self._analyze_requires_list(sent)
-            if rq:
-                target, items = rq
-                stats["requires_list"] = stats.get("requires_list", 0) + 1
-                self._teach_requires_list(target, items, stats)
-            # пассивная причина «Y обусловлено/вызвано X» -> источник CAUSES Y
-            pc = self._analyze_passive_cause(sent)
-            if pc:
-                source, target = pc
-                stats["passive_cause"] = stats.get("passive_cause", 0) + 1
-                self._teach_passive_cause(source, target, stats)
-            # «D создаётся/образуется из A и B» -> D REQUIRES A/B
-            mf = self._analyze_made_from(sent)
-            if mf:
-                product, mats = mf
-                stats["made_from"] = stats.get("made_from", 0) + 1
-                self._teach_made_from(product, mats, stats)
-            # составное подлежащее + связка: «A, B и C [создают/усиливают] D»
-            es = self._analyze_enum_subject(sent)
-            if es:
-                subjects, rel, obj = es
-                stats["enum_subject"] = stats.get("enum_subject", 0) + 1
-                self._teach_enum_subject(subjects, rel, obj, stats)
-            # служебная связка «X вызывает/усиливает/состоит из Y»
-            # (общий ресурс link_verbs; связка не создаёт карточку-действие).
-            # Пропускаем, если инверсия влияния уже дала правильные источники.
-            lv = None if ib else self._analyze_link_verb(sent)
-            if lv:
-                subj, obj, rel, direction = lv
-                stats["link_verbs"] += 1
-                self._teach_link_verb(subj, obj, rel, direction, stats)
-            # локативная связка «в МЕСТЕ хранится/есть СОДЕРЖИМОЕ»
-            # (общий ресурс link_verbs не трогаем: рамка своя, с предлогом-местом)
-            lc = self._analyze_locative(sent)
-            if lc:
-                place, content = lc
-                stats["locative"] += 1
-                self._teach_locative(place, content, stats)
-            # научные связки: «способствует формированию», «коррелирует с»,
-            # «проявляется в», «характеризуется» (DAT/твор./предл. падеж)
-            for sl in (self._analyze_science_link(sent) or []):
-                self._teach_science_link(*sl, stats)
-            # определение: X — это Y (ищем по всему предложению)
-            defn = self._analyze_definition(sent)
-            if defn:
-                subj, parent, pred = defn
-                stats["definitions"] += 1
-                self._teach_definition(subj, parent, pred, stats)
-            # называние: X называют Y
-            naming = self._analyze_naming(sent)
-            if naming:
-                qualifier, name, base = naming
-                stats["naming"] += 1
-                self._teach_naming(base, name, stats)
+            # длинное научное предложение разбираем также ПО КЛАУЗАМ:
+            # «...метильные группы привлекают белки с доменами, которые
+            # уплотняют хроматин» — в полном предложении подлежащее теряется,
+            # в клаузе оно видно. Делим по запятой/двоеточию/точке с запятой.
+            units = [sent]
+            if len(_WORD_RE.findall(sent)) > 12:
+                for part in re.split(r"[,;:]\s*", sent):
+                    part = part.strip()
+                    if len(_WORD_RE.findall(part)) < 3:
+                        continue
+                    # берём только клаузы С ГЛАГОЛОМ (сказуемым):
+                    # «уровень кислорода в атмосфере» — это группа
+                    # существительного, из неё родится мусорное подлежащее «уровень»
+                    toks = self._tokens_with_morph(part)
+                    if any(t["pos"] in ("VERB", "INFN", "PRTS", "GRND", "PRTF")
+                           for t in toks):
+                        units.append(part)
+            for unit in units:
+                if len(units) > 1 and unit is not sent:
+                    unit = self._resolve_clause_anaphor(unit, sent)
+                self._pass2(unit, stats)
         self.writer.save()
         return stats
+
+    _ANAPHOR = {"он": (), "она": (), "оно": (), "они": ()}
+
+    def _resolve_clause_anaphor(self, clause: str, full: str) -> str:
+        """Подставляет подлежащее вместо местоимения в клаузе.
+
+        «…поскольку он поддерживает уровень кислорода» — «он» надо понять как
+        подлежащее всего предложения, иначе анализатор возьмёт за подлежащее
+        «уровень» и выучит мусор. Подлежащее полного предложения берётся из
+        уже выученной связки (svязи учителя), а не из приблизительного падежа:
+        порядок слов в научной фразе инвертирован («невозможна жизнь»).
+        """
+        if not re.search(r"\b(он|она|оно|они)\b", clause, flags=re.IGNORECASE):
+            return clause
+        prev = self._subject_of(full)
+        if not prev:
+            return clause
+        return re.sub(r"\b(он|она|оно|они)\b", prev, clause, count=1,
+                      flags=re.IGNORECASE)
+
+    def _subject_of(self, sent: str) -> str:
+        """Подлежащее-существительное предложения для разрешения анафоры.
+
+        В научном тексте порядок слов инвертирован, поэтому просто «первое
+        сущ. в им. падеже» неверно (в «Невозможна жизнь организмов» возьмёт
+        из группы род. падежа). Берём первое сущ., которое стоит перед
+        ФИНИТНЫМ глаголом (VERB) — это подлежащее прямого порядка; если
+        такого нет — первое сущ. в любом падеже.
+        """
+        toks = self._tokens_with_morph(sent)
+        first_noun = ""
+        for i, t in enumerate(toks):
+            if t["pos"] != "NOUN":
+                continue
+            if not first_noun:
+                first_noun = t["lemma"]
+            if any(x["pos"] in ("VERB", "INFN") for x in toks[i + 1:]):
+                return t["lemma"]
+        return first_noun
+
+    def _pass2(self, sent: str, stats: dict) -> None:
+        """Разбирает одно предложение/клаузу в связи (Проход 2)."""
+        # «X использует A,B,C, чтобы создавать D» (ищем по всему предложению)
+        utm = self._analyze_use_to_make(sent)
+        if utm:
+            subj, ingredients, acts = utm
+            stats["use_to_make"] += 1
+            self._teach_use_to_make(subj, ingredients, acts, stats)
+        # «за Y отвечает X» (по всему предложению, напр. внутри «где за ... отвечает X»)
+        resp = self._analyze_responsible(sent)
+        if resp:
+            action, obj, subj = resp
+            stats["responsible"] += 1
+            self._teach_responsible(action, obj, subj, stats)
+        # «X может/способна Y» — по первой клаузе (ищем по всему предложению)
+        cd = self._analyze_can_do(sent)
+        if cd:
+            subj, verb, obj = cd
+            if subj and verb and obj:
+                stats["can_do"] += 1
+                self._teach_can_do(subj, verb, obj, stats)
+        # «X создаёт Y»
+        cause = self._analyze_causes(sent)
+        if cause:
+            subj, obj = cause
+            stats["causes"] += 1
+            self._teach_causes(subj, obj, stats)
+        # «X поддерживает/выделяет/содержит Y» (только если не сработал use_to_make:
+        #  у них один «шанс» на предложение, чтобы не дублировать действия из «чтобы»)
+        if not utm:
+            bv = self._analyze_bind_verb(sent)
+            if bv:
+                subj, verb, rel, obj = bv
+                stats["bind_verb"] += 1
+                self._teach_bind_verb(subj, verb, rel, obj, stats)
+        # научная инверсия «На X влияют A, B и C» -> источники CAUSES X.
+        # Обрабатываем ДО link_verb: «влияют» есть в link_verbs (CAUSES) и
+        # активный разбор дал бы мусорное «сплочённость CAUSES уровень».
+        ib = self._analyze_influenced_by(sent)
+        if ib:
+            target, sources = ib
+            stats["influenced_by"] = stats.get("influenced_by", 0) + 1
+            self._teach_influenced_by(target, sources, stats)
+        # «X зависит от A, B и C» -> факторы CAUSES X
+        dp = self._analyze_depends_on(sent)
+        if dp:
+            target, factors = dp
+            stats["depends_on"] = stats.get("depends_on", 0) + 1
+            self._teach_depends_on(target, factors, stats)
+        # «для X необходимы A, B и C» -> X REQUIRES A/B/C
+        rq = self._analyze_requires_list(sent)
+        if rq:
+            target, items = rq
+            stats["requires_list"] = stats.get("requires_list", 0) + 1
+            self._teach_requires_list(target, items, stats)
+        # пассивная причина «Y обусловлено/вызвано X» -> источник CAUSES Y
+        pc = self._analyze_passive_cause(sent)
+        if pc:
+            source, target = pc
+            stats["passive_cause"] = stats.get("passive_cause", 0) + 1
+            self._teach_passive_cause(source, target, stats)
+        # «D создаётся/образуется из A и B» -> D REQUIRES A/B
+        mf = self._analyze_made_from(sent)
+        if mf:
+            product, mats = mf
+            stats["made_from"] = stats.get("made_from", 0) + 1
+            self._teach_made_from(product, mats, stats)
+        # составное подлежащее + связка: «A, B и C [создают/усиливают] D»
+        es = self._analyze_enum_subject(sent)
+        if es:
+            subjects, rel, obj = es
+            stats["enum_subject"] = stats.get("enum_subject", 0) + 1
+            self._teach_enum_subject(subjects, rel, obj, stats)
+        # служебная связка «X вызывает/усиливает/состоит из Y»
+        # (общий ресурс link_verbs; связка не создаёт карточку-действие).
+        # Пропускаем, если инверсия влияния уже дала правильные источники.
+        lv = None if ib else self._analyze_link_verb(sent)
+        if lv:
+            subj, obj, rel, direction = lv
+            stats["link_verbs"] += 1
+            self._teach_link_verb(subj, obj, rel, direction, stats)
+        # локативная связка «в МЕСТЕ хранится/есть СОДЕРЖИМОЕ»
+        # (общий ресурс link_verbs не трогаем: рамка своя, с предлогом-местом)
+        lc = self._analyze_locative(sent)
+        if lc:
+            place, content = lc
+            stats["locative"] += 1
+            self._teach_locative(place, content, stats)
+        # научные связки: «способствует формированию», «коррелирует с»,
+        # «проявляется в», «характеризуется» (DAT/твор./предл. падеж)
+        for sl in (self._analyze_science_link(sent) or []):
+            self._teach_science_link(*sl, stats)
+        # определение: X — это Y (ищем по всему предложению)
+        defn = self._analyze_definition(sent)
+        if defn:
+            subj, parent, pred = defn
+            stats["definitions"] += 1
+            self._teach_definition(subj, parent, pred, stats)
+        # называние: X называют Y
+        naming = self._analyze_naming(sent)
+        if naming:
+            qualifier, name, base = naming
+            stats["naming"] += 1
+            self._teach_naming(base, name, stats)
 
     # ── обучение конструкциям ──
 
