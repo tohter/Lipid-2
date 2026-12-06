@@ -414,6 +414,27 @@ HEDGE_BIGRAMS = {
 # («слова были как нож» — не IS_A; «сердце разбилось на осколки» — не HAS_PART)
 COMPARISON_MARKERS = {"как", "словно", "будто", "точно", "вроде"}
 
+# Маркеры образа, которые можно вырезать, сохранив главную часть клаузы:
+# «Тон наставника снижает напряжение, словно прохладная вода» -> главная
+# часть «Тон наставника снижает напряжение». Одиночное «как» сюда НЕ входит:
+# оно слишком многозначно («как известно», «в то время как»).
+COMPARATIVE_HEDGE_MARKERS = ("как будто", "как если бы", "словно", "будто")
+
+
+def find_comparative_marker(text: str):
+    """Позиция первого сравнительного маркера: (start, end) или None.
+
+    Нужна учителю, чтобы отрезать образ-хвост, а не выбрасывать всю клаузу.
+    Ищет целые слова (multiword — через пробелы), регистр не важен.
+    """
+    best = None
+    for marker in COMPARATIVE_HEDGE_MARKERS:
+        pat = r"\b" + r"\s+".join(re.escape(w) for w in marker.split()) + r"\b"
+        m = re.search(pat, text or "", flags=re.IGNORECASE)
+        if m and (best is None or m.start() < best[0]):
+            best = (m.start(), m.end())
+    return best
+
 
 def lower_words(text: str) -> List[str]:
     """Слова строки в нижнем регистре (грубая нарезка, без морфологии)."""

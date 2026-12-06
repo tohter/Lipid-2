@@ -1290,6 +1290,50 @@ class TextTeacher:
                 return t["lemma"]
         return first_noun
 
+    _COMPARATIVE_END_RE = re.compile(r"[,;:—]")
+
+    def _strip_comparative_tail(self, sent: str) -> str:
+        """Отрезать сравнительный оборот, сохранив главную часть клаузы.
+
+        «Тон наставника снижает напряжение, словно прохладная вода» ->
+        «Тон наставника снижает напряжение». Образ — не знание, но он не
+        должен отменять главную часть (раньше is_hedged выбрасывал ВСЮ клаузу).
+
+        Если после удаления оборота не остаётся сказуемого (главной части
+        нет), возвращаем исходное — тогда is_hedged отбросит клаузу целиком.
+        Обрываем оборот по границе клаузы (запятая/двоеточие/точка с запятой/
+        тире), а не до конца предложения: «… словно вода: следствие» сохраняет
+        «следствие».
+        """
+        pos = link_verbs.find_comparative_marker(sent)
+        if not pos:
+            return sent
+        start, end = pos
+        prefix = sent[:start].rstrip(" ,;:—-")
+        rest = sent[end:]
+        boundary = self._COMPARATIVE_END_RE.search(rest)
+        if boundary:
+            rest = rest[boundary.start():]
+        else:
+            rest = ""
+        if not prefix:
+            # образ стоял в начале: главная часть и есть «хвост»
+            cleaned = rest.lstrip(" ,;:—-").strip()
+        elif not rest:
+            cleaned = prefix
+        else:
+            # сохраняем границу клаузы, чтобы не склеить два сказуемых
+            punct, tail = rest[0], rest[1:].lstrip()
+            if punct == "—":
+                cleaned = f"{prefix} — {tail}".strip()
+            else:
+                cleaned = f"{prefix}{punct} {tail}".strip()
+        toks = self._tokens_with_morph(cleaned)
+        if not any(t["pos"] in ("VERB", "INFN", "PRTS", "GRND", "PRTF")
+                   for t in toks):
+            return sent
+        return cleaned
+
     def _pass2(self, sent: str, stats: dict) -> None:
         """Разбирает одно предложение/клаузу в связи (Проход 2).
 
@@ -1301,6 +1345,7 @@ class TextTeacher:
           - модальные маркеры («может», «иногда», «редко») понижают
             уверенность ребра: may / probably_not.
         """
+        sent = self._strip_comparative_tail(sent)
         if link_verbs.is_hedged(sent):
             # образ/чужое мнение — не источник знания: связей нет.
             # модальность сбрасываем, чтобы не утекла в следующую клаузу
