@@ -213,3 +213,80 @@ def get_rel_dict() -> Dict[str, int]:
 def get_rel_by_code() -> Dict[int, str]:
     """Словарь ID -> имя для всех отношений (как REL_BY_CODE в ir.py)."""
     return {rel.id: rel.name for rel in REGISTRY.all_relations()}
+
+
+# ── МОДАЛЬНОСТЬ РЕБРА (два бита) ────────────────────────────────────────
+# Модальность — НЕ тип отношения, а свойство ребра. Поэтому она
+# ортогональна реестру выше и НЕ увеличивает число отношений.
+#
+# Раскладка:
+#   биты  значение        смысл
+#   00    must            утверждено (ЗНАЧЕНИЕ ПО УМОЛЧАНИЮ — 0)
+#   01    may             возможно («может», «иногда», «бывает»)
+#   10    probably_not     обычно не («обычно не», «редко»)
+#   11    not             отрицано («никогда не»)
+#
+# Биты 00 = 0 означает: отсутствие поля модальности читается как must.
+# Старые базы и все существующие рёбра совместимы без миграции.
+MOD_MUST = 0b00
+MOD_MAY = 0b01
+MOD_PROBABLY_NOT = 0b10
+MOD_NOT = 0b11
+
+MODALITY_BITS = {
+    "must": MOD_MUST,
+    "may": MOD_MAY,
+    "probably_not": MOD_PROBABLY_NOT,
+    "not": MOD_NOT,
+}
+MODALITY_NAMES = {v: k for k, v in MODALITY_BITS.items()}
+
+MODALITY_MASK = 0b11
+
+
+def modality_code(name: str) -> int:
+    """Имя модальности -> два бита. Пустое/неизвестное -> must (0)."""
+    return MODALITY_BITS.get((name or "").strip(), MOD_MUST)
+
+
+def modality_name(code: int) -> str:
+    """Два бита -> имя модальности."""
+    return MODALITY_NAMES.get(int(code) & MODALITY_MASK, "must")
+
+
+def is_asserted(name_or_code) -> bool:
+    """Утверждено ли ребро безусловно (must)."""
+    if isinstance(name_or_code, str):
+        return modality_code(name_or_code) == MOD_MUST
+    return (int(name_or_code) & MODALITY_MASK) == MOD_MUST
+
+
+def is_negative(name_or_code) -> bool:
+    """Отрицательное ли ребро (not или probably_not)."""
+    if isinstance(name_or_code, str):
+        return modality_code(name_or_code) & 0b10 != 0
+    return (int(name_or_code) & 0b10) != 0
+
+
+def is_possible(name_or_code) -> bool:
+    """Ребро допускает существование (must или may), т.е. не отрицание."""
+    return not is_negative(name_or_code)
+
+
+def hedge_word(name_or_code) -> str:
+    """Русское слово-оговорка для озвучки ответа (пусто для must).
+
+    Принимает имя модальности или её два бита.
+    """
+    if isinstance(name_or_code, str):
+        name = name_or_code.strip() or "must"
+        if name not in MODALITY_BITS:
+            name = "must"
+    else:
+        name = modality_name(int(name_or_code))
+    return {
+        "must": "",
+        "may": "может",
+        "probably_not": "обычно не",
+        "not": "не",
+    }[name]

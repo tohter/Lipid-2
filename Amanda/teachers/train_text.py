@@ -1236,7 +1236,28 @@ class TextTeacher:
         return first_noun
 
     def _pass2(self, sent: str, stats: dict) -> None:
-        """Разбирает одно предложение/клаузу в связи (Проход 2)."""
+        """Разбирает одно предложение/клаузу в связи (Проход 2).
+
+        Модальность и образ/чужое мнение определяются здесь и действуют на
+        всю клаузу:
+          - клауза с маркером образа/мнения («будто», «казалось», «был
+            уверен») — НЕ источник знания: связи не пишутся (только слова
+            выучены в Проходе 1).
+          - модальные маркеры («может», «иногда», «редко») понижают
+            уверенность ребра: may / probably_not.
+        """
+        if link_verbs.is_hedged(sent):
+            # образ/чужое мнение — не источник знания: связей нет.
+            # модальность сбрасываем, чтобы не утекла в следующую клаузу
+            self._cur_modality = "must"
+            self.writer.cur_modality = "must"
+            stats["skipped_hedge"] = stats.get("skipped_hedge", 0) + 1
+            return
+        self._cur_modality = link_verbs.detect_modality(sent)
+        # одна точка правды: все прямые add_synapse тоже получат модальность
+        self.writer.cur_modality = self._cur_modality
+        stats["modality_" + self._cur_modality] = \
+            stats.get("modality_" + self._cur_modality, 0) + 1
         # «X использует A,B,C, чтобы создавать D» (ищем по всему предложению)
         utm = self._analyze_use_to_make(sent)
         if utm:
@@ -1521,14 +1542,17 @@ class TextTeacher:
         подлежащее, obj — объект в нужном падеже. Синапс всегда идёт
         «subj -[REL]-> obj» (как в ir.REL: DEPENDS_ON = «X ЗАВИСИТ ОТ Y»).
         Параметр direction оставлен для совместимости сигнатуры.
+
+        Модальность берётся из текущей клаузы (self._cur_modality): учитель
+        выставляет её в _pass2 перед разбором единицы текста.
         """
         a, b = self._id_of(src), self._id_of(dst)
         if not a or not b or a == b:
             return
         if _lemma(src) in _SERVICE or _lemma(dst) in _SERVICE:
             return
-        self.writer.add_synapse(a, b, rel, weight)
-
+        self.writer.add_synapse(a, b, rel, weight,
+                                modality=getattr(self, "_cur_modality", "must"))
 
 def train_text_file(path: str, writer: AmandaWriter = None) -> dict:
     """Тренирует учителя на текстовом файле (Python-модуль с TRAIN_TEXT)."""

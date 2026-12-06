@@ -375,13 +375,14 @@ def _action_objects(ctx: BaseContext, graph: Graph, action_id: int) -> list:
     return out
 
 
-def _agents_of_action(ctx: BaseContext, graph: Graph, action_id: int) -> list:
-    """Кто умеет действие: сущности с REL_CAN_DO на действие (прямо или через
-    владельца способности по IS_A). Имена рёбер из ir.REL, не литералы."""
+def _agents_with_modality(ctx: BaseContext, graph: Graph, action_id: int) -> list:
+    """Кто умеет действие (лемма, модальность ребра REL_CAN_DO).
+
+    Модальность — свойство ребра, а не типа, поэтому возвращаем парой.
+    """
     if not action_id:
         return []
-    CAN = REL["REL_CAN_DO"]
-    agents = []
+    out = []
     for lem, meta in ctx.base["entities"].items():
         if not (isinstance(meta, dict) and meta.get("id")):
             continue
@@ -389,8 +390,51 @@ def _agents_of_action(ctx: BaseContext, graph: Graph, action_id: int) -> list:
         if eid == action_id:  # действие не бывает само своим агентом
             continue
         if _can_do(graph, eid, action_id):
-            agents.append(lem)
-    return agents
+            out.append((lem, _edge_modality(ctx, eid, action_id, "REL_CAN_DO")))
+    return out
+
+
+def _action_object_modality(ctx: BaseContext, graph: Graph, action_id: int,
+                            obj_id: int) -> str:
+    """Модальность ребра действие -> объект (самое слабое из подходящих)."""
+    mod = "must"
+    ISA = REL["IS_A"]
+    targets = {obj_id}
+    queue = [obj_id]
+    while queue:
+        cur = queue.pop()
+        for tgt, rel, _l, _w in graph.synapses_of(cur):
+            if rel == ISA and tgt not in targets:
+                targets.add(tgt)
+                queue.append(tgt)
+    seen = False
+    for t in targets:
+        m = _edge_modality(ctx, action_id, t, "OBJECT_OF")
+        mod = _weaker_modality(mod, m)
+        if m != "must":
+            seen = True
+    return mod if seen else "must"
+
+
+def _weaker_modality(a: str, b: str) -> str:
+    """Самая слабая из двух модальностей (must сильнее may сильнее probably_not)."""
+    from engine.relations import modality_code
+    order = {"must": 3, "may": 2, "probably_not": 1, "not": 0}
+    a = a or "must"
+    b = b or "must"
+    return a if order.get(a, 3) <= order.get(b, 3) else b
+
+
+def _edge_modality(ctx, src_id: int, tgt_id: int, rel: str) -> str:
+    """Модальность конкретного ребра (must по умолчанию).
+
+    Модальность — свойство ребра, а не типа отношения (см. engine/relations.py).
+    В 7-байтный синапс графа она не влезает, поэтому компилятор кладёт её
+    в meta картой «src:tgt:REL» -> mod.
+    """
+    table = ctx.base.get("edge_modality") or {}
+    key = "%s:%s:%s" % (int(src_id), int(tgt_id), (rel or "").upper())
+    return table.get(key) or "must"
 
 
 def _question_link_rel(low: str):
@@ -590,21 +634,28 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
         for target_id in candidates:
             target_lem = ctx.label(target_id) or ""
             sources = []
+            src_mod = "must"
             for lem, meta in ctx.base["entities"].items():
                 if not (isinstance(meta, dict) and meta.get("id")):
                     continue
                 eid = int(meta["id"])
                 if eid == target_id:
                     continue
+                hit = False
                 for tgt, rel, _l, _w in graph.synapses_of(eid):
                     if rel == target_code and tgt == target_id:
                         if lem not in sources:
                             sources.append(lem)
+                        hit = True
                         break
+                if hit:
+                    # модальность: самое слабое звено (may слабее must)
+                    src_mod = _weaker_modality(
+                        src_mod, _edge_modality(ctx, eid, target_id, link_rel))
             if sources:
                 return {"type": "encyclopedic", "sub": "agent",
                         "who": sources[0], "what": target_lem, "verb": "",
-                        "list": sources}
+                        "list": sources, "modality": src_mod}
         # нет источников-связок -> обычный путь (агент действия над объектом)
 
     # (3) «что/кто + конкретный глагол + объект?» -> агент действия над объектом
@@ -623,19 +674,26 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
         for obj_id in candidates:
             obj_lem = ctx.label(obj_id) or ""
             agents = []
+            agent_mods = {}
             for lem, meta in ctx.base["entities"].items():
                 if not (isinstance(meta, dict) and meta.get("id")):
                     continue
                 aid = int(meta["id"])
                 if not aid or not _action_hits_object(graph, aid, obj_id):
                     continue
-                for ag in _agents_of_action(ctx, graph, aid):
+                obj_mod = _action_object_modality(ctx, graph, aid, obj_id)
+                for ag, ag_mod in _agents_with_modality(ctx, graph, aid):
+                    mod = _weaker_modality(ag_mod, obj_mod)
                     if ag not in agents:
                         agents.append(ag)
+                        agent_mods[ag] = mod
+                    else:
+                        agent_mods[ag] = _weaker_modality(agent_mods[ag], mod)
             if agents:
                 return {"type": "encyclopedic", "sub": "agent",
                         "who": agents[0], "what": obj_lem, "verb": "",
-                        "list": agents}
+                        "list": agents,
+                        "modality": agent_mods.get(agents[0], "must")}
         return None
 
     return None

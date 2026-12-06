@@ -366,6 +366,115 @@ class FramesTable:
 TABLE = FramesTable()
 
 
+# ── МОДАЛЬНЫЕ МАРКЕРЫ ─────────────────────────────────────────────
+# Модальность — не тип связи, а степень уверенности ребра (см.
+# engine/relations.py). Здесь — только ГРАММАТИКА: слова-маркеры,
+# которые меняют статус уже найденной связи. Никаких предметных слов.
+#
+# Классы маркеров (разные по смыслу и НЕ сваливается в одно):
+#   may          — возможность: «может», «иногда», «бывает», «способен»
+#   probably_not — обычно нет: «обычно не», «редко», «как правило не»
+#   not          — явное отрицание (отдельный класс, см. engine/negation)
+#   hedge        — не-фактивность: чужое мнение и образ. Ребро
+#                  понижается до may (или не пишется, см. учителя).
+
+MODAL_MAY = {
+    "может", "могут", "могу", "мочь", "можешь",
+    "иногда", "бывает", "бывают", "случается", "случаются",
+    "способен", "способна", "способно", "способны",
+    "возможно", "вероятно", "наверное", "порой",
+}
+
+MODAL_PROBABLY_NOT = {
+    "редко", "изредка",
+}
+
+# Служебные маркеры образа/чужого мнения: НЕ создают связь
+# обобщения; ребро из такой клаузы в базу не пишется.
+HEDGE_MARKERS = {
+    "будто", "словно", "якобы",
+    "как_будто", "как_если_бы",
+    "казалось", "казался", "казалась", "казались",
+    "кажется",
+    "подумал", "подумала", "подумали", "думал", "думала", "думали",
+    "верил", "верила", "верили", "верит",
+    "мечтал", "мечтала", "мечтали",
+}
+
+# Не-фактивные обороты, состоящие из двух слов: «был уверен» ≠ «знал».
+# Проверяются по паре соседних слов (с учётом расстояния не более 1).
+HEDGE_BIGRAMS = {
+    ("был", "уверен"), ("была", "уверена"), ("были", "уверены"),
+    ("был", "уверена"), ("была", "уверен"),
+    ("был", "убеждён"), ("была", "убеждена"),
+    ("было", "видно"), ("похоже", "что"),
+}
+
+# Сравнительная группа: связь ВНУТРИ неё не пишется
+# («слова были как нож» — не IS_A; «сердце разбилось на осколки» — не HAS_PART)
+COMPARISON_MARKERS = {"как", "словно", "будто", "точно", "вроде"}
+
+
+def lower_words(text: str) -> List[str]:
+    """Слова строки в нижнем регистре (грубая нарезка, без морфологии)."""
+    return [w.lower() for w in re.findall(r"[а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)?",
+                                          text or "")]
+
+
+def detect_modality(low_or_tokens) -> str:
+    """Определить модальность клаузы по словам-маркерам.
+
+    Принимает строку или список токенов (лемм/слов). Возвращает имя
+    модальности: must / may / probably_not / not (см. engine/relations).
+    По умолчанию — must.
+    """
+    if isinstance(low_or_tokens, str):
+        words = lower_words(low_or_tokens)
+    else:
+        words = [str(w).lower() for w in (low_or_tokens or [])]
+    if not words:
+        return "must"
+    joined = " ".join(words)
+    # «обычно не» / «как правило не» — могут быть разделены словами:
+    # «обычно музыка не вызывает…» -> probably_not
+    if (("обычно" in words or "редко" in words or "изредка" in words)
+            and "не" in words):
+        return "probably_not"
+    if "как правило" in joined and "не" in words:
+        return "probably_not"
+    if any(w in MODAL_PROBABLY_NOT for w in words):
+        return "probably_not"
+    if any(w in MODAL_MAY for w in words):
+        return "may"
+    if is_hedged(words):
+        return "may"
+    return "must"
+
+
+def is_hedged(low_or_tokens) -> bool:
+    """Есть ли в клаузе маркер образа/чужого мнения (связь не пишем)."""
+    if isinstance(low_or_tokens, str):
+        words = lower_words(low_or_tokens)
+    else:
+        words = [str(w).lower() for w in (low_or_tokens or [])]
+    joined = " ".join(words)
+    if "как будто" in joined or "как если бы" in joined:
+        return True
+    if any(w in HEDGE_MARKERS for w in words):
+        return True
+    return any((words[i], words[i + 1]) in HEDGE_BIGRAMS
+               for i in range(len(words) - 1))
+
+
+def has_comparison(low_or_tokens) -> bool:
+    """Есть ли сравнительный оборот (внутри него связь не пишется)."""
+    if isinstance(low_or_tokens, str):
+        words = lower_words(low_or_tokens)
+    else:
+        words = [str(w).lower() for w in (low_or_tokens or [])]
+    return any(w in COMPARISON_MARKERS for w in words)
+
+
 # ── Функции для совместимости со старым link_verbs.py ─────────────────
 
 def is_link_verb(lemma: str) -> bool:

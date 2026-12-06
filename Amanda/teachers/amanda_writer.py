@@ -225,15 +225,32 @@ class AmandaWriter:
         return card
 
     def add_synapse(self, source: int, target: int, rel: str,
-                    weight: int = 255) -> None:
-        """Добавляет связь в черновик (IS_A, REL_CAN_DO, CAUSES...). Дедуп."""
+                    weight: int = 255, modality: str = "must") -> None:
+        """Добавляет связь в черновик (IS_A, REL_CAN_DO, CAUSES...). Дедуп.
+
+        modality — степень уверенности ребра: must/may/probably_not/not
+        (см. engine/relations.py). must НЕ пишется в базу (00 = по умолчанию),
+        чтобы не раздувать файл: отсутствие поля = must.
+
+        Если вызывающий не передал modality явно, берётся текущая
+        модальность учителя (cur_modality) — одна точка правды для всех
+        мест, где пишутся связи.
+        """
+        if modality == "must" and getattr(self, "cur_modality", None):
+            modality = self.cur_modality
         for s in self.draft["synapses"]:
             if (int(s.get("source")) == int(source)
                     and int(s.get("target")) == int(target)
                     and s.get("rel") == rel):
+                # дедуп: если уже есть, но старая модальность слабее — повышаем
+                old = s.get("modality") or "must"
+                if old != modality and modality == "must":
+                    s.pop("modality", None)
                 return  # уже есть
-        self.draft["synapses"].append({
-            "source": source, "target": target, "rel": rel, "weight": weight})
+        syn = {"source": source, "target": target, "rel": rel, "weight": weight}
+        if modality and modality != "must":
+            syn["modality"] = modality
+        self.draft["synapses"].append(syn)
 
 
     def save(self) -> str:
@@ -361,11 +378,29 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
         src, tgt = int(syn.get("source")), int(syn.get("target"))
         rel = syn.get("rel")
         if src in base_ids and tgt in base_ids and (src, tgt, rel) not in base_rel:
-            base["synapses"].append({
+            new_syn = {
                 "source": src, "target": tgt, "rel": rel,
-                "weight": syn.get("weight", 255)})
+                "weight": syn.get("weight", 255)}
+            # модальность переносим только если она не must (must — по умолчанию)
+            mod = syn.get("modality")
+            if mod and mod != "must":
+                new_syn["modality"] = mod
+            base["synapses"].append(new_syn)
             stats["synapses_added"] += 1
         else:
+            # ребро уже есть: усиливаем модальность, если новое увереннее
+            # (may -> must повышает доверие; must никогда не понижается)
+            if (src, tgt, rel) in base_rel:
+                for s in base["synapses"]:
+                    if (int(s.get("source")) == src
+                            and int(s.get("target")) == tgt
+                            and s.get("rel") == rel):
+                        old = s.get("modality") or "must"
+                        new = syn.get("modality") or "must"
+                        if old != new and new == "must":
+                            s.pop("modality", None)
+                            stats["modality_promoted"] = stats.get("modality_promoted", 0) + 1
+                        break
             stats["synapses_skipped"] += 1
 
     if not dry_run:

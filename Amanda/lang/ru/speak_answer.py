@@ -359,6 +359,10 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
     if struct.get("type") == "encyclopedic":
         sub = struct.get("sub", "")
         items = struct.get("list") or []
+        # модальность ребра: must/ may / probably_not / not -> оговорка в ответе
+        mod = struct.get("modality") or "must"
+        hedge = {"must": "", "may": "может ",
+                 "probably_not": "обычно не ", "not": "не "}.get(mod, "")
         # (а) «что делает X?» — перечисляем действия и их объекты
         if sub == "does":
             parts = []
@@ -376,7 +380,7 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
         if sub == "agent":
             wl = _pick_name(items[0], entities) if items else ""
             if wl:
-                return f"{wl}."
+                return f"{hedge}{wl}." if hedge else f"{wl}."
             return "Данных нет."
         # (в) «из чего создаётся Y?» — перечисляем ингредиенты
         if sub == "from_what":

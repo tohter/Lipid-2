@@ -122,6 +122,15 @@ def compile_to_binary(data: Dict) -> bytes:
     out += pool_bytes
 
     # метаданные: карточки сущностей + ящики (всё, что нужно движку, кроме графа)
+    # модальность рёбер: свойство ребра, в 7-байтный синапс не влезает,
+    # поэтому храним картой «src:tgt:REL» -> mod. Пустая = все must.
+    modality_map = {}
+    for syn in synapses:
+        mod = syn.get("modality")
+        if mod and mod != "must":
+            key = "%s:%s:%s" % (syn.get("source"), syn.get("target"),
+                                str(syn.get("rel", "")).upper())
+            modality_map[key] = mod
     meta = {
         "entities": {
             lem: meta
@@ -132,6 +141,8 @@ def compile_to_binary(data: Dict) -> bytes:
         "triggers": data.get("triggers", []),
         "publicity": data.get("publicity", {}),
     }
+    if modality_map:
+        meta["edge_modality"] = modality_map
     meta_bytes = json.dumps(meta, ensure_ascii=False).encode("utf-8")
     out += struct.pack("<I", len(meta_bytes))
     out += meta_bytes
