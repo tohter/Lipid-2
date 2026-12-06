@@ -9,7 +9,7 @@
 Строка таблицы:
   - pattern: шаблон или глагол (лемма)
   - rel: отношение из реестра (HAS_PART, CAUSES, и т.д.)
-  - obj_case: падеж объекта (accs, datv, gent, inst, loct)
+  - obj_case: падеж объекта (accs, datv, gent, ablt, loct)
   - direction: направление (src->dst, dst<-src, trf, enum)
   - enum: признак «перечисление» (True/False)
   - priority: приоритет (больше = выше)
@@ -186,7 +186,7 @@ class FramesTable:
         # «наследовать», «относиться», «являться» → IS_A
         # («относиться к + дат», «являться + твор» — падежи объекта как в link_verbs)
         for verb, case in (("наследовать", "accs"), ("относиться", "datv"),
-                           ("являться", "inst"), ("представлять", "accs")):
+                           ("являться", "ablt"), ("представлять", "accs")):
             self._add(Frame(
                 pattern=verb,
                 rel="IS_A",
@@ -233,6 +233,55 @@ class FramesTable:
             frame_type=FrameType.DEPENDS,
             description="«X зависит от Y» → X DEPENDS_ON Y"
         ))
+
+        # ── НАУЧНЫЙ СТИЛЬ: глаголы корреляции/проявления/следования ────
+        # Научные тексты связывают явления не только через «влияет/вызывает»,
+        # но и через «способствует», «коррелирует с», «проявляется в»,
+        # «связан/сопряжён с». Это ОБЩИЕ русские глаголы научного регистра,
+        # не слова конкретной предметной области.
+        #
+        # «X способствует Y» (дат.) — Y следует за X / X ведёт к Y → CAUSES.
+        for verb in ("способствовать", "содействовать"):
+            self._add(Frame(
+                pattern=verb,
+                rel="CAUSES",
+                obj_case="datv",
+                direction="src->dst",
+                frame_type=FrameType.CAUSAL,
+                description=f"«{verb} чему» → CAUSES"
+            ))
+
+        # «X коррелирует с Y» / «связан с Y» (твор.) → DEPENDS_ON
+        # (явление сопутствует фактору; не утверждаем причинность).
+        for verb in ("коррелировать", "связывать", "связать"):
+            self._add(Frame(
+                pattern=verb,
+                rel="DEPENDS_ON",
+                obj_case="ablt",
+                direction="dst<-src",
+                frame_type=FrameType.DEPENDS,
+                description=f"«{verb} с чем» → DEPENDS_ON"
+            ))
+
+        # «X проявляется в Y» (предл.) → HAS_PROPERTY (свойство/признак Y)
+        self._add(Frame(
+            pattern="проявляться",
+            rel="HAS_PROPERTY",
+            obj_case="loct",
+            direction="dst<-src",
+            frame_type=FrameType.LOCATION,
+            description="«X проявляется в Y» → HAS_PROPERTY"
+        ))
+
+        # «X характеризуется Y» (твор.) → HAS_PROPERTY
+        self._add(Frame(
+            pattern="характеризоваться",
+            rel="HAS_PROPERTY",
+            obj_case="ablt",
+            direction="dst<-src",
+            frame_type=FrameType.DEFINITION,
+            description="«X характеризуется Y» → HAS_PROPERTY"
+        )) 
         
         # ── МАТЕРИАЛ (НОВОЕ!) ─────────────────────────────────────────
         # «создаваться из», «образоваться из», «получаться из» → MADE_FROM

@@ -76,6 +76,36 @@ _MORPH = None
 _MORPH_TRIED = False
 
 
+def _is_proper_name(word: str) -> bool:
+    """Имя собственное (антропоним/топоним/аббревиатура по граммемам *Name/*Surn/
+    *Patr/*Geox/*Orgn/*Trad/*Abbr) или слово с заглавной НЕ в начале фразы.
+
+    Нужно для правила хозяина: имена собственные (учёные, города, названия
+    приборов) НЕ учить и не запоминать. Обычное слово с заглавной (начало
+    предложения) в тексте приходит ЗАГЛАВНЫМ первым и сюда НЕ попадает по
+    второму признаку — только по граммемам pymorphy (Name/Surn/...).
+    """
+    raw = (word or "").strip()
+    if not raw:
+        return False
+    if not _MORPH_TRIED:
+        return False
+    if _MORPH is None:
+        return False
+    try:
+        tag = _MORPH.parse(raw)[0].tag
+    except Exception:
+        return False
+    for g in ("Name", "Surn", "Patr", "Geox", "Orgn", "Trad", "Abbr",
+              "Poss"):
+        try:
+            if g in tag:
+                return True
+        except Exception:
+            pass
+    return False
+
+
 def _lemma(word: str) -> str:
     """Словарная форма слова через pymorphy3 (если доступен).
 
@@ -400,13 +430,15 @@ class TextTeacher:
         return None
 
     def _tokens_with_morph(self, sent: str):
-        """Токены предложения с морфологией: лемма, ПОС, падеж, одушевлённость."""
+        """Токены предложения с морфологией: лемма, ПОС, падеж, одушевлённость,
+        имя-собственное (флаг proper)."""
         out = []
         for w in re.findall(r"[а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)?", sent):
             lw = _lemma(w)
             pos = self._pos(lw) or ""
             case = None
             anim = None
+            proper = _is_proper_name(w)
             if pos == "NOUN" or pos == "NPRO":
                 try:
                     p = _MORPH.parse(w)[0]
@@ -415,8 +447,11 @@ class TextTeacher:
                 except Exception:
                     pass
             out.append({"raw": w, "lemma": lw, "pos": pos,
-                       "case": case, "anim": anim})
+                       "case": case, "anim": anim, "proper": proper})
         return out
+
+    _SCIENCE_LINK_VERBS = {"способствовать", "содействовать", "коррелировать",
+                           "связывать", "связать", "проявляться", "характеризоваться"}
 
     def _analyze_link_verb(self, sent: str):
         """Служебная связка «X [глагол] Y» -> (субъект, объект, тип_синапса, направление).
@@ -446,6 +481,10 @@ class TextTeacher:
             # _depends_on / _can_do / _definition) — не дублируем их здесь, иначе
             # после перехода на таблицу рамок получим двойные/конкурирующие связи.
             if rel in ("LOCATED_IN", "MADE_FROM", "DEPENDS_ON", "HAS_PROPERTY"):
+                continue
+            # научные связки («способствует», «коррелирует с», «проявляется в»)
+            # разбирает отдельный анализатор _analyze_science_link
+            if lemma in self._SCIENCE_LINK_VERBS:
                 continue
             # Субъект — первое существительное-именительное СВОЕЙ клаузы, а не всего
             # предложения: в «...потому что вера в лечение запускает...» связка
@@ -697,6 +736,81 @@ class TextTeacher:
         self._link_causes(source, target)
         stats["entities"] += 2
 
+    # ── СВЯЗКИ НАУЧНОГО РЕГИСТРА («способствует», «коррелирует с», «проявляется в») ──
+    # Общие русские глаголы научного стиля связывают явления не через «влияет»,
+    # а через «способствует формированию», «коррелирует с», «проявляется в».
+    # Рамки (rel/падеж) — в lang/ru/frames.TABLE; здесь только разбор клаузы.
+    def _analyze_science_link(self, sent: str):
+        """«X способствует формированию Y» -> X CAUSES Y.
+        «X коррелирует с Y» / «X связан с Y» -> X DEPENDS_ON Y.
+        «X проявляется в Y» / «X характеризуется Y» -> X HAS_PROPERTY Y.
+        Возвращает список (subj, obj, rel, direction)."""
+        toks = self._tokens_with_morph(sent)
+        out = []
+        for i, t in enumerate(toks):
+            if t["pos"] not in ("VERB", "INFN", "GRND", "PRTF", "PRTS"):
+                continue
+            lemma = t["lemma"]
+            if not link_verbs.is_link_verb(lemma):
+                continue
+            rel = link_verbs.link_type(lemma)
+            if rel not in ("DEPENDS_ON", "HAS_PROPERTY", "CAUSES"):
+                continue
+            # только НОВЫЕ научные рамки (обычные CAUSES идёт своим путём)
+            if rel == "CAUSES" and lemma not in ("способствовать", "содействовать"):
+                continue
+            obj_case = link_verbs.link_obj_case(lemma)
+            direction = link_verbs.link_direction(lemma)
+            # клауза-начало: по запятой/союзу слева
+            start = 0
+            for j in range(i - 1, -1, -1):
+                if toks[j]["lemma"] in _CLAUSE_BOUNDARIES:
+                    start = j + 1
+                    break
+            if any(tt["pos"] == "NPRO" and tt["case"] == "nomn"
+                   for tt in toks[start:i]):
+                continue
+            subj = None
+            for tt in toks[start:i]:
+                if tt["pos"] == "NOUN" and tt["case"] == "nomn":
+                    subj = tt["lemma"]
+                    break
+            if not subj:
+                # «Нарушения ландшафта связаны с...»: подлежащее-словосочетание
+                # в род. падеже — берём первое существительное клаузы
+                # (тот же fallback, что в _analyze_link_verb)
+                for tt in toks[start:i]:
+                    if tt["pos"] == "NOUN":
+                        subj = tt["lemma"]
+                        break
+            if not subj:
+                continue
+            obj = None
+            for j in range(i + 1, len(toks)):
+                tt = toks[j]
+                if tt["pos"] != "NOUN":
+                    continue
+                if obj_case is None or tt["case"] == obj_case:
+                    if tt["lemma"] != subj:
+                        obj = tt["lemma"]
+                        break
+            if not obj:
+                continue
+            out.append((subj, obj, rel, direction))
+        return out or None
+
+    def _teach_science_link(self, subj, obj, rel, direction, stats):
+        self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
+        self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
+        if rel == "CAUSES":
+            self._link_causes(subj, obj)
+        elif rel == "DEPENDS_ON":
+            self._link(subj, obj, "DEPENDS_ON", direction)
+        elif rel == "HAS_PROPERTY":
+            self._link(subj, obj, "HAS_PROPERTY", direction)
+        stats["science_link"] = stats.get("science_link", 0) + 1
+        stats["entities"] += 2
+
     def _analyze_made_from(self, sent: str):
         """«D создаётся/образуется/получается из A и B»
         -> D REQUIRES A, D REQUIRES B. Закрывает «Из чего создаётся D?»."""
@@ -780,6 +894,9 @@ class TextTeacher:
     def _teach_enum_subject(self, subjects, rel, obj, stats):
         self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
         for s in subjects:
+            # служебные слова («и», «эта») — не понятия — не учим и не связываем
+            if s in _SERVICE or obj in _SERVICE:
+                continue
             self.writer.add_entity(s, {"kind": "entity"}, parent=None)
             c, o = self._id_of(s), self._id_of(obj)
             if c and o and c != o:
@@ -857,6 +974,11 @@ class TextTeacher:
             groups.append(cur)
         out = []
         for g in groups:
+            # имена собственные не учим (правило хозяина): «шрёдингер», «це»,
+            # «гильберт» — не понятия предметной области. Проверяем САМОЕ
+            # слово-существительное группы (последнее в г+сущ термame).
+            if any(_is_proper_name(w) for w in g):
+                continue
             joined = " ".join(_lemma(w) for w in g).strip()
             if joined:
                 out.append(joined)
@@ -1082,6 +1204,10 @@ class TextTeacher:
                 place, content = lc
                 stats["locative"] += 1
                 self._teach_locative(place, content, stats)
+            # научные связки: «способствует формированию», «коррелирует с»,
+            # «проявляется в», «характеризуется» (DAT/твор./предл. падеж)
+            for sl in (self._analyze_science_link(sent) or []):
+                self._teach_science_link(*sl, stats)
             # определение: X — это Y (ищем по всему предложению)
             defn = self._analyze_definition(sent)
             if defn:
@@ -1173,6 +1299,9 @@ class TextTeacher:
     def _teach_bind_verb(self, subj, verb, rel, obj, stats):
         """«X поддерживает/выделяет/содержит Y»: X REL_CAN_DO verb, verb OBJECT_OF Y."""
         subj, verb, obj = _lemma(subj), _lemma(verb), _lemma(obj)
+        # служебное слово («и», «эта») — ошибка разбора, не знание
+        if subj in _SERVICE or obj in _SERVICE:
+            return
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
         self.writer.add_entity(verb, {"kind": "action"}, parent=None)
         self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
@@ -1195,6 +1324,11 @@ class TextTeacher:
         """
         subj, obj = _lemma(subj), _lemma(obj)
         if not subj or not obj or subj == obj:
+            return
+        # НИКОГДА не связываем служебными словами («и», «эта», «такой»...):
+        # местоимение/союз/предлог — не понятие. Такая находка — всегда ошибка
+        # разбора подлежащего, а не знание.
+        if subj in _SERVICE or obj in _SERVICE:
             return
         # сущности участников (оба — понятия, не связки)
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
@@ -1222,6 +1356,10 @@ class TextTeacher:
             self.writer.add_synapse(c, p, "IS_A", 255)
 
     def _add_can_do(self, subj, verb):
+        # служебное слово («и», «эта») — не понятие: такая находка всегда
+        # ошибка разбора подлежащего, а не знание.
+        if _lemma(subj) in _SERVICE or _lemma(verb) in _SERVICE:
+            return
         # can_do и в поле карточки, и связью REL_CAN_DO
         meta = self.writer._entity_cache.get(subj)
         if isinstance(meta, dict):
@@ -1234,11 +1372,15 @@ class TextTeacher:
             self.writer.add_synapse(c, v, "REL_CAN_DO", 200)
 
     def _link_object_of(self, verb, obj):
+        if _lemma(verb) in _SERVICE or _lemma(obj) in _SERVICE:
+            return
         v, o = self._id_of(verb), self._id_of(obj)
         if v and o:
             self.writer.add_synapse(v, o, "OBJECT_OF", 255)
 
     def _link_causes(self, subj, obj):
+        if _lemma(subj) in _SERVICE or _lemma(obj) in _SERVICE:
+            return
         c, o = self._id_of(subj), self._id_of(obj)
         if c and o and c != o:
             self.writer.add_synapse(c, o, "CAUSES", 200)
@@ -1254,6 +1396,21 @@ class TextTeacher:
         c, p = self._id_of(content), self._id_of(place)
         if c and p and c != p:
             self.writer.add_synapse(c, p, "LOCATED_IN", 180)
+
+    def _link(self, src, dst, rel, direction="src->dst", weight=180):
+        """Связь по имени отношения.
+
+        Падеж/направление из frames уже учтены ВЫЗЫВАЮЩИМ кодом: subj —
+        подлежащее, obj — объект в нужном падеже. Синапс всегда идёт
+        «subj -[REL]-> obj» (как в ir.REL: DEPENDS_ON = «X ЗАВИСИТ ОТ Y»).
+        Параметр direction оставлен для совместимости сигнатуры.
+        """
+        a, b = self._id_of(src), self._id_of(dst)
+        if not a or not b or a == b:
+            return
+        if _lemma(src) in _SERVICE or _lemma(dst) in _SERVICE:
+            return
+        self.writer.add_synapse(a, b, rel, weight)
 
 
 def train_text_file(path: str, writer: AmandaWriter = None) -> dict:

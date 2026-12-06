@@ -175,12 +175,24 @@ class TestLinkVerbsParity(unittest.TestCase):
     # намеренный структурный перенос: REQUIRES -> HAS_PART
     STRUCTURAL = {"состоять", "содержать", "включать", "входить"}
 
+    # СТАРЫЙ link_verbs писал творительный падеж как "inst" — это НЕ валидная
+    # граммема pymorphy3 (там CPcase — "ablt"). frames пишет верное "ablt".
+    # Сам старый код на фразе с творительным упал бы; равенство проверяем
+    # после нормализации падежа к одной системе имён, чтобы тест не требовал
+    # тащить в живой frames неработающую граммему.
+    _CASE_ALIAS = {"inst": "ablt"}
+
+    @classmethod
+    def _norm_case(cls, c):
+        return cls._CASE_ALIAS.get(c, c)
+
     def test_case_and_direction_match(self):
         from lang.ru import link_verbs as lv
         for verb in lv.LINK_VERBS:
             self.assertTrue(is_link_verb(verb),
                             f"Связка «{verb}» есть в link_verbs, но нет в frames")
-            self.assertEqual(link_obj_case(verb), lv.link_obj_case(verb),
+            self.assertEqual(self._norm_case(link_obj_case(verb)),
+                             self._norm_case(lv.link_obj_case(verb)),
                              f"«{verb}»: падеж объекта расходится")
             self.assertEqual(link_direction(verb), lv.link_direction(verb),
                              f"«{verb}»: направление расходится")
