@@ -1122,8 +1122,10 @@ class TextTeacher:
                     desc = rw["description"]
                 if not desc:
                     desc = lexicon.wiktionary_description(concept)
-                if not desc:
-                    desc = (ctx_map.get(concept) or "")[:220]
+                # НЕ берём предложение-цитату из текста как описание:
+                # «гистон — это N-концевые хвосты гистонов...» — тавтология,
+                # а не определение. Нет словарного описания — пусть будет
+                # честное «нет данных».
             synonyms = (rw or {}).get("synonyms") or []
             fields = {"kind": "entity"}
             if desc:

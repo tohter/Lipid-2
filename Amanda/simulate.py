@@ -295,9 +295,9 @@ def _definition_or_capability_answer(qtext: str, question_ir: Optional[dict],
             if int(meta.get("id") or 0) == eid and meta.get("description"):
                 return {"type": "definition", "who": lem,
                         "about": meta["description"]}
-        # нет description -> честный отказ: не знаем определения
-        return {"type": "definition", "who": ctx.label(eid) or "",
-                "about": ""}
+        # нет description -> честный отказ: не знаем определения.
+        # None -> движок скажет «не знаю», а не пустое «X — это .»
+        return None
 
     # (2) IS_A: «X — это Y?» два участника
     if isa_q and len(mentions) == 2 and not verb_pos:
@@ -522,6 +522,30 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
                 return {"type": "encyclopedic", "sub": "depends",
                         "who": ctx.label(cand_id) or "", "what": "",
                         "verb": "", "list": factors}
+        return None
+
+    # (1.6) «что связано с X?» / «что зависит от X?» -> источники DEPENDS_ON->X.
+    # Здесь вопрос об источниках зависимости, а не о факторах X.
+    if low.startswith("что связано") or low.startswith("что связ") \
+            or low.startswith("что зависит") or low.startswith("кто связан"):
+        DEP = REL["DEPENDS_ON"]
+        for cand_id in (int(m["id"]) for m in mentions):
+            related = []
+            for lem, meta in ctx.base["entities"].items():
+                if not (isinstance(meta, dict) and meta.get("id")):
+                    continue
+                eid = int(meta["id"])
+                if eid == cand_id:
+                    continue
+                for tgt, rel, _l, _w in graph.synapses_of(eid):
+                    if rel == DEP and tgt == cand_id:
+                        if lem not in related:
+                            related.append(lem)
+                        break
+            if related:
+                return {"type": "encyclopedic", "sub": "agent",
+                        "who": related[0], "what": ctx.label(cand_id) or "",
+                        "verb": "", "list": related}
         return None
 
     # (2) «что делает X?» -> действия X (REL_CAN_DO) и их объекты
