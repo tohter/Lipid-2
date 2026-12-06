@@ -58,7 +58,8 @@ _INTENSIFIERS = {"очень", "самый", "весьма", "крайне", "с
 
 # границы клаузы (запятая или подчинительный союз) — для локального поиска
 # субъекта связки, не лопатя весь текст (правило хозяина).
-_CLAUSE_BOUNDARIES = {",", "что", "чтобы", "потому", "так", "поскольку",
+_CLAUSE_BOUNDARIES = {",", "что", "чтобы", "потому", "поэтому", "оттого",
+                      "так", "поскольку",
                       "который", "которая", "которое", "которые", "если",
                       "когда", "где", "как"}
 
@@ -473,12 +474,25 @@ class TextTeacher:
             return action, obj, subj
         return None
 
-    def _tokens_with_morph(self, sent: str):
+    def _tokens_with_morph(self, sent: str, keep_punct: bool = False):
         """Токены предложения с морфологией: лемма, ПОС, падеж, одушевлённость,
-        имя-собственное (флаг proper)."""
+        имя-собственное (флаг proper).
+
+        keep_punct=True сохраняет запятые/точки/тире как токены с pos=PUNCT —
+        нужно анализаторам связок, чтобы видеть границу клаузы и отличать
+        «деепричастие, подлежащее» от «деепричастие объект».
+        """
         out = []
-        for w in re.findall(r"[а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)?", sent):
+        pattern = r"[а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)?"
+        if keep_punct:
+            pattern += r"|[,.!?;:—–]"
+        for w in re.findall(pattern, sent):
             lw = _lemma(w)
+            if keep_punct and not re.match(r"[а-яёА-ЯЁ]", w):
+                out.append({"raw": w, "lemma": w, "pos": "PUNCT",
+                            "case": None, "cases": None, "anim": None,
+                            "proper": False})
+                continue
             pos = self._pos(lw) or ""
             case = None
             cases = None
@@ -499,6 +513,61 @@ class TextTeacher:
                        "case": case, "cases": cases, "anim": anim,
                        "proper": proper})
         return out
+
+    @staticmethod
+    def _is_gerund_token(tok) -> bool:
+        """Деепричастие ли это (по форме, а не по лемме).
+
+        pymorphy часто даёт деепричастию лемму инфинитива и POS=INFN
+        («дорисовывая» -> «дорисовывать»/INFN), поэтому смотрим окончание
+        исходной формы. Инфинитивы оканчиваются на -ть/-ти/-чь.
+        """
+        if tok["pos"] == "GRND":
+            return True
+        if tok["pos"] != "INFN":
+            return False
+        raw = tok["raw"].lower()
+        if raw.endswith(("ть", "ти", "чь")):
+            return False
+        return raw.endswith(("я", "в", "вши", "ши", "а", "учи", "чи"))
+
+    def _is_gerund_object(self, toks, start: int, idx: int) -> bool:
+        """Существительное — прямой объект деепричастного оборота?
+
+        «…дорисовывая яркие детали и стирая серость»: «детали» и «серость»
+        зависят от деепричастий, а не являются подлежащим главного глагола.
+        Деепричастие наследует подлежащее главной клаузы, поэтому его объект
+        нельзя делать источником причинной связи.
+        """
+        j = idx - 1
+        while j >= start and toks[j]["pos"].startswith(("ADJ", "ADV", "NUM")):
+            j -= 1
+        if j < start or not self._is_gerund_token(toks[j]):
+            return False
+        # между деепричастием и существительным не должно быть другого
+        # существительного: иначе это уже следующий участник клаузы
+        return not any(t["pos"] == "NOUN" for t in toks[j + 1:idx])
+
+    def _is_gerund_comma(self, toks, idx: int) -> bool:
+        """Запятая обрамляет деепричастный оборот, а не режет клаузу.
+
+        «Память, дорисовывая детали, вызывает…»: обе запятые принадлежат
+        обороту, подлежащее «Память» стоит до него и не должно отрезаться.
+        """
+        if idx < 0 or idx >= len(toks):
+            return False
+        if toks[idx]["pos"] != "PUNCT" or toks[idx]["raw"] != ",":
+            return False
+        n = idx + 1
+        while n < len(toks) and toks[n]["pos"] == "PUNCT":
+            n += 1
+        if n < len(toks) and self._is_gerund_token(toks[n]):
+            return True
+        p = idx - 1
+        while p >= 0 and toks[p]["pos"] == "PUNCT":
+            p -= 1
+        return (p >= 0 and toks[p]["pos"] == "NOUN"
+                and self._is_gerund_object(toks, 0, p))
 
     def _is_direction_object(self, toks, idx):
         """Объект введён предлогом «в/на» и стоит в винительном падеже —
@@ -536,7 +605,7 @@ class TextTeacher:
           - «происходит» — связка происхождения, только если есть предлог от/из;
           - «вызывает» с одушевлённым объектом (вин. падеж) — обычное действие.
         """
-        toks = self._tokens_with_morph(sent)
+        toks = self._tokens_with_morph(sent, keep_punct=True)
         for i, t in enumerate(toks):
             if t["pos"] not in ("VERB", "INFN", "GRND", "PRTF", "PRTS"):
                 continue
@@ -567,7 +636,8 @@ class TextTeacher:
             # Граница клаузы — запятая или подчинительный союз слева от глагола.
             start = 0
             for j in range(i - 1, -1, -1):
-                if toks[j]["lemma"] in _CLAUSE_BOUNDARIES:
+                if (toks[j]["lemma"] in _CLAUSE_BOUNDARIES
+                        and not self._is_gerund_comma(toks, j)):
                     start = j + 1
                     break
             # Анафора: если в клаузе перед глаголом есть местоимение-ПОДЛЕЖАЩЕЕ
@@ -579,20 +649,23 @@ class TextTeacher:
                    for tt in toks[start:i]):
                 continue
             subj = None
-            for tt in toks[start:i]:
-                if tt["pos"] == "NOUN" and tt["case"] == "nomn":
+            for k, tt in enumerate(toks[start:i], start):
+                if (tt["pos"] == "NOUN" and tt["case"] == "nomn"
+                        and not self._is_gerund_object(toks, start, k)):
                     subj = tt["lemma"]
                     break
             if not subj:
                 # несклоняемые/в начале предложения («плацебо»->gent): берём первое
-                # существительное клаузы как подлежащее
-                for tt in toks[start:i]:
-                    if tt["pos"] == "NOUN":
+                # существительное клаузы как подлежащее, но не объект деепричастия
+                for k, tt in enumerate(toks[start:i], start):
+                    if (tt["pos"] == "NOUN"
+                            and not self._is_gerund_object(toks, start, k)):
                         subj = tt["lemma"]
                         break
             if not subj:
-                for tt in toks:
-                    if tt["pos"] == "NOUN" and tt["case"] == "nomn":
+                for k, tt in enumerate(toks):
+                    if (tt["pos"] == "NOUN" and tt["case"] == "nomn"
+                            and not self._is_gerund_object(toks, 0, k)):
                         subj = tt["lemma"]
                         break
             # объект — для превращения «X превращает A в B» цель = сущ. после предлога
@@ -845,7 +918,7 @@ class TextTeacher:
         «X коррелирует с Y» / «X связан с Y» -> X DEPENDS_ON Y.
         «X проявляется в Y» / «X характеризуется Y» -> X HAS_PROPERTY Y.
         Возвращает список (subj, obj, rel, direction)."""
-        toks = self._tokens_with_morph(sent)
+        toks = self._tokens_with_morph(sent, keep_punct=True)
         out = []
         for i, t in enumerate(toks):
             if t["pos"] not in ("VERB", "INFN", "GRND", "PRTF", "PRTS"):
@@ -864,23 +937,26 @@ class TextTeacher:
             # клауза-начало: по запятой/союзу слева
             start = 0
             for j in range(i - 1, -1, -1):
-                if toks[j]["lemma"] in _CLAUSE_BOUNDARIES:
+                if (toks[j]["lemma"] in _CLAUSE_BOUNDARIES
+                        and not self._is_gerund_comma(toks, j)):
                     start = j + 1
                     break
             if any(tt["pos"] == "NPRO" and tt["case"] == "nomn"
                    for tt in toks[start:i]):
                 continue
             subj = None
-            for tt in toks[start:i]:
-                if tt["pos"] == "NOUN" and tt["case"] == "nomn":
+            for k, tt in enumerate(toks[start:i], start):
+                if (tt["pos"] == "NOUN" and tt["case"] == "nomn"
+                        and not self._is_gerund_object(toks, start, k)):
                     subj = tt["lemma"]
                     break
             if not subj:
                 # «Нарушения ландшафта связаны с...»: подлежащее-словосочетание
                 # в род. падеже — берём первое существительное клаузы
                 # (тот же fallback, что в _analyze_link_verb)
-                for tt in toks[start:i]:
-                    if tt["pos"] == "NOUN":
+                for k, tt in enumerate(toks[start:i], start):
+                    if (tt["pos"] == "NOUN"
+                            and not self._is_gerund_object(toks, start, k)):
                         subj = tt["lemma"]
                         break
             if not subj:
