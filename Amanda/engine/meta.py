@@ -9,7 +9,7 @@
 сюжетной логики. Класс BaseContext заменяет старый ActiveEngine в роли
 языкового контекста.
 """
-from typing import Dict, List, Optional, Set
+from typing import Dict, Optional, Set
 
 from .graph import Graph
 
@@ -28,9 +28,11 @@ def _strip_word_tags(word: str) -> str:
 class BaseContext:
     """Метаданные базы: лемма<->id, одушевлённые, подписи, контекст понималки."""
 
-    def __init__(self, graph: Graph):
+    def __init__(self, graph: Optional[Graph] = None,
+                 base: Optional[Dict] = None):
         self.graph = graph
-        self.base = graph.meta          # карточки сущностей + ящики
+        self.base = base if base is not None else (
+            graph.meta if graph is not None else {})
         self.eid: Dict[str, int] = {}   # лемма -> id
         self.lemma: Dict[int, str] = {} # id -> лемма
         self.animated: Set[int] = set()
@@ -50,6 +52,19 @@ class BaseContext:
         g = Graph()
         g.load_file(path)
         return cls(g)
+
+    @classmethod
+    def from_store(cls, store, graph: Optional[Graph] = None,
+                   base: Optional[Dict] = None) -> "BaseContext":
+        """Построить контекст из Store (SQLite), без чтения JSON-файла.
+
+        Граф уже скомпилирован из Store; его `meta` содержит и карточки, и
+        производные таблицы компилятора (например, `edge_modality`), поэтому
+        при наличии графа берём именно его.
+        """
+        if base is None:
+            base = graph.meta if graph is not None else store.export_to_json()
+        return cls(graph=graph, base=base)
 
     def _build(self):
         for lem, meta in self.base.get("entities", {}).items():

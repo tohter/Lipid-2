@@ -197,10 +197,19 @@ class TrainingEngine:
         self.ask_handler = ask_handler
         self.channel_budget = max(0, int(channel_budget))
         self.last_result: Dict = {}
+        self._store_obj = None
+
+    def _store(self):
+        """Рабочая база — Store (SQLite), JSON только импорт/экспорт."""
+        if self._store_obj is None:
+            from engine.store import open_store_for_base
+            self._store_obj = open_store_for_base(self.base_path)
+        return self._store_obj
 
     def _writer(self):
         from teachers.amanda_writer import AmandaWriter
-        return AmandaWriter(base_path=self.base_path, draft_path=self.draft_path)
+        return AmandaWriter(base_path=self.base_path, draft_path=self.draft_path,
+                            store=self._store())
 
     def unknown_words(self, text: str, writer=None) -> List[str]:
         """Леммы, которых нет ни сущностями, ни синонимами в базе/черновике."""
@@ -223,11 +232,9 @@ class TrainingEngine:
 
     def train(self, text: str, use_wiki: bool = False,
               ask_user: bool = False) -> Dict:
-        from teachers.amanda_writer import AmandaWriter
         from teachers.train_text import TextTeacher
 
-        writer = AmandaWriter(base_path=self.base_path,
-                              draft_path=self.draft_path)
+        writer = self._writer()
         unknown = self.unknown_words(text, writer)
         calls = {"wiki": 0, "ask": 0}
         found = {"wiki": 0, "ask": 0}
@@ -284,7 +291,8 @@ class TrainingEngine:
     def merge(self, dry_run: bool = False) -> Dict:
         from teachers.amanda_writer import merge_learned
         stats = merge_learned(base_path=self.base_path,
-                              draft_path=self.draft_path, dry_run=dry_run)
+                              draft_path=self.draft_path, dry_run=dry_run,
+                              store=self._store())
         self.journal.add(gui_text.MERGE_DONE.format(**stats),
                          "status" if dry_run else "ok")
         return stats

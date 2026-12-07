@@ -186,6 +186,19 @@ class TestStoreMigration(unittest.TestCase):
         self.assertEqual(exported["entities"]["кошка"]["id"], 1001)
         self.assertEqual(len(exported["synapses"]), 1)
 
+    def test_real_base_roundtrip_is_lossless(self):
+        """Реальная база: JSON -> SQLite -> JSON без потерь полей и порядка."""
+        import json
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        base_path = os.path.join(root, "data", "lipid_base.json")
+        with open(base_path, encoding="utf-8") as handle:
+            original = json.load(handle)
+
+        self.store.import_from_json(original)
+        exported = self.store.export_to_json()
+        self.assertEqual(list(original.keys()), list(exported.keys()))
+        self.assertEqual(original, exported)
+
 
 class TestStoreTransaction(unittest.TestCase):
     """Тесты транзакций."""
@@ -211,6 +224,30 @@ class TestStoreTransaction(unittest.TestCase):
         # Сущность не должна быть добавлена
         ids = self.store.find("кошка")
         self.assertEqual(len(ids), 0)
+
+    def test_replace_all_rollback_keeps_previous_base(self):
+        """Слияние всей партии атомарно: сбой на середине не меняет базу."""
+        original = {
+            "entities": {"кошка": {"id": 1001}},
+            "synapses": [],
+            "boxes": {},
+            "triggers": [],
+            "publicity": {},
+        }
+        self.store.import_from_json(original)
+
+        from unittest import mock
+        with mock.patch.object(self.store, "_insert_document",
+                               side_effect=RuntimeError("boom")):
+            with self.assertRaises(RuntimeError):
+                self.store.replace_all({
+                    "entities": {"кот": {"id": 2002}},
+                    "synapses": [],
+                })
+
+        exported = self.store.export_to_json()
+        self.assertIn("кошка", exported["entities"])
+        self.assertNotIn("кот", exported["entities"])
 
 
 class TestStoreScale(unittest.TestCase):

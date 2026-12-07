@@ -4020,3 +4020,178 @@ NEW_TASK содержала: `cases.json` (отложенный набор 5 т�
 **Стоп для подтверждения Виктора.** Дальше — фаза 2: `razdel`, `yargy`,
 `natasha`/`NamesExtractor` и `slovnet` в отдельном `/tmp/venv_probe`,
 отчёт `reports/LIBRARIES_TRIAL.md`. Общий `.venv` не трогаем.
+
+---
+
+## Хвост фазы 3: SQLite — единственный источник правды (ветка `phase-3-store-tail`)
+
+**Дата:** 2026-12-07
+**Зачем:** закрыть критерии фазы 3 по-настоящему, до продолжения задания 2.
+Рабочее состояние теперь живёт в SQLite; JSON — только импорт, экспорт и
+резервная копия.
+
+### Что сделано
+
+1. **`engine/store.py` — полный Store.**
+   - Круговая сходимость без потерь: `entities` (порядок полей карточки),
+     `synapses` (включая `modality` и `layer`), `boxes` (форма ящика как в
+     JSON, без добавленных `id/kind`), `triggers` (`word/box_id` и
+     `name/activate`), `publicity` (списки и словари), `_comment`,
+     `audience_canon`, порядок верхнеуровневых ключей.
+   - `word_norm` + индекс `idx_entity_word_norm`; `find()` ищет по индексу,
+     с запасным путём по `word` для старых/прямых вставок.
+   - `open_store_for_base()` / `sync_json()`: JSON читается как канал импорта,
+     хэш источника хранится в `meta`; экспорт — атомарная запись файла.
+   - `draft_entity` / `draft_synapse` — staging учителя в той же БД.
+   - `replace_all()` — замена всей рабочей базы одной транзакцией.
+   - `candidate` — таблица задания 2 в той же БД: `child`, `parent`,
+     `source`, `pattern`, `documents`, `trust`, `status`, `provenance`,
+     `created_at`, `updated_at`; `UNIQUE(child, parent, source, pattern)`.
+
+2. **`teachers/amanda_writer.py` — фасад над Store.**
+   - `AmandaWriter` больше не читает/не пишет рабочую базу JSON-файлами:
+     `base` — экспорт Store, `draft` — staging; `save()` пишет staging и
+     экспортирует черновик в `learned.json` для старых инструментов.
+   - `merge_learned()` собирает партию, выполняет `store.replace_all(base)`
+     (одна транзакция: либо вся партия, либо ничего), затем экспортирует
+     JSON-бэкап и очищает staging.
+
+3. **Рантайм и учитель — через Store.**
+   - `ui/presenter.TrainingEngine` держит Store и передаёт его в writer/merge.
+   - `simulate._build_engine()` компилирует граф из `store.export_to_json()`;
+     `BaseContext.from_store()` строит контекст по `graph.meta` (там лежат
+     производные таблицы компилятора, включая `edge_modality`).
+   - `teachers/train_text.TextTeacher` не менялся: он по-прежнему вызывает
+     `writer.save()`, но теперь это staging Store.
+
+4. **Тесты и бенчмарк.**
+   - `tests/test_store.py` — 15 тестов: 13 старых + круговой ход реальной
+     базы без потерь + атомарный откат `replace_all`.
+   - `tools/bench_store.py` — замер `find`/`add_entity` на 100 000 сущностей.
+
+### Критерий выхода — ВЫПОЛНЕН (повторно, на SQLite как источнике правды)
+
+- [x] Интерфейс Store определён
+- [x] Реализация на SQLite с индексами
+- [x] Импорт/экспорт JSON, круговая сходимость
+- [x] Тесты зелёные (13/13)
+- [x] Старые тесты проходят без изменений (4 падения — те же)
+
+#### 1. Интерфейс Store определён
+
+`find`, `add_entity`, `add_synonym`, `link`, `neighbors`, `incoming`,
+`transaction`, `get_entity`, `get_box/set_box`, `add_trigger`,
+`set_publicity/get_publicity`, `import_from_json/export_to_json`,
+`replace_all`, `save_draft/load_draft/clear_draft`,
+`add_candidate/get_candidates/update_candidate/count_candidates`.
+
+```
+$ timeout 180 ../.venv/bin/python -m pytest tests/test_store.py -q
+...............                                                          [100%]
+15 passed in 1.06s
+```
+
+#### 2. Реализация на SQLite с индексами
+
+```
+$ ../.venv/bin/python - <<'PY'  # Store(tmp.db), список sqlite_master
+tables : box, candidate, draft_entity, draft_synapse, entity, meta,
+         publicity, synapse, synonym, trigger
+indexes: idx_candidate_child, idx_candidate_status, idx_entity_word,
+         idx_entity_word_norm, idx_synapse_dst, idx_synapse_src,
+         idx_synonym_form, idx_trigger_word
+PY
+```
+
+`candidate` живёт в той же БД, что и база знаний:
+
+```
+candidate add -> 1 | quarantine = 1
+candidate update -> accepted 0.9
+same db file  -> /tmp/tmp3ael_4xm.db
+```
+
+#### 3. Импорт/экспорт JSON, круговая сходимость
+
+Реальная база `data/lipid_base.json` (449 сущностей, 49 синапсов,
+3 ящика, 2 триггера): `json -> SQLite -> json` даёт **0 отличий**,
+включая порядок ключей и полей.
+
+```
+$ timeout 180 ../.venv/bin/python -m pytest \
+    tests/test_store.py::TestStoreRoundtrip::test_real_base_roundtrip_is_lossless -q
+.                                                                        [100%]
+1 passed
+```
+
+Дополнительно golden-снимок не изменился:
+
+```
+$ timeout 300 ../.venv/bin/python tests/golden_snapshot.py --out /tmp/opencode/golden_after.json
+golden snapshot -> /tmp/opencode/golden_after.json  (28 cases)
+$ cmp tests/golden/before.json /tmp/opencode/golden_after.json && echo "GOLDEN: byte-identical"
+GOLDEN: byte-identical
+```
+
+#### 4. Тесты зелёные (13/13)
+
+Старые 13 тестов Store зелёные; добавлены два новых (круговая сходимость
+реальной базы и атомарный откат слияния), итого 15/15:
+
+```
+$ timeout 180 ../.venv/bin/python -m pytest tests/test_store.py -q
+15 passed in 1.06s
+```
+
+#### 5. Старые тесты проходят без изменений (4 падения — те же)
+
+Полный suite: **269 passed, 0 failed** — четыре прежних падения были
+устранены в предыдущих фазах, новых нет.
+
+```
+$ timeout 700 ../.venv/bin/python -m pytest tests/ -q
+269 passed, 2 warnings, 3 subtests passed in 215.20s (0:03:35)
+```
+
+### Бенчмарк: 100 000 сущностей
+
+`tools/bench_store.py` (SQLite, WAL, реальные одиночные операции):
+
+```
+$ timeout 300 ../.venv/bin/python tools/bench_store.py \
+    --entities 100000 --queries 500 --adds 500
+Store: 100000 сущностей
+  генерация: 5.92 с (0.0592 мс/сущность)
+  поиск:    avg=0.067 мс, med=0.047 мс, p95=0.183 мс, max=0.471 мс
+  промах:   avg=0.028 мс, med=0.027 мс, p95=0.038 мс, max=0.051 мс
+  добавление: avg=0.191 мс, med=0.093 мс, p95=0.216 мс, max=13.315 мс
+  размер базы: 50.1 МБ
+```
+
+| Операция | avg | median | p95 | max |
+|----------|-----|--------|-----|-----|
+| Поиск слова | 0.067 мс | 0.047 мс | 0.183 мс | 0.471 мс |
+| Поиск промаха | 0.028 мс | 0.027 мс | 0.038 мс | 0.051 мс |
+| Добавление слова | 0.191 мс | 0.093 мс | 0.216 мс | 13.315 мс |
+
+### Регрессии
+
+```
+$ timeout 700 ../.venv/bin/python -m pytest tests/ -q
+269 passed, 2 warnings, 3 subtests passed in 215.20s
+
+$ timeout 300 ../.venv/bin/python tools/run_heldout.py
+ИТОГО: {'верно': 39, 'не знаю': 25, 'неверно': 0} из 64
+
+$ timeout 120 ../.venv/bin/python tools/audit_hardcode.py
+ИТОГО находок: 16   (было 19; новых нет, store.py чист)
+```
+
+`tests/golden/before.json` и `data/lipid_base.json` не изменялись.
+Рабочая SQLite-база (`*.db`) добавлена в `.gitignore` — она импортируется
+из JSON.
+
+### Стоп для Виктора
+
+Хвост фазы 3 закрыт. Дальше по плану задания 2 — фаза 2 (библиотеки в
+отдельном `/tmp`-окружении) и фаза 3 (Hearst). Жду подтверждения.

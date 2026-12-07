@@ -2,4 +2,11 @@
 trace/
 # временные бинарники компилятора
 *.amnda
+# рабочая база SQLite (импортируется из JSON, не коммитится)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 __pycache__/

@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-AMANDA-WRITER: единая точка записи знаний в базу Amanda.
+AMANDA-WRITER: фасад учителя над Store (SQLite).
 
-Учителя (teacher_wiki, teacher1) не пишут напрямую в рабочую
-`data/lipid_base.json` — это рискованно и может сломать граф. Вместо этого
-они пишут в ЧЕРНОВИК `data/learned.json` через этот модуль, а отдельный
-ОБРАБОТЧИК (`merge_learned`) переносит выверенные знания в основную базу.
+Рабочее состояние базы живёт в SQLite. JSON здесь — только экспорт,
+резервная копия и канал импорта старых черновиков.
+
+Учителя (teacher_wiki, teacher1, train_text) не пишут напрямую в рабочую
+базу — они складывают знания в ЧЕРНОВИК (staging-таблицы Store), а
+`merge_learned` переносит выверенные знания в основную базу ОДНОЙ
+транзакцией: либо вся партия, либо ничего.
 
 Этот модуль берёт на себя ВСЕ правила, которые хозяин поставил учителям:
   1. ВСЕ поля необязательные, комплект — только по надобности.
@@ -17,23 +20,25 @@ AMANDA-WRITER: единая точка записи знаний в базу Ama
      известное (честное слияние, а не перезапись).
   4. Классовая иерархия: общие свойства живут у верхнего родителя.
      Свойства/родители, уже присутствующие у предка, у потомка
-     НЕ дублируются. Это даёт нормализованную базу, а порядок наводит
-     режим СНА (будущий модуль).
+     НЕ дублируются.
   5. Назначаются УНИКАЛЬНЫЕ id, не конфликтующие с базой и черновиком.
-  6. Каждое слово — сущность, кроме предлогов. Глагол, прилагательное,
-     наречие — тоже сущности. Предлоги живут в понималке.
+  6. Каждое слово — сущность, кроме предлогов.
 
-Формат черновика (`learned.json`) повторяет топ-структуру `lipid_base.json`:
+Формат staging-черновика в памяти повторяет топ-структуру JSON-базы:
   {
     "entities": { "лемма": { ...карточка... } },
     "synapses": [ {"source": id, "target": id, "rel": "...", "weight": ...} ]
   }
-
-Чтобы обработчик слияния был простым и предсказуемым.
+На диск он попадает в таблицы `draft_entity` / `draft_synapse` и, как
+экспорт, в `learned.json` для совместимости со старыми инструментами.
 """
 import json
 import os
 from typing import Dict, List, Optional, Tuple
+
+from engine.store import (
+    Store, open_store_for_base, save_json_file, sync_json,
+)
 
 # Корни путей относительно этого файла: teachers/../data/
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -56,6 +61,7 @@ KNOWN_FIELDS = {"id", "kind", "description", "synonyms", "parent", "can_do",
 
 
 def _load_json(path: str) -> Dict:
+    """Прочитать JSON (импорт старого черновика/базы)."""
     if os.path.exists(path):
         try:
             with open(path, "r", encoding="utf-8") as f:
@@ -66,8 +72,8 @@ def _load_json(path: str) -> Dict:
 
 
 def _save_json(path: str, data: Dict) -> None:
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+    """Записать JSON (экспорт/бэкап)."""
+    save_json_file(path, data)
 
 
 def _strip_tags(word: str) -> str:
@@ -77,7 +83,7 @@ def _strip_tags(word: str) -> str:
 
 
 class AmandaWriter:
-    """Записывает знания в черновик learned.json по правилам Аманды."""
+    """Записывает знания в staging Store по правилам Аманды."""
 
     # Начало диапазона новых ID. Не магическое число, а политика нумерации:
     # новая сущность получает первый СВОБОДНЫЙ id начиная отсюда (см.
@@ -85,23 +91,46 @@ class AmandaWriter:
     # хардкод предметки, а стартовая точка счётчика.
     _ID_START = 6110
 
-    def __init__(self, base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH):
+    def __init__(self, base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
+                 store: Optional[Store] = None, db_path: Optional[str] = None):
         self.base_path = base_path
         self.draft_path = draft_path
-        self.base = _load_json(base_path)
-        self.draft = _load_json(draft_path)
+        self.store = store or open_store_for_base(base_path, db_path=db_path)
+        self.base = self.store.export_to_json()
+        if "entities" not in self.base:
+            self.base["entities"] = {}
+        if "synapses" not in self.base:
+            self.base["synapses"] = []
+
+        self._draft_id = os.path.abspath(draft_path)
+        self.draft = self.store.load_draft(self._draft_id)
+        if not self.draft.get("entities") and not self.draft.get("synapses"):
+            # Старый черновик JSON читаем как канал импорта: переносим в
+            # staging, чтобы дальше работать только через Store.
+            legacy = _load_json(draft_path)
+            if isinstance(legacy, dict) and (
+                    legacy.get("entities") or legacy.get("synapses")):
+                self.draft = {
+                    "entities": dict(legacy.get("entities") or {}),
+                    "synapses": list(legacy.get("synapses") or []),
+                }
+                self.store.save_draft(self._draft_id, self.draft)
         if "entities" not in self.draft:
             self.draft["entities"] = {}
         if "synapses" not in self.draft:
             self.draft["synapses"] = []
-        # словник: лемма -> карточка (база + черновик)
+
+        self._rebuild_cache()
+
+    # ── внутреннее: идентификаторы и словник ──
+
+    def _rebuild_cache(self):
+        """Собрать кэш «лемма -> карточка» из базы и staging-черновика."""
         self._entity_cache = dict(self.base.get("entities", {}))
         for lem, meta in self.draft["entities"].items():
             self._entity_cache.setdefault(lem, meta)
         self._used = self._compute_used_ids()
         self._next_id = self._compute_next_id(self._used)
-
-    # ── внутреннее: идентификаторы и словник ──
 
     def _compute_used_ids(self) -> set:
         used = set()
@@ -168,7 +197,7 @@ class AmandaWriter:
     def add_entity(self, lemma: str, fields: Dict,
                    parent: Optional[str] = None) -> Dict:
         """
-        Добавляет/дополняет сущность в черновик по правилам Аманды.
+        Добавляет/дополняет сущность в staging-черновик по правилам Аманды.
 
         - Если lemma — уже существующее слово/синоним: ДОПОЛНЯЕМ поля,
           НЕ создаём дубль.
@@ -226,7 +255,7 @@ class AmandaWriter:
 
     def add_synapse(self, source: int, target: int, rel: str,
                     weight: int = 255, modality: str = "must") -> None:
-        """Добавляет связь в черновик (IS_A, REL_CAN_DO, CAUSES...). Дедуп.
+        """Добавляет связь в staging-черновик (IS_A, REL_CAN_DO, CAUSES...). Дедуп.
 
         modality — степень уверенности ребра: must/may/probably_not/not
         (см. engine/relations.py). must НЕ пишется в базу (00 = по умолчанию),
@@ -252,11 +281,18 @@ class AmandaWriter:
             syn["modality"] = modality
         self.draft["synapses"].append(syn)
 
-
     def save(self) -> str:
-        """Сохраняет черновик на диск. Возвращает путь."""
+        """Сохраняет staging в SQLite и экспортирует его в JSON. Возвращает путь."""
+        self.store.save_draft(self._draft_id, self.draft)
         _save_json(self.draft_path, self.draft)
         return self.draft_path
+
+    def clear(self) -> None:
+        """Очистить staging и JSON-экспорт черновика после слияния."""
+        self.store.clear_draft(self._draft_id)
+        self.draft = {"entities": {}, "synapses": []}
+        _save_json(self.draft_path, self.draft)
+        self._rebuild_cache()
 
     # ── внутреннее: слияние ──
 
@@ -317,12 +353,13 @@ class AmandaWriter:
         self.draft["entities"][lemma] = card
 
 
-# ── Обработчик черновика: слияние learned.json -> lipid_base.json ──
+# ── Обработчик черновика: слияние staging -> рабочая база ──
 
 def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
-                  dry_run: bool = False) -> Dict:
+                  dry_run: bool = False, store: Optional[Store] = None,
+                  db_path: Optional[str] = None) -> Dict:
     """
-    Переносит знания из черновика в основную базу.
+    Переносит знания из staging-черновика в основную базу одной транзакцией.
 
     Правила:
     - Сущность есть в базе -> дополняем поля (не затираем).
@@ -330,10 +367,12 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
     - Связи (synapses): добавляем те, где источник/цель есть в базе.
     - id в черновике уже уникальны (их назначил AmandaWriter); конфликт
       невозможен, но на всякий случай проверяем.
+    - JSON-файл базы после успешного слияния — экспорт/бэкап, не источник.
+
     Возвращает статистику слияния.
     """
-    base = _load_json(base_path)
-    draft = _load_json(draft_path)
+    store = store or open_store_for_base(base_path, db_path=db_path)
+    base = store.export_to_json()
     stats = {"added": 0, "merged": 0, "synapses_added": 0,
              "synapses_skipped": 0}
 
@@ -342,13 +381,15 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
     if "synapses" not in base:
         base["synapses"] = []
 
+    writer = AmandaWriter(base_path=base_path, draft_path=draft_path,
+                          store=store)
+    draft = writer.draft
+
     base_ids = {int(m["id"]) for m in base["entities"].values()
                 if isinstance(m, dict) and "id" in m}
     for syn in base.get("synapses", []):
         base_ids.add(int(syn.get("source")))
         base_ids.add(int(syn.get("target")))
-
-    writer = AmandaWriter(base_path=base_path, draft_path=draft_path)
 
     for lemma, meta in (draft.get("entities", {}) or {}).items():
         if not isinstance(meta, dict):
@@ -404,9 +445,12 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
             stats["synapses_skipped"] += 1
 
     if not dry_run:
-        _save_json(base_path, base)
-        # черновик очищаем после успешного слияния
-        _save_json(draft_path, {"entities": {}, "synapses": []})
+        # Одна транзакция: либо вся партия знаний, либо ничего.
+        store.replace_all(base)
+        # JSON — экспорт/бэкап после успешного коммита.
+        sync_json(base_path, store)
+        # staging очищаем только после успешного слияния и экспорта.
+        writer.clear()
     return stats
 
 

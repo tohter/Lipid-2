@@ -42,15 +42,15 @@
   `tools/ask_probe.py <текст>` работают во временной копии проекта —
   оригинал `data/lipid_base.json` не трогается. Проверено на лирике.
 
-## Текущая задача: ЗАДАНИЕ 2 — ИЕРАРХИИ (фаза 1 — ЖДЁТ ВИКТОРА)
+## Текущая задача: ЗАДАНИЕ 2 — ИЕРАРХИИ (фаза 1 сделана; хвост фазы 3 закрыт — ЖДЁТ ВИКТОРА)
 Файл задания: `New_Task/Task2/ZADANIE_2_ierarhii_hearst_biblioteki.md`.
 Набор для проверки: `tests/heldout/hearst_cases.json` (19 положительных,
 34 пары, 12 отрицательных; для настройки не использовать).
 
 ### Статус фазы 0: СДЕЛАНО, влита в `main` (`04bc391`)
-- **Куда пишет учитель:** JSON, не SQLite: `TextTeacher` -> `AmandaWriter` ->
-  `data/learned.json` -> `merge_learned()` -> `data/lipid_base.json`.
-  `engine/store.py` (SQLite) к учителю НЕ подключён, рантайм читает JSON.
+- **Куда пишет учитель (на момент фазы 0, теперь устарело):** JSON:
+  `TextTeacher` -> `AmandaWriter` -> `data/learned.json` -> `merge_learned()`
+  -> `data/lipid_base.json`. Сейчас учитель работает через Store, см. ниже.
 - **Родитель сейчас:** первый гипероним RuWordNet выбранного синсета
   (`_teach_new_words` -> `ruwordnet_pick` -> `_pack` -> `_ensure_parent`),
   глубина 1 ступень; проверок части речи/смысла/общности/двух источников нет.
@@ -99,6 +99,25 @@
   всего **269 passed**; `audit_hardcode` 19 находок — базовая линия.
 - **Стоп:** ждём подтверждения; дальше фаза 2 — библиотеки в отдельном
   `/tmp/venv_probe`, отчёт `reports/LIBRARIES_TRIAL.md`.
+
+### Хвост фазы 3: SQLite — единственный источник правды (СДЕЛАНО)
+Ветка `phase-3-store-tail`, критерии фазы 3 закрыты по-настоящему, до задания 2.
+- `engine/store.py`: полная круговая сходимость JSON (`entities`, `synapses`,
+  `boxes`, `triggers`, `publicity`, `_comment`, `audience_canon`, порядок
+  ключей); `word_norm` + индекс; `open_store_for_base`/`sync_json` (JSON —
+  импорт/экспорт/бэкап, хэш источника); staging `draft_entity`/`draft_synapse`;
+  `replace_all` одной транзакцией; таблица `candidate` (child, parent, source,
+  pattern, documents, trust, status, provenance) в той же БД.
+- `teachers/amanda_writer.py`: `AmandaWriter` — фасад над Store; `save()`
+  пишет staging + JSON-экспорт черновика; `merge_learned()` собирает партию,
+  атомарно `replace_all`, затем экспортирует JSON и чистит staging.
+- `ui/presenter.TrainingEngine` и `simulate._build_engine` читают/пишут через
+  Store; `BaseContext.from_store` берёт `graph.meta` (там `edge_modality`).
+- `tools/bench_store.py`, 100 000 сущностей: поиск avg **0.067 мс**
+  (p95 0.183), добавление avg **0.191 мс** (med 0.093), генерация 5.9 с.
+- **Проверки:** 269 passed, 0 failed; `test_store.py` 15/15; golden
+  byte-identical; held-out **39/25/0**; audit 16 находок (было 19, новых нет).
+- **Стоп:** ждём Виктора; дальше — задание 2, фаза 2/3 по плану.
 
 ## ЛИРИКА (фаза 10 «падеж в/на» — ЗАКРЫТА)
 **ЛИРИКА (`New_Task/lirika.txt`): прогон «бедного» учителя на 3 художественных текстах**

@@ -13,13 +13,13 @@ simulate.py — СБОРКА движения: русский текст -> со
 """
 import os
 import re
-import tempfile
 from typing import Optional
 
-from engine.compiler import compile_file
+from engine.compiler import compile_to_binary
 from engine.meta import BaseContext
 from engine.graph import Graph
 from engine.box_handler import BoxHandler
+from engine.store import open_store_for_base
 from engine.ir import REL, REL_BY_CODE
 from lang.ru.understand import (understand, lemmas_of, resolve_anaphora, resolve_action_relate, whats_going_on)
 from lang.ru.split import split_hist_question
@@ -33,24 +33,25 @@ DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 
 def _build_engine():
-    """Компилирует базу в бинарник и возвращает (ctx, handler, graph).
+    """Собирает базу из Store (SQLite) в бинарник и возвращает контекст.
 
     ctx  — BaseContext: метаданные для понималки и подписей (леммы<->id,
-           одушевлённые, ключевые слова ящиков).
+           одушевлённые, ключевые слова ящиков). Метаданные читаются из
+           Store, а не из JSON-файла.
     handler — BoxHandler: современный числовой движок.
     graph — бинарный граф (нужен BoxHandler и вопросному IR).
     """
-    tmp = tempfile.mktemp(suffix=".amnda")
+    store = open_store_for_base(DATA)
     try:
-        compile_file(DATA, tmp)
+        data = store.export_to_json()
         g = Graph()
-        g.load_file(tmp)
+        g.load_binary(compile_to_binary(data))
+        # Граф скомпилирован из Store и содержит и карточки, и производные
+        # таблицы компилятора (edge_modality и т.п.) — контекст строится по нему.
+        ctx = BaseContext.from_store(store, graph=g)
     finally:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-    return BaseContext(g), BoxHandler(g), g
+        store.close()
+    return ctx, BoxHandler(g), g
 
 
 def _build_graph() -> Graph:
