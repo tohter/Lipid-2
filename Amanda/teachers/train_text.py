@@ -33,6 +33,7 @@ from .amanda_writer import AmandaWriter
 from .teacher_wiki_amanda import AmandaWikiTeacher
 from . import lexicon
 from lang.ru import frames as link_verbs
+from lang.ru import hearst
 
 # Предлоги и служебные — НЕ сущности (живут в понималке).
 PREPOSITIONS = {
@@ -1298,11 +1299,15 @@ class TextTeacher:
         stats = {"entities": 0, "synapses": 0, "definitions": 0,
                  "naming": 0, "can_do": 0, "causes": 0, "synonyms_added": 0,
                  "use_to_make": 0, "bind_verb": 0, "responsible": 0,
-                 "link_verbs": 0, "locative": 0}
+                 "link_verbs": 0, "locative": 0,
+                 "hearst_candidates": 0, "hearst_proper": 0,
+                 "hearst_pronoun": 0, "hearst_generic": 0}
         # ПРОХОД 1: выучить новые слова (карточки с обязательным description)
         self._teach_new_words(text, stats)
         # ПРОХОД 2: определить связи между понятиями
         for sent in self.sentences(text):
+            # кандидаты «вид — класс» (Хёрст) — в карантин, не в базу
+            self._learn_hearst(sent, stats)
             # длинное научное предложение разбираем также ПО КЛАУЗАМ:
             # «...метильные группы привлекают белки с доменами, которые
             # уплотняют хроматин» — в полном предложении подлежащее теряется,
@@ -1326,6 +1331,44 @@ class TextTeacher:
                 self._pass2(unit, stats)
         self.writer.save()
         return stats
+
+    def _learn_hearst(self, sent: str, stats: dict) -> None:
+        """Извлечь пары «вид — класс» и положить их в карантин.
+
+        В базу и в staging-черновик ничего не пишется: `candidate` — отдельная
+        таблица с происхождением (источник, шаблон, предложение). Повышение
+        в IS_A — задача следующей фазы, поэтому даже правильная пара здесь
+        остаётся кандидатом.
+        """
+        local = {}
+        pairs = hearst.extract(sent, stats=local)
+        stats["hearst_candidates"] += len(pairs)
+        stats["hearst_proper"] += (local.get("proper_children", 0)
+                                   + local.get("proper_parents", 0))
+        stats["hearst_pronoun"] += local.get("pronoun_children", 0)
+        stats["hearst_generic"] += local.get("generic_parents", 0)
+
+        store = getattr(self.writer, "store", None)
+        if not pairs or store is None:
+            return
+        for item in pairs:
+            try:
+                store.add_candidate(
+                    item["child"], item["parent"],
+                    source=item.get("source", "hearst"),
+                    pattern=item.get("pattern", ""),
+                    documents=1, trust=0.5, status="quarantine",
+                    provenance={
+                        "module": "lang.ru.hearst",
+                        "sentence": item.get("sentence", ""),
+                        "child_phrase": item.get("child_phrase", ""),
+                        "parent_phrase": item.get("parent_phrase", ""),
+                    },
+                )
+            except Exception:
+                # Кандидат — вспомогательный канал: его сбой не должен
+                # отменять уже извлечённые основные связи.
+                stats["hearst_errors"] = stats.get("hearst_errors", 0) + 1
 
     _ANAPHOR = {"он": (), "она": (), "оно": (), "они": ()}
 
