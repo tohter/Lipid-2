@@ -74,7 +74,7 @@ NEGATIONS = {"не", "ни", "нет"}
 PROPER_GRAMS = ("Name", "Surn", "Patr", "Geox", "Orgn", "Trad", "Abbr")
 
 # Части речи для разбора именных групп.
-ADJ_POS = {"ADJF", "ADJS", "PRTF", "PRTS", "COMP"}
+ADJ_POS = {"ADJF", "ADJS", "COMP"}
 NOUN_POS = {"NOUN"}
 MOD_POS = ADJ_POS | NOUN_POS
 
