@@ -28,10 +28,12 @@ import json
 import os
 import re
 import sys
+import hashlib
 
 from .amanda_writer import AmandaWriter
 from .teacher_wiki_amanda import AmandaWikiTeacher
 from . import lexicon
+from . import parent_gate
 from lang.ru import frames as link_verbs
 from lang.ru import hearst
 from lang.ru.segmenter import get_segmenter
@@ -1202,10 +1204,8 @@ class TextTeacher:
 
     def _text_context(self, text: str) -> set:
         """Леммы всех слов текста — контекст для выбора значения слова."""
-        import pymorphy3
-        try:
-            m = pymorphy3.MorphAnalyzer()
-        except Exception:
+        m = lexicon._ensure_morph()
+        if not m:
             return set()
         ctx = set()
         for w in re.findall(r"[а-яёА-ЯЁ]+", text):
@@ -1217,21 +1217,78 @@ class TextTeacher:
                 ctx.add(l)
         return ctx
 
-    def _teach_new_words(self, text: str, stats: dict) -> None:
+    def _record_parent_candidate(self, child: str, parent: str, source: str,
+                                 reason: str, confidence: float = 0.5,
+                                 document_id: str = "", sentence: str = "",
+                                 status: str = "quarantine"):
+        """Отправить отклонённого/спорного родителя в карантин."""
+        store = getattr(self.writer, "store", None)
+        if store is None or not (parent or "").strip():
+            return
+        try:
+            store.add_candidate(
+                child, parent, source=source, pattern="", documents=1,
+                trust=float(confidence), status=status,
+                provenance={
+                    "module": "teachers.lexicon",
+                    "reason": reason,
+                    "confidence": float(confidence),
+                    "document": document_id or getattr(self, "_document_id", ""),
+                    "sentence": (sentence or "")[:300],
+                })
+        except Exception:
+            # Кандидат — вспомогательный канал, сбой не отменяет обучение.
+            pass
+
+    def _gate_parent(self, child: str, parent: str, source: str,
+                     stats: dict, confidence: float = 0.5,
+                     sentence: str = "") -> str:
+        """Проверить родителя воротами; вернуть принятого или "".
+
+        Жёстко неверный родитель (часть речи/общее слово) просто не пишется и
+        помечается ``rejected``: это не «спорный» кандидат. Глагольный
+        родитель — экспериментальный, он идёт в карантин (``quarantine``).
+        """
+        if not (parent or "").strip():
+            return ""
+        ok, reason = parent_gate.allow(child, parent)
+        if ok:
+            return parent
+        stats["parent_rejected"] = stats.get("parent_rejected", 0) + 1
+        status = "quarantine" if reason == "verb_experimental" else "rejected"
+        self._record_parent_candidate(child, parent, source, reason,
+                                      confidence=confidence, sentence=sentence,
+                                      status=status)
+        return ""
+
+    def _teach_new_words(self, text: str, stats: dict,
+                         document_id: str = "") -> None:
         """Проход 1: заводит карточку для каждого нового понятия текста.
 
         Значение многозначного слова СОГЛАСУЕТСЯ по контексту текста и
         Wiktionary-толкованию (см. lexicon.pick_synset). Description — из
         выбранного синсета RuWordNet, при пустом — Wiktionary (сеть), запас —
-        контекст предложения. Синонимы и родитель — из ЭТОГО ЖЕ синсета, чтобы
-        они не расходились с описанием. Родитель — на одну ступень вверх
-        (гипероним), карточка создаётся автоматически."""
+        контекст предложения. Синонимы — из ЭТОГО ЖЕ синсета. Родитель
+        выбирается СТРОГО (lexicon.pick_parent): по форме заголовка и
+        предложению, где встретилось слово; затем ворота части речи и общих
+        слов (parent_gate). Не прошедший родитель остаётся кандидатом.
+        """
         context = self._text_context(text)
         ctx_map = {}
         for sent in self.sentences(text):
             for c in self._extract_concepts(sent):
                 if c not in ctx_map:
                     ctx_map[c] = sent
+        sctx_cache = {}
+
+        def sentence_context(concept: str) -> set:
+            sent = ctx_map.get(concept)
+            if not sent:
+                return context
+            if sent not in sctx_cache:
+                sctx_cache[sent] = self._text_context(sent)
+            return sctx_cache[sent]
+
         for concept in self._extract_concepts(text):
             meta = self.writer._entity_cache.get(concept)
             has = bool(isinstance(meta, dict) and "id" in meta)
@@ -1259,8 +1316,30 @@ class TextTeacher:
                 fields["description"] = desc[:220]
             if synonyms:
                 fields["synonyms"] = synonyms
-            # родитель — на ОДНУ ступень вверх (гипероним выбранного синсета)
-            parent = (rw or {}).get("hypernym") or ""
+
+            existing_parent = meta.get("parent") if isinstance(meta, dict) else ""
+            parent = ""
+            if not existing_parent:
+                # родитель — на ОДНУ ступень вверх, строго выбранный синсет
+                sctx = sentence_context(concept)
+                parent, conf, why = lexicon.pick_parent(concept, context, sctx)
+                baseline_parent = (rw or {}).get("hypernym") or ""
+                if baseline_parent and parent != baseline_parent:
+                    # старый (смысловой) родитель не пропадает молча:
+                    # он остаётся кандидатом с причиной и уверенностью
+                    self._record_parent_candidate(
+                        concept, baseline_parent, "rwn",
+                        why if not parent else "sense_override",
+                        confidence=conf, document_id=document_id,
+                        sentence=ctx_map.get(concept, ""))
+                if parent:
+                    parent = self._gate_parent(
+                        concept, parent, "rwn", stats, confidence=conf,
+                        sentence=ctx_map.get(concept, ""))
+                    if parent:
+                        fields["parent_confidence"] = conf
+                        fields["parent_source"] = "rwn"
+
             self._ensure_parent(parent, stats, context)
             self.writer.add_entity(concept, fields, parent=parent or None)
             if not has:
@@ -1289,20 +1368,29 @@ class TextTeacher:
 
     # ── основной прогон ──
 
-    def train(self, text: str) -> dict:
-        """Извлекает сущности и связи из текста. Возвращает статистику."""
+    def train(self, text: str, document_id: str = "") -> dict:
+        """Извлекает сущности и связи из текста. Возвращает статистику.
+
+        ``document_id`` — идентификатор независимого документа. Кандидаты
+        накапливают РАЗНЫЕ документы (повторы одного текста не считаются).
+        Если не передан, берётся хэш текста.
+        """
+        doc_id = document_id or hashlib.sha1(
+            (text or "").encode("utf-8")).hexdigest()[:16]
+        self._document_id = doc_id
         stats = {"entities": 0, "synapses": 0, "definitions": 0,
                  "naming": 0, "can_do": 0, "causes": 0, "synonyms_added": 0,
                  "use_to_make": 0, "bind_verb": 0, "responsible": 0,
                  "link_verbs": 0, "locative": 0,
                  "hearst_candidates": 0, "hearst_proper": 0,
-                 "hearst_pronoun": 0, "hearst_generic": 0}
+                 "hearst_pronoun": 0, "hearst_generic": 0,
+                 "parent_rejected": 0}
         # ПРОХОД 1: выучить новые слова (карточки с обязательным description)
-        self._teach_new_words(text, stats)
+        self._teach_new_words(text, stats, document_id=doc_id)
         # ПРОХОД 2: определить связи между понятиями
         for sent in self.sentences(text):
             # кандидаты «вид — класс» (Хёрст) — в карантин, не в базу
-            self._learn_hearst(sent, stats)
+            self._learn_hearst(sent, stats, document_id=doc_id)
             # длинное научное предложение разбираем также ПО КЛАУЗАМ:
             # «...метильные группы привлекают белки с доменами, которые
             # уплотняют хроматин» — в полном предложении подлежащее теряется,
@@ -1327,7 +1415,8 @@ class TextTeacher:
         self.writer.save()
         return stats
 
-    def _learn_hearst(self, sent: str, stats: dict) -> None:
+    def _learn_hearst(self, sent: str, stats: dict,
+                      document_id: str = "") -> None:
         """Извлечь пары «вид — класс» и положить их в карантин.
 
         В базу и в staging-черновик ничего не пишется: `candidate` — отдельная
@@ -1358,6 +1447,7 @@ class TextTeacher:
                         "sentence": item.get("sentence", ""),
                         "child_phrase": item.get("child_phrase", ""),
                         "parent_phrase": item.get("parent_phrase", ""),
+                        "document": document_id,
                     },
                 )
             except Exception:
@@ -1581,10 +1671,13 @@ class TextTeacher:
         """«X — это Y»: X IS_A Y (родитель), X description из предиката."""
         # создаём родителя, если нет (одна ступень)
         self.writer.add_entity(parent, {"kind": "class"}, parent=None)
+        parent = self._gate_parent(subj, parent, "definition", stats,
+                                   confidence=0.8)
         card = self.writer.add_entity(subj, {"kind": "entity",
                                              "description": pred[:220]},
-                                      parent=parent)
-        self._link_is_a(subj, parent)
+                                      parent=parent or None)
+        if parent:
+            self._link_is_a(subj, parent)
         stats["entities"] += 1
 
     def _teach_naming(self, base, name, stats):
@@ -1592,8 +1685,11 @@ class TextTeacher:
         if not base:
             base = name
         self.writer.add_entity(base, {"kind": "entity"}, parent=None)
-        self.writer.add_entity(name, {"kind": "entity"}, parent=base)
-        self._link_is_a(name, base)
+        accepted = self._gate_parent(name, base, "naming", stats,
+                                     confidence=0.8)
+        self.writer.add_entity(name, {"kind": "entity"}, parent=accepted or None)
+        if accepted:
+            self._link_is_a(name, accepted)
         stats["entities"] += 1
 
     def _teach_can_do(self, subj, verb, obj, stats):

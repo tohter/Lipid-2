@@ -244,6 +244,29 @@ def _wikt_desc_words(lemma: str) -> set:
     return set()
 
 
+def _context_scores(synsets, context: set):
+    """Оценки синсетов по контексту (сильный сигнал pick_synset).
+
+    Возвращает список целых того же порядка, что synsets. Логика вынесена,
+    чтобы её использовал и строгий выбор родителя (см. pick_parent).
+    """
+    context = context or set()
+    marks = _topic_markers(frozenset(context))
+    rows = []
+    for s in synsets:
+        nb = _synset_name_bag(s, _lemmatize)
+        n = len(nb & context)
+        # тематический бонус: гипероним синсета совпал с тематикой текста
+        # (научный текст -> биологические гиперонимы "биологическая сущность").
+        # Бонус только за ДВОЙНОЕ совпадение с доминирующими гиперонимами, чтобы
+        # бытовые синсеты ("помещение для животных") не получали его по одиночному
+        # совпадению со словом перечисления ("животное").
+        if marks and len(_synset_hypernyms(s, _lemmatize) & marks) >= 2:
+            n += 1
+        rows.append(n)
+    return rows
+
+
 def pick_synset(lemma: str, context: Optional[set] = None,
                 use_wikt: bool = True) -> Optional[Dict]:
     """
@@ -269,19 +292,7 @@ def pick_synset(lemma: str, context: Optional[set] = None,
         return synsets[0]
 
     # сильный сигнал: контекст по ИМЕННЫМ словам (без шумного описания)
-    marks = _topic_markers(frozenset(context))
-    crows = []
-    for s in synsets:
-        nb = _synset_name_bag(s, _lemmatize)
-        n = len(nb & context)
-        # тематический бонус: гипероним синсета совпал с тематикой текста
-        # (научный текст -> биологические гиперонимы "биологическая сущность").
-        # Бонус только за ДВОЙНОЕ совпадение с доминирующими гиперонимами, чтобы
-        # бытовые синсеты ("помещение для животных") не получали его по одиночному
-        # совпадению со словом перечисления ("животное").
-        if marks and len(_synset_hypernyms(s, _lemmatize) & marks) >= 2:
-            n += 1
-        crows.append((n, s))
+    crows = list(zip(_context_scores(synsets, context), synsets))
     crows.sort(key=lambda r: r[0], reverse=True)
     if len(crows) > 1 and crows[0][0] >= 2 and crows[0][0] > crows[1][0]:
         return crows[0][1]
@@ -325,6 +336,259 @@ def _pack(syn: Dict, lemma: str) -> Dict:
             break
     return {"description": description, "synonyms": synonyms,
             "hypernym": hypernym}
+
+
+# ── Строгий выбор РОДИТЕЛЯ (фаза 5 задания 2) ────────────────────────
+# Родитель — не просто первый гипероним первого синсета. Сначала выбираем
+# значение с учётом формы заголовка, затем проверяем, что уточняющий
+# родительный падеж подтверждён контекстом ПРЕДЛОЖЕНИЯ, где встретилось слово
+# (а не всего документа: в большом тексте «процессор» из другого абзаца не
+# должен делать «ядро» микросхемой).
+
+_SERVICE_POS = {"PREP", "CONJ", "PRCL", "INTJ", "NPRO", "NUMR"}
+_VERB_POS = {"INFN", "VERB", "GRND", "PRTF", "PRTS"}
+
+
+def _ensure_morph():
+    global _MORPH
+    if _MORPH is None:
+        try:
+            import pymorphy3
+            _MORPH = pymorphy3.MorphAnalyzer()
+        except Exception:
+            _MORPH = False
+    return _MORPH or None
+
+
+def _phrase_tokens(text: str):
+    """(поверхность, POS, нормальная форма, тег) для слов фразы."""
+    m = _ensure_morph()
+    out = []
+    for w in re.findall(r"[а-яёА-ЯЁ-]+", (text or "").lower()):
+        if not m:
+            out.append((w, "", w, None))
+            continue
+        try:
+            p = m.parse(w)[0]
+            out.append((w, p.tag.POS or "", p.normal_form.lower(), p.tag))
+        except Exception:
+            out.append((w, "", w, None))
+    return out
+
+
+def _title_exact(title: str, lemma: str) -> bool:
+    return (title or "").strip().lower() == (lemma or "").strip().lower()
+
+
+def _title_oblique(title: str, lemma: str) -> bool:
+    """Заголовок начинается с КОСВЕННОЙ формы слова, а не с леммы.
+
+    «ГОЛОВЫ (КОЛИЧЕСТВО)» при лемме «голова» — это другая словарная форма;
+    предпочитаем синсет, где слово стоит в своей форме («ГОЛОВА ...»).
+    """
+    toks = _phrase_tokens(title)
+    if not toks:
+        return False
+    surface, _pos, normal, _tag = toks[0]
+    return (surface != (lemma or "").strip().lower()
+            and normal == (lemma or "").strip().lower())
+
+
+def _genitive_modifier(title: str, lemma: str):
+    """Лемма зависимого сущ. в род. падеже для заголовка «ЛЕММА + сущ.род.»
+
+    Скобочные пояснения («ДОМ (СВОЕ ЖИЛЬЕ)») не считаются: это глосса, а не
+    уточнение значения. Возвращает "" если модели нет.
+    """
+    outside = re.sub(r"\([^)]*\)", "", title or "")
+    content = [t for t in _phrase_tokens(outside) if t[1] not in _SERVICE_POS]
+    if len(content) < 2:
+        return ""
+    _w0, pos0, nf0, _t0 = content[0]
+    _w1, pos1, nf1, tag1 = content[1]
+    if (nf0 == (lemma or "").strip().lower() and pos0 == "NOUN"
+            and pos1 == "NOUN" and tag1 is not None
+            and "gent" in tag1):
+        return nf1
+    return ""
+
+
+def pick_parent(lemma: str, context: Optional[set] = None,
+                sentence_context: Optional[set] = None):
+    """Строгий родитель для карточки.
+
+    Возвращает (parent, confidence, reason). parent == "" — родителя нет:
+      * нет синсетов;
+      * выбранный смысл — уточнённый родительным падежом, а уточнение не
+        встречается в контексте предложения (``genitive_not_supported``);
+      * у синсета нет гиперонима.
+    confidence — грубая уверенность 0..1 для отчёта (не порог).
+    """
+    synsets = _synsets_of(lemma)
+    if not synsets:
+        return "", 0.0, "no_synsets"
+    ctx = context or set()
+    scores = _context_scores(synsets, ctx)
+
+    best_i, best = -1, -10 ** 9
+    for i, s in enumerate(synsets):
+        sc = float(scores[i])
+        title = s["title"]
+        if _title_exact(title, lemma):
+            sc += 3.0            # словарная форма — сильная примета
+        if _title_oblique(title, lemma):
+            sc -= 2.0            # «головы» вместо «голова»
+        if sc > best:
+            best, best_i = sc, i
+    title = synsets[best_i]["title"]
+
+    second = max([scores[i] for i in range(len(scores)) if i != best_i] or [0])
+    conf = 0.45 + 0.08 * min(max(scores[best_i], 0), 5)
+    conf += 0.12 * min(max(scores[best_i] - second, 0), 3)
+    if _title_exact(title, lemma):
+        conf += 0.15
+    if _title_oblique(title, lemma):
+        conf -= 0.15
+
+    modifier = _genitive_modifier(title, lemma)
+    # Уточнение родительным падежом проверяем только при НЕОДНОЗНАЧНОМ слове:
+    # если синсет один, выбора смысла нет и уточнять нечего. Разрешаем, если
+    # смысл ЯВНО поддержан всем документом (уточнение есть в контексте и это
+    # строгий максимум): «клетка организма» в биологическом тексте.
+    if (modifier and len(synsets) > 1 and sentence_context is not None
+            and modifier not in sentence_context):
+        second = max([scores[i] for i in range(len(scores))
+                      if i != best_i] or [0])
+        strong_document = (scores[best_i] >= 2
+                           and scores[best_i] > second
+                           and modifier in ctx)
+        if not strong_document:
+            return "", round(min(conf, 0.30), 2), "genitive_not_supported"
+
+    self_names = {n.strip().lower() for n in synsets[best_i]["senses"]}
+    parent = ""
+    for h in synsets[best_i]["hypernyms"]:
+        h = h.strip().lower()
+        if h and h not in self_names:
+            parent = h
+            break
+    why = "ok" if parent else "no_hypernym"
+    return parent, round(max(0.05, min(0.99, conf)), 2), why
+
+
+def _parent_variants(value: str) -> set:
+    """Варианты имени родителя: целиком, части по запятой, без скобок."""
+    out = set()
+    whole = (value or "").strip().lower()
+    if not whole:
+        return out
+    out.add(whole)
+    out.add(re.sub(r"\s*\(.*?\)", "", whole).strip())
+    for part in whole.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        out.add(part)
+        out.add(re.sub(r"\s*\(.*?\)", "", part).strip())
+    return {x for x in out if x}
+
+
+def rwn_has_hypernym(child: str, parent: str, depth: int = 3) -> bool:
+    """Есть ли в RuWordNet путь child -> ... -> parent не длиннее depth."""
+    want = _parent_variants(parent)
+    if not want:
+        return False
+    seen = set()
+    frontier = [(child or "").strip().lower()]
+    for _ in range(max(1, int(depth))):
+        nxt = []
+        for lemma in frontier:
+            if not lemma or lemma in seen:
+                continue
+            seen.add(lemma)
+            for s in _synsets_of(lemma):
+                for h in s["hypernyms"]:
+                    variants = _parent_variants(h)
+                    if variants & want:
+                        return True
+                    for v in variants:
+                        if v not in seen:
+                            nxt.append(v)
+        frontier = nxt
+    return False
+
+
+def _root_stem(word: str) -> str:
+    """Грубый корень глагола: снять известную приставку, взять 4 буквы."""
+    from lang.ru.hearst_patterns import ROOT_PREFIXES
+    w = (word or "").strip().lower()
+    for prefix in sorted(ROOT_PREFIXES, key=len, reverse=True):
+        if w.startswith(prefix) and len(w) - len(prefix) >= 3:
+            w = w[len(prefix):]
+            break
+    return w[:4]
+
+
+def _root_match(a: str, b: str) -> bool:
+    return _root_stem(a) == _root_stem(b)
+
+
+def lemma_pos(lemma: str) -> str:
+    """Часть речи слова (для выбора родового слова словарного толкования)."""
+    m = _ensure_morph()
+    if not m:
+        return ""
+    try:
+        return m.parse((lemma or "").strip().lower())[0].tag.POS or ""
+    except Exception:
+        return ""
+
+
+def wiktionary_genus(lemma: str, mode: str = "root") -> str:
+    """Родовое слово первого толкования Викисловаря.
+
+    Существительное -> первое существительное толкования.
+    Глагол -> инфинитив; режим ``root`` (точность) требует общего корня с
+    исходным глаголом, режим ``all`` (охват) берёт любой инфинитив.
+    Без сети/толкования -> "".
+    """
+    desc = wiktionary_description(lemma)
+    if not desc:
+        return ""
+    m = _ensure_morph()
+    if not m:
+        return ""
+    src = (lemma or "").strip().lower()
+    pos = lemma_pos(src)
+    for w in re.findall(r"[а-яёА-ЯЁ-]+", desc.lower()):
+        try:
+            p = m.parse(w)[0]
+        except Exception:
+            continue
+        nf = p.normal_form.lower()
+        if nf == src:
+            continue
+        if pos == "NOUN":
+            if p.tag.POS == "NOUN":
+                return nf
+        elif p.tag.POS == "INFN":
+            if mode == "all" or _root_match(src, nf):
+                return nf
+    return ""
+
+
+def wiktionary_chain(lemma: str, max_depth: int = 4,
+                     mode: str = "root"):
+    """Цепочка родовых слов по толкованиям Викисловаря (до max_depth)."""
+    chain = []
+    cur = (lemma or "").strip().lower()
+    for _ in range(max(1, int(max_depth))):
+        genus = wiktionary_genus(cur, mode=mode)
+        if not genus or genus == cur or genus in chain:
+            break
+        chain.append(genus)
+        cur = genus
+    return chain
 
 
 def ruwordnet_pick(lemma: str, context: Optional[set] = None,

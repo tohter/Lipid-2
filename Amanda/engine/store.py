@@ -820,28 +820,69 @@ class Store:
                       pattern: str = "", documents: int = 1,
                       trust: float = 0.0, status: str = "quarantine",
                       provenance: Optional[Dict] = None) -> int:
-        """Добавить пару-кандидат. Повтор с теми же ключами обновляет её."""
+        """Добавить пару-кандидат. Повтор с теми же ключами обновляет её.
+
+        ``documents`` — число НЕЗАВИСИМЫХ документов, а не повторов. Идентификатор
+        документа берётся из ``provenance['document']`` (или списка
+        ``provenance['documents']``) и накапливается в множестве при повторе.
+        Так повтор одного текста не поднимает доверие, а два разных текста —
+        поднимают. Существующие статусы ``promoted``/``rejected`` не сбрасываются
+        обратно в карантин.
+        """
+        child = str(child).strip().lower()
+        parent = str(parent).strip().lower()
         conn = self._connect()
-        prov = json.dumps(provenance or {}, ensure_ascii=False)
+        incoming = set()
+        if isinstance(provenance, dict):
+            doc = provenance.get("document")
+            if doc:
+                incoming.add(str(doc))
+            for d in provenance.get("documents") or []:
+                if d:
+                    incoming.add(str(d))
+        row = conn.execute(
+            """SELECT * FROM candidate WHERE child = ? AND parent = ?
+               AND source = ? AND pattern = ?""",
+            (child, parent, source, pattern)).fetchone()
+        if row:
+            old = _json_value(row["provenance"], {})
+            docs = set(old.get("documents") or [])
+            if old.get("document"):
+                docs.add(str(old["document"]))
+            docs |= incoming
+            merged = dict(old)
+            if isinstance(provenance, dict):
+                merged.update(provenance)
+            merged["documents"] = sorted(docs)
+            documents_out = max(int(documents), len(docs), int(row["documents"] or 0))
+            trust_out = max(float(trust), float(row["trust"] or 0))
+            status_out = (row["status"] if row["status"] in ("promoted", "rejected")
+                          else status)
+            conn.execute(
+                """UPDATE candidate SET documents = ?, trust = ?, status = ?,
+                   provenance = ?, updated_at = CURRENT_TIMESTAMP
+                   WHERE id = ?""",
+                (documents_out, trust_out, status_out,
+                 json.dumps(merged, ensure_ascii=False), int(row["id"])))
+            self._commit()
+            return int(row["id"])
+
+        prov = dict(provenance or {})
+        if incoming:
+            prov["documents"] = sorted(incoming)
         conn.execute(
             """INSERT INTO candidate
                (child, parent, source, pattern, documents, trust, status,
                 provenance)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT(child, parent, source, pattern) DO UPDATE SET
-                 documents = excluded.documents,
-                 trust = excluded.trust,
-                 status = excluded.status,
-                 provenance = excluded.provenance,
-                 updated_at = CURRENT_TIMESTAMP""",
-            (str(child).strip().lower(), str(parent).strip().lower(),
-             source, pattern, int(documents), float(trust), status, prov))
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (child, parent, source, pattern,
+             max(int(documents), len(incoming)), float(trust), status,
+             json.dumps(prov, ensure_ascii=False)))
         self._commit()
         row = conn.execute(
             """SELECT id FROM candidate WHERE child = ? AND parent = ?
                AND source = ? AND pattern = ?""",
-            (str(child).strip().lower(), str(parent).strip().lower(),
-             source, pattern)).fetchone()
+            (child, parent, source, pattern)).fetchone()
         return int(row["id"]) if row else 0
 
     def get_candidates(self, status: Optional[str] = None,

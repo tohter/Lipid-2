@@ -57,7 +57,7 @@ KINDS = {"entity", "class", "action", "attribute", "adverb",
 KNOWN_FIELDS = {"id", "kind", "description", "synonyms", "parent", "can_do",
                 "properties", "relate", "attribute_of", "variants", "animated",
                 "key_box", "synapses", "box", "scope_fields", "scope_bindings",
-                "result_relation"}
+                "result_relation", "parent_confidence", "parent_source"}
 
 
 def _load_json(path: str) -> Dict:
@@ -357,7 +357,8 @@ class AmandaWriter:
 
 def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
                   dry_run: bool = False, store: Optional[Store] = None,
-                  db_path: Optional[str] = None) -> Dict:
+                  db_path: Optional[str] = None,
+                  promote: bool = False) -> Dict:
     """
     Переносит знания из staging-черновика в основную базу одной транзакцией.
 
@@ -368,6 +369,9 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
     - id в черновике уже уникальны (их назначил AmandaWriter); конфликт
       невозможен, но на всякий случай проверяем.
     - JSON-файл базы после успешного слияния — экспорт/бэкап, не источник.
+    - ``promote=True`` после слияния поднимает подтверждённых кандидатов
+      (фаза 5). По умолчанию выключено, чтобы прежние прогоны не меняли
+      ответы; включается явно (см. teachers/parent_promote.py).
 
     Возвращает статистику слияния.
     """
@@ -451,6 +455,10 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
         sync_json(base_path, store)
         # staging очищаем только после успешного слияния и экспорта.
         writer.clear()
+        if promote:
+            from .parent_promote import promote_candidates
+            stats["promotion"] = promote_candidates(
+                store=store, base_path=base_path)
     return stats
 
 
