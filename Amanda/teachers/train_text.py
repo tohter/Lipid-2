@@ -35,6 +35,7 @@ from .teacher_wiki_amanda import AmandaWikiTeacher
 from . import lexicon
 from . import parent_gate
 from lang.ru import frames as link_verbs
+from engine import labels as label_module
 from lang.ru import hearst
 from lang.ru.segmenter import get_segmenter
 
@@ -111,6 +112,33 @@ def _is_proper_name(word: str) -> bool:
         except Exception:
             pass
     return False
+
+
+def _labels_dict(labels) -> dict:
+    """Ярлыки как словарь для `provenance`; пусто, если их нет."""
+    if labels is None or not hasattr(labels, "as_dict"):
+        return {}
+    return labels.as_dict()
+
+
+def _aspect_of(word: str):
+    """Граммема вида глагола (`perf`/`impf`) для токена; None — нет."""
+    if _MORPH is None:
+        return None
+    try:
+        return _MORPH.parse(word)[0].tag.aspect
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _tense_of(word: str):
+    """Граммема времени глагола (`pres`/`past`/`futr`); None — нет."""
+    if _MORPH is None:
+        return None
+    try:
+        return _MORPH.parse(word)[0].tag.tense
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _lemma(word: str) -> str:
@@ -509,7 +537,11 @@ class TextTeacher:
                     pass
             out.append({"raw": w, "lemma": lw, "pos": pos,
                        "case": case, "cases": cases, "anim": anim,
-                       "proper": proper})
+                       "proper": proper,
+                       "aspect": _aspect_of(w) if pos in ("VERB", "INFN",
+                                                          "GRND", "PRTF",
+                                                          "PRTS") else None,
+                       "tense": _tense_of(w) if pos in ("VERB", "INFN") else None})
         return out
 
     @staticmethod
@@ -1235,6 +1267,7 @@ class TextTeacher:
                     "confidence": float(confidence),
                     "document": document_id or getattr(self, "_document_id", ""),
                     "sentence": (sentence or "")[:300],
+                    "labels": _labels_dict(getattr(self, "_cur_labels", None)),
                 })
         except Exception:
             # Кандидат — вспомогательный канал, сбой не отменяет обучение.
@@ -1448,6 +1481,7 @@ class TextTeacher:
                         "child_phrase": item.get("child_phrase", ""),
                         "parent_phrase": item.get("parent_phrase", ""),
                         "document": document_id,
+                        "labels": _labels_dict(getattr(self, "_cur_labels", None)),
                     },
                 )
             except Exception:
@@ -1538,6 +1572,25 @@ class TextTeacher:
             return sent
         return cleaned
 
+    def _labels_for(self, sent: str, stats: dict):
+        """Посчитать ярлыки клаузы и свести их в счётчики статистики."""
+        try:
+            tokens = self._tokens_with_morph(sent)
+            labels = label_module.label_sentence(tokens, sent, _MORPH)
+        except Exception:  # noqa: BLE001 - ярлыки вспомогательны
+            return None
+        stats[f"label_aspect_{labels.aspect}"] = \
+            stats.get(f"label_aspect_{labels.aspect}", 0) + 1
+        stats[f"label_kind_{labels.kind}"] = \
+            stats.get(f"label_kind_{labels.kind}", 0) + 1
+        if labels.polarity < 0:
+            stats["label_negated"] = stats.get("label_negated", 0) + 1
+        if labels.speech:
+            stats["label_speech"] = stats.get("label_speech", 0) + 1
+        if labels.irrealis:
+            stats["label_irrealis"] = stats.get("label_irrealis", 0) + 1
+        return labels
+
     def _pass2(self, sent: str, stats: dict) -> None:
         """Разбирает одно предложение/клаузу в связи (Проход 2).
 
@@ -1550,6 +1603,10 @@ class TextTeacher:
             уверенность ребра: may / probably_not.
         """
         sent = self._strip_comparative_tail(sent)
+        # Ярлыки разбора (фаза 2 задания 3): считаются ЗДЕСЬ и действуют на
+        # всю клаузу. Они не выбрасывают единицу (это делает маршрутизатор
+        # фазы 3), а едут с кандидатом в `provenance['labels']`.
+        self._cur_labels = self._labels_for(sent, stats)
         if link_verbs.is_hedged(sent):
             # образ/чужое мнение — не источник знания: связей нет.
             # модальность сбрасываем, чтобы не утекла в следующую клаузу
