@@ -34,7 +34,18 @@ class RelationsRegistry:
     def __init__(self):
         self._by_id: Dict[int, Relation] = {}
         self._by_name: Dict[str, Relation] = {}
+        self._aliases: Dict[str, str] = {}
         self._register_defaults()
+
+    def add_alias(self, alias: str, name: str) -> None:
+        """Дать отношению второе имя (алиас), не создавая нового ID.
+
+        Нужно, например, для `CAN_DO` → `REL_CAN_DO`: эталоны и внешние
+        словари называют одно и то же отношение по-разному.
+        """
+        if name not in self._by_name:
+            raise ValueError(f"Нет отношения {name!r} для алиаса {alias!r}")
+        self._aliases[alias] = name
     
     def _register_defaults(self):
         """Зарегистрировать отношения по умолчанию (из ir.py + новые)."""
@@ -112,6 +123,9 @@ class RelationsRegistry:
         self._add(Relation(0x25, "SYNONYM", inverse="SYNONYM_INV",
                            transitive=True, sign=0,
                            description="синоним: X = Y (то же понятие)"))
+
+        # Алиасы: короткие имена внешних эталонов на те же отношения.
+        self.add_alias("CAN_DO", "REL_CAN_DO")
     
     def _add(self, rel: Relation):
         """Добавить отношение в реестр."""
@@ -127,12 +141,15 @@ class RelationsRegistry:
         return self._by_id.get(rel_id)
     
     def get_by_name(self, name: str) -> Optional[Relation]:
-        """Получить отношение по имени."""
-        return self._by_name.get(name)
+        """Получить отношение по имени (с учётом алиасов)."""
+        rel = self._by_name.get(name)
+        if rel is None and name in self._aliases:
+            rel = self._by_name.get(self._aliases[name])
+        return rel
     
     def get_id(self, name: str) -> Optional[int]:
-        """Получить числовой ID по имени."""
-        rel = self._by_name.get(name)
+        """Получить числовой ID по имени (с учётом алиасов)."""
+        rel = self.get_by_name(name)
         return rel.id if rel else None
     
     def get_name(self, rel_id: int) -> Optional[str]:
