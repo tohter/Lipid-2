@@ -962,6 +962,14 @@ class Store:
                 (limit,)).fetchall()
         return [self._edge_row(row) for row in rows]
 
+    def get_candidate_edge_by_id(self, edge_id: int) -> Optional[Dict]:
+        """Вернуть одну связь-кандидат по id (или None)."""
+        conn = self._connect()
+        row = conn.execute(
+            "SELECT * FROM candidate_edge WHERE id = ?",
+            (int(edge_id),)).fetchone()
+        return self._edge_row(row) if row else None
+
     def update_candidate_edge(self, edge_id: int, status: Optional[str] = None,
                               trust: Optional[float] = None,
                               kind: Optional[str] = None,

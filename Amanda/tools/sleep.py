@@ -378,6 +378,14 @@ def run_sleep(store, config: Optional[Dict] = None,
         "promoted": 0, "held": 0, "rejected": 0, "figurative": 0,
         "quarantine": 0, "analogy": 0,
     }
+    # 0. Верификация плагином (фаза 6): если индекс Википедии есть, добавить
+    #    его свидетельства к кандидатам карантина. ДЕЛАЕТСЯ ДО снимка edges:
+    #    `verify_candidates` пишет в store, дальше `get_candidate_edges`
+    #    вернёт обновлённые кандидаты и `refresh_sources` пересчитает их.
+    #    В прогоне эталона (sandbox) индекса нет — шаг тихо пропускается,
+    #    метрики сна не меняются.
+    verify_candidates(store, config)
+
     edges = store.get_candidate_edges(limit=100000)
     if not edges:
         # Аналогию строим и при пустом карантине: она растёт из фактов базы,
@@ -461,6 +469,44 @@ def run_sleep(store, config: Optional[Dict] = None,
     return {"stats": stats, "examples": examples(edges, decisions),
             "dry_run": dry_run, "total": len(edges),
             "analogies": analogies}
+
+
+def verify_candidates(store, config: Dict) -> int:
+    """Добавить свидетельства Википедии кандидатам карантина (фаза 6).
+
+    Верификация ТОЛЬКО добавляет: для каждого кандидата карантина вызывается
+    `WikiIndexVerifier.check`; найденные лиды добавляются в `sources` через
+    `WikiIndexVerifier.apply`. Повышает по-прежнему сон.
+
+    Шаг опционален: если индекс Википедии отсутствует (в т.ч. в прогоне
+    эталона, где sandbox не копирует 9-ГБ индекс), он тихо пропускается.
+    Кандидаты уже решённых статусов (promoted/held/rejected) не трогаем.
+    Возвращает число добавленных источников.
+    """
+    index_path = config.get("wiki_index_path") or os.path.join(
+        ROOT, "data", "wiki_index.sqlite")
+    if not os.path.exists(index_path):
+        return 0
+    try:
+        from tools.wiki_verifier import WikiIndexVerifier
+    except Exception:  # noqa: BLE001 - верификатор не должен ронять сон
+        return 0
+    verifier = WikiIndexVerifier(index_path)
+    added = 0
+    try:
+        edges = store.get_candidate_edges(status=STATUS_QUARANTINE,
+                                          limit=100000)
+        for edge in edges:
+            # Пропускаем уже решённые сном (status может отличаться от
+            # quarantine внутри снимка).
+            if edge.get("status") not in (STATUS_QUARANTINE,):
+                continue
+            evidences = verifier.check(edge)
+            if evidences:
+                added += verifier.apply(store, int(edge["id"]), evidences)
+    finally:
+        verifier.close()
+    return added
 
 
 def refresh_sources(edges: List[Dict], config: Dict) -> None:
