@@ -39,6 +39,7 @@ from typing import Dict, List, Optional, Tuple
 from engine.store import (
     Store, open_store_for_base, save_json_file, sync_json,
 )
+from engine import router as route_module
 
 # Корни путей относительно этого файла: teachers/../data/
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -264,9 +265,15 @@ class AmandaWriter:
         Если вызывающий не передал modality явно, берётся текущая
         модальность учителя (cur_modality) — одна точка правды для всех
         мест, где пишутся связи.
+
+        Фаза 3 задания 3: каждая связь ДОПОЛНИТЕЛЬНО уходит в карантин
+        (`candidate_edge`) через маршрутизатор. На этом этапе запись в базу
+        остаётся прежней (иначе изменился бы золотой снимок); карантин —
+        параллельный приёмник, движок его не читает.
         """
         if modality == "must" and getattr(self, "cur_modality", None):
             modality = self.cur_modality
+        self._mirror_edge(source, target, rel, weight, modality)
         for s in self.draft["synapses"]:
             if (int(s.get("source")) == int(source)
                     and int(s.get("target")) == int(target)
@@ -280,6 +287,31 @@ class AmandaWriter:
         if modality and modality != "must":
             syn["modality"] = modality
         self.draft["synapses"].append(syn)
+
+    def _mirror_edge(self, source: int, target: int, rel: str,
+                     weight: int, modality: str) -> None:
+        """Отправить связь в карантин по ярлыкам текущей клаузы.
+
+        Ошибки глушим: карантин вспомогателен и не должен ломать обучение.
+        """
+        labels = getattr(self, "cur_labels", None) or {}
+        try:
+            store = self.store
+            names = {
+                "child": getattr(self, "cur_child_word", "") or str(source),
+                "parent": getattr(self, "cur_parent_word", "") or str(target),
+            }
+            route_module.apply(
+                store, names["child"], rel, names["parent"],
+                labels=labels,
+                source_type=getattr(self, "cur_source_type", "textbook"),
+                pattern=getattr(self, "cur_pattern", "synapse"),
+                confidence=float(getattr(self, "cur_confidence", 0.5)),
+                document=getattr(self, "cur_document", ""),
+                sentence=getattr(self, "cur_sentence", ""),
+                modality=modality)
+        except Exception:  # noqa: BLE001 - карантин не должен ронять обучение
+            pass
 
     def save(self) -> str:
         """Сохраняет staging в SQLite и экспортирует его в JSON. Возвращает путь."""

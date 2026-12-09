@@ -36,6 +36,7 @@ from . import lexicon
 from . import parent_gate
 from lang.ru import frames as link_verbs
 from engine import labels as label_module
+from engine import router as route_module
 from lang.ru import hearst
 from lang.ru.segmenter import get_segmenter
 
@@ -53,6 +54,10 @@ PREPOSITIONS = {
 
 # связки-глаголы/служебные, которые не сущности (или уже в понималке)
 _SERVICE = PREPOSITIONS
+
+# Тип источника по умолчанию, если учителя не сказали иного.
+# Веса и доверие типов — в `data/sleep_config.json`, здесь только имя.
+_DEFAULT_SOURCE_TYPE = "textbook"
 
 _WORD_RE = re.compile(r"[а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)?")
 
@@ -1572,6 +1577,36 @@ class TextTeacher:
             return sent
         return cleaned
 
+    def _record_episode(self, sent: str, stats: dict = None) -> None:
+        """Единичный случай/реплика — в журнал эпизодов, не в базу.
+
+        Правило берётся у маршрутизатора (`router.route`), чтобы не заводить
+        второй список «что такое эпизод». Порядок внутри документа — счётчик
+        уже записанных эпизодов этого документа.
+        """
+        labels = getattr(self._cur_labels, "as_dict", lambda: {})() \
+            if getattr(self, "_cur_labels", None) is not None else {}
+        try:
+            decision = route_module.route(
+                labels, source_type=getattr(self, "source_type",
+                                            _DEFAULT_SOURCE_TYPE),
+                pattern="clause",
+                confidence=float(getattr(self.writer, "cur_confidence", 0.5)))
+            if decision != route_module.EPISODE:
+                return
+            store = getattr(self.writer, "store", None)
+            if store is None:
+                return
+            document = getattr(self, "_document_id", "") or ""
+            ordinal = getattr(self, "_episode_ordinal", 0)
+            store.add_episode(text=sent, labels=labels, document=document,
+                              ordinal=ordinal, source="clause")
+            self._episode_ordinal = ordinal + 1
+            if stats is not None:
+                stats["route_episode"] = stats.get("route_episode", 0) + 1
+        except Exception:  # noqa: BLE001 - журнал не должен ронять обучение
+            pass
+
     def _labels_for(self, sent: str, stats: dict):
         """Посчитать ярлыки клаузы и свести их в счётчики статистики."""
         try:
@@ -1607,8 +1642,21 @@ class TextTeacher:
         # всю клаузу. Они не выбрасывают единицу (это делает маршрутизатор
         # фазы 3), а едут с кандидатом в `provenance['labels']`.
         self._cur_labels = self._labels_for(sent, stats)
+        # Контекст для карантина (фаза 3): маршрутизатор читает его из
+        # writer при каждом add_synapse.
+        self.writer.cur_labels = (self._cur_labels.as_dict()
+                                 if self._cur_labels is not None else {})
+        # Эпизод идёт в журнал сразу по ярлыку, ДО разбора связей: единичный
+        # случай или реплика не станут знанием, даже если разбор что-то нашёл.
+        self._record_episode(sent, stats)
+        self.writer.cur_sentence = sent
+        self.writer.cur_document = getattr(self, "_document_id", "")
+        self.writer.cur_source_type = getattr(self, "source_type",
+                                             _DEFAULT_SOURCE_TYPE)
         if link_verbs.is_hedged(sent):
             # образ/чужое мнение — не источник знания: связей нет.
+            # Эпизод всё равно в журнал: это единичный случай, а не знание.
+            self._record_episode(sent)
             # модальность сбрасываем, чтобы не утекла в следующую клаузу
             self._cur_modality = "must"
             self.writer.cur_modality = "must"
@@ -1619,6 +1667,10 @@ class TextTeacher:
         self.writer.cur_modality = self._cur_modality
         stats["modality_" + self._cur_modality] = \
             stats.get("modality_" + self._cur_modality, 0) + 1
+        # Модальность тоже нужна карантину: may != must. Веса — в конфиге.
+        self.writer.cur_confidence = float(
+            (route_module.load_config().get("modality_confidence") or {})
+            .get(self._cur_modality, 0.5))
         # «X использует A,B,C, чтобы создавать D» (ищем по всему предложению)
         utm = self._analyze_use_to_make(sent)
         if utm:
