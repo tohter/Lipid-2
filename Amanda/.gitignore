@@ -10,3 +10,6 @@ trace/
 *.sqlite-wal
 *.sqlite-shm
 __pycache__/
+# дамп Википедии (6 ГБ) — живёт на /mnt/nvme/wikidump, в git не попадает
+Wiki
+Wiki/
