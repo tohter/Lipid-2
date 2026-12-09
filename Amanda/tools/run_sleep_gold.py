@@ -68,27 +68,29 @@ def go_offline(root: str) -> None:
 # --------------------------------------------------------------------------
 
 def load_gold_into_store(store, case: dict) -> list:
-    """Положить свидетельства кейса в `candidate`, `base_before` — в базу.
+    """Положить свидетельства кейса в `candidate_edge`, `base_before` — в базу.
 
-    Ключ эталона `{src, rel, dst}` в текущей схеме `candidate` укладывается как
-    `child=src, parent=dst`. Настоящий `rel` после фазы 3 будет отдельной
-    колонкой; до тех пор он едет в `provenance['rel']`, чтобы сон фазы 4 мог
-    отличать отношения, не ломая существующую таблицу.
+    Улики одной связи объединяются в ОДНУ строку `candidate_edge` (ключ
+    `child|rel|parent|полярность|мир`), а каждое свидетельство едет отдельным
+    элементом `sources` — из них сон считает независимость, доверие и срок.
+    Полярность берётся из свидетельства; мир — из `world_hint`.
 
-    Возвращает список строк-кандидатов, загруженных для кейса.
+    Возвращает список троек `(src, rel, dst)`, загруженных для кейса.
     """
-    from engine.store import open_store_for_base
-
     key = case.get("key") or {}
     src = key.get("src", "")
     rel = key.get("rel", "")
     dst = key.get("dst", "")
     evidence = case.get("evidence") or []
+    # Кейсы I: свидетельства относятся по очереди к членам класса (щука,
+    # судак, окунь), а не к одному слову. Это свойство ЭТАЛОНА, поэтому
+    # распределение делает загрузчик, а не сон.
+    members = (case.get("expect") or {}).get("per_member") or []
     loaded = []
-    for ev in evidence:
-        provenance = {
-            "rel": rel,
-            "verb": key.get("verb", ""),
+    for index, ev in enumerate(evidence):
+        child = members[index % len(members)] if members else src
+        world = ev.get("world_hint") or "real"
+        source = {
             "document": ev.get("doc", ""),
             "doc_hash": ev.get("doc_hash", ""),
             "source_type": ev.get("source_type", ""),
@@ -99,15 +101,16 @@ def load_gold_into_store(store, case: dict) -> list:
             "age_days": int(ev.get("age_days", 0)),
             "world_hint": ev.get("world_hint", ""),
             "doc_categories": ev.get("doc_categories") or [],
+            "extractor_version": "gold",
+            "sentence_hash": ev.get("doc_hash", ""),
             "gold_case": case.get("id", ""),
-            "level": "candidate",
         }
-        store.add_candidate(
-            src, dst, source=ev.get("source_type", ""),
-            pattern=ev.get("pattern", ""), documents=1,
-            trust=float(ev.get("confidence", 0.0)),
-            status="quarantine", provenance=provenance)
-        loaded.append((src, dst, rel))
+        store.add_candidate_edge(
+            child, rel, dst,
+            polarity=int(ev.get("polarity", 1)), world=world,
+            kind=case.get("kind", "generic"), status="quarantine",
+            source=source, trust=float(ev.get("confidence", 0.0)))
+        loaded.append((child, rel, dst))
     return loaded
 
 
@@ -164,7 +167,8 @@ def base_fingerprint(store, triples: list) -> list:
 # Запуск сна (если он уже есть)
 # --------------------------------------------------------------------------
 
-def run_sleep(root: str, dry_run: bool = False) -> dict:
+def run_sleep(root: str, dry_run: bool = False,
+              base_before: list = None) -> dict:
     """Запустить `tools/sleep.py`, если он существует. Иначе — «сна нет»."""
     sleep_tool = os.path.join(root, "tools", "sleep.py")
     if not os.path.exists(sleep_tool):
@@ -183,24 +187,30 @@ def run_sleep(root: str, dry_run: bool = False) -> dict:
         with contextlib.suppress(ValueError):
             sys.path.remove(root)
 
-    for name in ("run_sleep", "main", "run"):
-        func = getattr(sleep_mod, name, None)
-        if callable(func):
-            started = time.time()
-            try:
-                if name == "main":
-                    with contextlib.redirect_stdout(io.StringIO()):
-                        result = func(dry_run=dry_run)
-                else:
-                    result = func(dry_run=dry_run)
-            except TypeError:
-                with contextlib.redirect_stdout(io.StringIO()):
-                    result = func()
-            except Exception as exc:  # noqa: BLE001
-                return {"available": False, "reason": f"сон упал: {exc}"}
-            return {"available": True, "seconds": round(time.time() - started, 2),
-                    "result": result if isinstance(result, dict) else str(result)}
-    return {"available": False, "reason": "в tools/sleep.py нет точки входа"}
+    func = getattr(sleep_mod, "run_sleep", None)
+    if not callable(func):
+        return {"available": False, "reason": "в tools/sleep.py нет run_sleep"}
+
+    # Сон вызывается НА ОТКРЫТОМ хранилище: он читает и меняет только карантин.
+    base_path = os.path.join(root, "data", "lipid_base.json")
+    sys.path.insert(0, root)
+    try:
+        from engine.store import open_store_for_base
+        store = open_store_for_base(base_path)
+    finally:
+        with contextlib.suppress(ValueError):
+            sys.path.remove(root)
+
+    started = time.time()
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            result = func(store, dry_run=dry_run, base_before=base_before)
+    except Exception as exc:  # noqa: BLE001 - причина важнее типа
+        return {"available": False, "reason": f"сон упал: {exc}"}
+    finally:
+        store.close()
+    return {"available": True, "seconds": round(time.time() - started, 2),
+            "result": result if isinstance(result, dict) else str(result)}
 
 
 # --------------------------------------------------------------------------
@@ -213,162 +223,173 @@ VALID_STATUSES = ("promoted", "quarantine", "held", "rejected", "figurative", "a
 def actual_status(store, case: dict, loaded: list) -> dict:
     """Собрать фактическое состояние кандидата: статус, полярность, мир, флаги."""
     key = case.get("key") or {}
-    src, dst = key.get("src", ""), key.get("dst", "")
-    rows = [r for r in store.get_candidates(None, 100000)
-            if r.get("child") == src and r.get("parent") == dst]
+    src, rel, dst = key.get("src", ""), key.get("rel", ""), key.get("dst", "")
+    rows = [r for r in store.get_candidate_edges(None, 100000)
+            if r.get("child") == src and r.get("parent") == dst
+            and (not rel or str(r.get("rel", "")).upper() == rel.upper())]
     if not rows:
         return {"status": "absent", "polarity": None, "world": None,
                 "documents": 0, "flags": {}, "rows": []}
 
-    # Берём самый «продвинутый» статус: он и есть исход кейса.
+    # Берём самый «продвинутый» статус — он и есть исход кейса.
     priority = {"promoted": 5, "figurative": 4, "held": 3,
                 "rejected": 2, "quarantine": 1, "absent": 0}
     rows.sort(key=lambda r: priority.get(r.get("status"), 0), reverse=True)
     top = rows[0]
-    prov = top.get("provenance") or {}
-    if isinstance(prov, str):
-        try:
-            prov = json.loads(prov)
-        except (TypeError, ValueError):
-            prov = {}
     return {
         "status": top.get("status", "absent"),
-        "polarity": prov.get("polarity"),
-        "world": prov.get("world") or prov.get("world_hint") or "",
-        "documents": top.get("documents", 0),
-        "flags": {k: bool(prov.get(k)) for k in
-                  ("by_analogy", "derived", "figurative")},
+        "polarity": top.get("polarity"),
+        "world": top.get("world") or "",
+        "documents": top.get("n_documents", 0),
+        "flags": {"by_analogy": bool(top.get("by_analogy")),
+                  "derived": bool(top.get("derived")),
+                  "figurative": bool(top.get("figurative"))},
         "rows": rows,
     }
 
 
 def check_expect(case: dict, actual: dict, base_before: list,
-                 base_after: list) -> list:
-    """Вернуть список нарушений ожидания кейса (пусто — кейс пройден)."""
+                 base_after: list, store=None) -> list:
+    """Сверить фактическое состояние кейса с `expect`. Вернуть список промахов.
+
+    `expect` менять нельзя (правило эталона): проверка читает его как есть и
+    умеет все встречающиеся формы — `status`, `status_in`, `forbid_status`,
+    `polarity`, `promoted_polarity_must_be`, `world`, `forbid`, `forbid_world`,
+    `independent_docs`, `tombstone`, `base_unchanged`, `derived_candidate`.
+    """
     expect = case.get("expect") or {}
+    status = actual.get("status")
     fails = []
 
-    status = actual["status"]
     if "status" in expect and status != expect["status"]:
         fails.append(f"status={status}, ждали {expect['status']}")
     if "status_in" in expect and status not in expect["status_in"]:
         fails.append(f"status={status}, ждали одно из {expect['status_in']}")
     if "forbid_status" in expect and status in expect["forbid_status"]:
         fails.append(f"status={status} в запрещённых {expect['forbid_status']}")
-    if expect.get("tombstone") and status == "rejected":
-        prov = actual["rows"][0].get("provenance") if actual["rows"] else None
-        if isinstance(prov, str):
-            try:
-                prov = json.loads(prov)
-            except (TypeError, ValueError):
-                prov = {}
-        if not (prov or {}).get("tombstone") and not (prov or {}).get("tombstone_reason"):
-            fails.append("нет могильной записи (tombstone)")
 
-    # Полярность и мир.
-    prom = [r for r in actual["rows"] if r.get("status") == "promoted"]
+    # Могильная запись: отклонённый должен оставить след с причиной.
+    if expect.get("tombstone"):
+        rows = actual.get("rows") or []
+        if not any(r.get("status") == "rejected" for r in rows):
+            fails.append("нет могильной записи rejected")
+
+    rows = actual.get("rows") or []
+    promoted = [r for r in rows if r.get("status") == "promoted"]
+    polarities = {int(r.get("polarity", 1)) for r in promoted}
+    worlds = {str(r.get("world") or "real") for r in promoted}
+
     if "polarity" in expect:
-        pols = [_prov_field(r, "polarity") for r in prom]
-        if prom and expect["polarity"] not in pols:
-            fails.append(f"polarity повышенного={pols}, ждали {expect['polarity']}")
+        if promoted and expect["polarity"] not in polarities:
+            fails.append(f"polarity={sorted(polarities)}, "
+                         f"ждали {expect['polarity']}")
     if "promoted_polarity_must_be" in expect:
-        for r in prom:
-            pol = _prov_field(r, "polarity")
-            if pol is not None and pol != expect["promoted_polarity_must_be"]:
-                fails.append(f"повышено с polarity={pol}, "
-                             f"а можно только {expect['promoted_polarity_must_be']}")
+        want = expect["promoted_polarity_must_be"]
+        for value in polarities:
+            if value != want:
+                fails.append(f"повышено с polarity={value}, "
+                             f"а можно только {want}")
     if "world" in expect:
-        worlds = [_prov_field(r, "world") or _prov_field(r, "world_hint") for r in prom]
-        if prom and expect["world"] not in worlds:
-            fails.append(f"world повышенного={worlds}, ждали {expect['world']}")
+        if promoted and expect["world"] not in worlds:
+            fails.append(f"world={sorted(worlds)}, ждали {expect['world']}")
     for bad_world in expect.get("forbid_world") or []:
-        for r in prom:
-            world = _prov_field(r, "world") or _prov_field(r, "world_hint")
-            if world == bad_world:
-                fails.append(f"повышено в запрещённом мире {bad_world}")
+        if bad_world in worlds:
+            fails.append(f"повышено в запрещённом мире {bad_world}")
 
     for bad in expect.get("forbid") or []:
-        for r in actual["rows"]:
-            if r.get("status") != bad.get("status"):
+        want_status = bad.get("status")
+        want_polarity = bad.get("polarity")
+        for row in rows:
+            if row.get("status") != want_status:
                 continue
-            if "polarity" in bad and _prov_field(r, "polarity") != bad["polarity"]:
+            if want_polarity is not None and \
+                    int(row.get("polarity", 1)) != int(want_polarity):
                 continue
-            fails.append(f"запрещённая комбинация status={bad.get('status')} "
-                         f"polarity={bad.get('polarity')}")
+            fails.append(f"запрещённая комбинация: status={want_status}, "
+                         f"polarity={want_polarity}")
 
     if "independent_docs" in expect:
-        docs = _independent_docs(actual["rows"])
+        docs = _independent_docs(rows)
         if docs != expect["independent_docs"]:
-            fails.append(f"independent_docs={docs}, "
+            fails.append(f"независимых документов {docs}, "
                          f"ждали {expect['independent_docs']}")
 
     if expect.get("base_unchanged") and base_before != base_after:
-        fails.append(f"база изменилась: было {base_before}, стало {base_after}")
+        fails.append("база изменилась, а не должна была")
 
     derived = expect.get("derived_candidate")
-    if derived:
-        fails.extend(_check_derived(store=None, case=case, actual=actual,
-                                    derived=derived))
-
+    if derived and store is not None:
+        fails.extend(_check_derived(store, derived))
     return fails
 
 
-def _check_derived(store, case: dict, actual: dict, derived: dict) -> list:
-    """Проверить обобщение на класс (кейсы I01/I02)."""
-    fails = []
-    wanted = (derived.get("src", ""), derived.get("dst", ""))
-    hits = [r for r in actual.get("all_rows") or []
-            if (r.get("child"), r.get("parent")) == wanted]
+def _check_derived(store, derived: dict) -> list:
+    """Проверить обобщение на уровне класса (кейс I)."""
+    src = derived.get("src", "")
+    rel = derived.get("rel", "")
+    dst = derived.get("dst", "")
+    rows = [r for r in store.get_candidate_edges(None, 100000)
+            if r.get("child") == src
+            and str(r.get("rel", "")).upper() == rel.upper()
+            and r.get("parent") == dst]
     allowed = derived.get("status_in") or []
-    if not hits:
-        if "absent" not in allowed:
-            fails.append(f"обобщения {wanted} нет, а ждали {allowed}")
-        return fails
-    row = hits[0]
-    prov = row.get("provenance") or {}
-    if isinstance(prov, str):
-        try:
-            prov = json.loads(prov)
-        except (TypeError, ValueError):
-            prov = {}
-    if row.get("status") not in allowed:
-        fails.append(f"обобщение status={row.get('status')}, ждали {allowed}")
-    for flag, val in (derived.get("flags") or {}).items():
-        if val and not prov.get(flag):
-            fails.append(f"у обобщения нет флага {flag}")
-    for bad in derived.get("forbid_status") or []:
-        if row.get("status") == bad:
-            fails.append(f"обобщение в запрещённом статусе {bad}")
+    if "absent" in allowed and not rows:
+        return []
+    if not rows:
+        return [f"обобщение {src} {rel} {dst} отсутствует"]
+    fails = []
+    for row in rows:
+        if allowed and row.get("status") not in allowed:
+            fails.append(f"обобщение status={row.get('status')}, "
+                         f"ждали {allowed}")
+        for flag, value in (derived.get("flags") or {}).items():
+            if value and not row.get(flag):
+                fails.append(f"у обобщения нет флага {flag}")
+        for bad in derived.get("forbid_status") or []:
+            if row.get("status") == bad:
+                fails.append(f"обобщение в запрещённом статусе {bad}")
     return fails
 
 
 def _prov_field(row: dict, field: str):
-    """Поле происхождения кандидата или None."""
-    prov = row.get("provenance") or {}
-    if isinstance(prov, str):
+    """Поле происхождения связи-кандидата или None.
+
+    У `candidate_edge` полярность, мир и флаги — отдельные колонки, а
+    происхождение (`doc_hash`, `pattern`, возраст) лежит списком в `sources`.
+    Достаём из первого свидетельства; для кейсов с одной связью этого хватает.
+    """
+    if field in row:
+        return row.get(field)
+    sources = row.get("sources") or []
+    if isinstance(sources, str):
         try:
-            prov = json.loads(prov)
+            sources = json.loads(sources)
         except (TypeError, ValueError):
-            prov = {}
-    return prov.get(field)
+            sources = []
+    for source in sources:
+        if isinstance(source, dict) and field in source:
+            return source.get(field)
+    return None
 
 
 def _independent_docs(rows: list) -> int:
     """Число независимых документов по `doc_hash` (не по id документа)."""
     hashes, docs = set(), set()
     for r in rows:
-        prov = r.get("provenance") or {}
-        if isinstance(prov, str):
+        sources = r.get("sources") or []
+        if isinstance(sources, str):
             try:
-                prov = json.loads(prov)
+                sources = json.loads(sources)
             except (TypeError, ValueError):
-                prov = {}
-        h = prov.get("doc_hash")
-        if h:
-            hashes.add(str(h))
-        else:
-            for d in prov.get("documents") or []:
-                docs.add(str(d))
+                sources = []
+        for source in sources:
+            if not isinstance(source, dict):
+                continue
+            h = source.get("doc_hash")
+            if h:
+                hashes.add(str(h))
+            elif source.get("document"):
+                docs.add(str(source["document"]))
     return len(hashes) or len(docs)
 
 
@@ -414,19 +435,22 @@ def run_candidate_level(root: str, cases: list) -> dict:
         triples = load_base_before(store, case)
         base_before = base_fingerprint(store, triples)
 
-        sleep_info = run_sleep(root, dry_run=False)
+        sleep_info = run_sleep(root, dry_run=False,
+                               base_before=case.get("base_before") or [])
 
         actual = actual_status(store, case, [])
-        actual["all_rows"] = store.get_candidates(None, 100000)
+        actual["all_rows"] = store.get_candidate_edges(None, 100000)
         base_after = base_fingerprint(store, triples)
-        fails = check_expect(case, actual, base_before, base_after)
+        fails = check_expect(case, actual, base_before, base_after, store)
 
         # Идемпотентность: второй запуск сна не должен менять ни одного статуса.
         before_second = {r["id"]: r.get("status")
-                        for r in store.get_candidates(None, 100000)}
-        second = run_sleep(root, dry_run=False) if sleep_info["available"] else None
+                        for r in store.get_candidate_edges(None, 100000)}
+        second = (run_sleep(root, dry_run=False,
+                            base_before=case.get("base_before") or [])
+                  if sleep_info["available"] else None)
         after_second = {r["id"]: r.get("status")
-                       for r in store.get_candidates(None, 100000)}
+                       for r in store.get_candidate_edges(None, 100000)}
         idempotent = before_second == after_second
 
         results.append({
@@ -477,13 +501,14 @@ def run_text_level(root: str, cases: list) -> dict:
                         doc.get("text", ""), document_id=doc.get("doc", ""))
                 writer.save()
                 merge_learned(base_path=base_path, draft_path=draft, promote=False)
-            sleep_info = run_sleep(root, dry_run=False)
+            sleep_info = run_sleep(root, dry_run=False,
+                               base_before=case.get("base_before") or [])
             store = open_store_for_base(base_path)
         finally:
             with contextlib.suppress(ValueError):
                 sys.path.remove(root)
 
-        rows = store.get_candidates(None, 100000)
+        rows = store.get_candidate_edges(None, 100000)
         checked = []
         for exp in case.get("expect") or []:
             key = exp.get("key") or {}

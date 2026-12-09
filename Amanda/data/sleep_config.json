@@ -63,6 +63,16 @@
   "ttl_days": 180,
   "fairy_worlds": [
    "fairy"
+  ],
+  "conflict_margin": 0.15,
+  "analogy_min_members": 3,
+  "definition_patterns": [
+   "definition",
+   "property_definition",
+   "part_definition",
+   "definition_in_fairy",
+   "definition_in_dialogue",
+   "folk_belief_clause"
   ]
  },
  "modality_confidence": {

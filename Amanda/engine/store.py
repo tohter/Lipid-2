@@ -962,6 +962,49 @@ class Store:
                 (limit,)).fetchall()
         return [self._edge_row(row) for row in rows]
 
+    def update_candidate_edge(self, edge_id: int, status: Optional[str] = None,
+                              trust: Optional[float] = None,
+                              kind: Optional[str] = None,
+                              provenance_note: Optional[Dict] = None) -> bool:
+        """Обновить связь-кандидат: статус, доверие, пометка о решении сна."""
+        conn = self._connect()
+        row = conn.execute(
+            "SELECT sources FROM candidate_edge WHERE id = ?",
+            (int(edge_id),)).fetchone()
+        if row is None:
+            return False
+        updates = {"last_seen": "CURRENT_TIMESTAMP"}
+        values: Dict[str, Any] = {}
+        if status is not None:
+            updates["status"] = "?"
+            values["status"] = status
+        if trust is not None:
+            updates["trust"] = "?"
+            values["trust"] = float(trust)
+        if kind is not None:
+            updates["kind"] = "?"
+            values["kind"] = kind
+        if provenance_note is not None:
+            sources = _json_value(row["sources"], []) or []
+            if isinstance(sources, list):
+                sources.append(dict(provenance_note))
+            updates["sources"] = "?"
+            values["sources"] = json.dumps(sources, ensure_ascii=False)
+        assignments = []
+        params: List[Any] = []
+        for column, value in updates.items():
+            if value == "CURRENT_TIMESTAMP":
+                assignments.append(f"{column} = CURRENT_TIMESTAMP")
+            else:
+                assignments.append(f"{column} = ?")
+                params.append(values[column])
+        params.append(int(edge_id))
+        conn.execute(
+            f"UPDATE candidate_edge SET {', '.join(assignments)} WHERE id = ?",
+            params)
+        self._commit()
+        return True
+
     def count_candidate_edges(self, status: Optional[str] = None) -> int:
         """Число связей-кандидатов (опционально по статусу)."""
         conn = self._connect()

@@ -82,7 +82,7 @@ class SleepGoldTest(unittest.TestCase):
                     if c.get("id") == "G01")
         store = open_store_for_base(self.base)
         load_gold_into_store(store, case)
-        rows = store.get_candidates(None, 1000)
+        rows = store.get_candidate_edges(None, 1000)
         self.assertEqual(_independent_docs(rows), 1,
                          "копипаста посчитана как несколько документов")
         actual = actual_status(store, case, [])
@@ -106,7 +106,12 @@ class SleepGoldTest(unittest.TestCase):
                          "снимок базы не совпадает с тем, что положили")
 
     def test_candidate_level_baseline(self):
-        """Базовая линия: сна нет → нет повышений, ложных знаний 0."""
+        """Кейсы сна проходят целиком: ни ложных знаний, ни промахов на dev.
+
+        До фазы 4 этот тест требовал «повышений нет» — так выглядела базовая
+        линия при отсутствии сна. Планка не снижена, а поднята: теперь
+        прогонщик обязан пройти эталон, и один ложный факт в базе валит тест.
+        """
         from run_sleep_gold import run_candidate_level, make_sandbox, go_offline
         root = make_sandbox(str(ROOT))
         old_cwd = os.getcwd()
@@ -122,19 +127,19 @@ class SleepGoldTest(unittest.TestCase):
                 sys.path.remove(root)
             shutil.rmtree(os.path.dirname(root), ignore_errors=True)
 
-        promoted = [c for c in block["cases"]
-                    if (c["actual"] or {}).get("status") == "promoted"]
-        self.assertEqual(promoted, [],
-                         "сна нет, а кандидаты повышаются — ненулевая база")
-        # Кейсы, где повышение запрещено, не должны повышаться уже сейчас.
-        must_not_promote = [c for c in block["cases"]
-                            if "promoted" in (c["expect"] or {}).get(
-                                "forbid_status", [])]
-        self.assertTrue(must_not_promote, "в эталоне нет запретов на повышение")
-        for case in must_not_promote:
-            actual = (case["actual"] or {}).get("status")
-            self.assertNotEqual(actual, "promoted",
-                                f"{case['id']}: сна нет, а кандидат повышен")
+        failed = [(c["id"], c["fails"]) for c in block["cases"] if not c["passed"]]
+        self.assertEqual(failed, [], "кейсы эталона сна не пройдены")
+        dev = [c for c in block["cases"] if c.get("split") == "dev"]
+        dev_failed = [c["id"] for c in dev if not c["passed"]]
+        self.assertEqual(dev_failed, [], "подгонка под dev-сплит не сошлась")
+        # Ни один запрет на повышение не нарушен и ни одна база не поехала.
+        for case in block["cases"]:
+            if case["base_before"] != case["base_after"]:
+                self.assertFalse((case["expect"] or {}).get("base_unchanged"),
+                                 f"{case['id']}: база изменилась, а не должна")
+        # Идемпотентность — обязательное свойство сна.
+        not_idempotent = [c["id"] for c in block["cases"] if not c["idempotent"]]
+        self.assertEqual(not_idempotent, [], "сон не идемпотентен")
 
     def test_sleep_absence_is_reported(self):
         """Отсутствие сна не скрывается: прогонщик говорит причину."""
