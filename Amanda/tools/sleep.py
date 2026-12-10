@@ -483,9 +483,12 @@ def verify_candidates(store, config: Dict) -> int:
     Кандидаты уже решённых статусов (promoted/held/rejected) не трогаем.
     Возвращает число добавленных источников.
     """
-    index_path = config.get("wiki_index_path") or os.path.join(
-        ROOT, "data", "wiki_index.sqlite")
-    if not os.path.exists(index_path):
+    index_path = config.get("wiki_index_path")
+    if not index_path or not os.path.exists(index_path):
+        # Верификация — опциональный дорогой шаг (индекс Википедии ~9 ГБ).
+        # Он запускается ТОЛЬКО когда путь к индексу явно передан в config
+        # (`wiki_index_path`). Иначе (обычный `run_sleep`, эталон, тесты)
+        # шаг тихо пропускается — а не грузит 9-ГБ индекс по умолчанию.
         return 0
     try:
         from tools.wiki_verifier import WikiIndexVerifier

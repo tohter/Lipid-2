@@ -48,7 +48,10 @@ def make_sandbox(src: str) -> str:
     """Скопировать проект во временную папку и вернуть корень копии."""
     root = os.path.join(tempfile.mkdtemp(prefix="sleep_gold_"), "Amanda")
     shutil.copytree(src, root, ignore=shutil.ignore_patterns(
-        "__pycache__", ".git", "*.amnda", "*.sqlite", "wiki_index*"))
+        "__pycache__", ".git", "*.amnda", "*.sqlite", "*.sqlite-wal",
+        "*.sqlite-shm", "wiki_index*", "wiktionary_index*",
+        # Дампы Википедии/Викисловаря (сотни МБ–ГБ) в песочнице не нужны.
+        "Wiki", "*.xml.bz2", "*.txt.bz2", "*.bz2", ".venv"))
     return root
 
 
@@ -607,7 +610,7 @@ def format_report(report: dict) -> str:
             lines.append(f"  [{mark}] {case['id']} ({case['category']}, "
                          f"{case['split']})")
             if not case["passed"]:
-                for fail in case["fails"]:
+                for fail in case.get("fails") or []:
                     lines.append(f"         - {fail}")
                 if level == "text":
                     for chk in case.get("checks") or []:
@@ -674,21 +677,25 @@ def main(argv=None) -> int:
             cases = [c for c in gold.get("text_cases") or []
                      if args.split == "all" or c.get("split") == args.split]
             report["text"] = run_text_level(root, cases)
+
+        report["elapsed_seconds"] = round(time.time() - started, 1)
+        report["peak_memory_mib"] = peak_memory_mib()
+        report["metrics"] = [compute_metrics(report, split)
+                             for split in ("all", "dev", "test")]
+
+        print(format_report(report))
+        if args.json_out:
+            with open(args.json_out, "w", encoding="utf-8") as handle:
+                json.dump(report, handle, ensure_ascii=False, indent=1,
+                          default=str)
+            print(f"\nмашинный отчёт: {args.json_out}")
     finally:
+        # Очистка песочницы и пути в любом исходе (задание 4, правило 1).
         with contextlib.suppress(ValueError):
             sys.path.remove(root)
-
-    report["elapsed_seconds"] = round(time.time() - started, 1)
-    report["peak_memory_mib"] = peak_memory_mib()
-    report["metrics"] = [compute_metrics(report, split)
-                         for split in ("all", "dev", "test")]
-
-    print(format_report(report))
-    if args.json_out:
-        with open(args.json_out, "w", encoding="utf-8") as handle:
-            json.dump(report, handle, ensure_ascii=False, indent=1,
-                      default=str)
-        print(f"\nмашинный отчёт: {args.json_out}")
+        with contextlib.suppress(OSError):
+            os.chdir(AMANDA_DEFAULT)
+        shutil.rmtree(os.path.dirname(root), ignore_errors=True)
     return 0
 
 
