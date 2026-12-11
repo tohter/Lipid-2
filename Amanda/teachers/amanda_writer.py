@@ -166,6 +166,20 @@ class AmandaWriter:
                 out[lem] = int(meta["id"])
         return out
 
+    def id_to_lemmas(self) -> Dict[int, str]:
+        """id -> лемма (стабильный ключ) из ТОЙ ЖЕ базы/черновика.
+
+        Смысл — стабильный ключ сущности (лемма карточки), а не сессионный
+        числовой id. Карточка однозначна на лемму, поэтому лемма и есть
+        ключ смысла. Строится из `_entity_cache` этой базы+черновика, т.е.
+        из того же пространства, где выдан id.
+        """
+        out = {}
+        for lem, meta in self._entity_cache.items():
+            if isinstance(meta, dict) and "id" in meta:
+                out.setdefault(int(meta["id"]), lem)
+        return out
+
     def all_synonyms(self) -> Dict[str, str]:
         """синоним (без тегов) -> каноническая лемма."""
         out = {}
@@ -273,6 +287,12 @@ class AmandaWriter:
         """
         if modality == "must" and getattr(self, "cur_modality", None):
             modality = self.cur_modality
+        # Стабильный ключ вместо сессионного id: берём лемму сущности из ТОЙ ЖЕ
+        # базы/черновика, где выдан id. Иначе в карантин попадёт числовой id,
+        # который после слияния документов разрешится в ЧУЖОЕ слово.
+        id2lem = self.id_to_lemmas()
+        self.cur_child_word = id2lem.get(int(source), str(source))
+        self.cur_parent_word = id2lem.get(int(target), str(target))
         self._mirror_edge(source, target, rel, weight, modality)
         for s in self.draft["synapses"]:
             if (int(s.get("source")) == int(source)
