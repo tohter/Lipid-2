@@ -883,8 +883,12 @@ class TextTeacher:
         stats["entities"] += 1 + len(sources)
 
     def _analyze_depends_on(self, sent: str):
-        """«X зависит от A, B и C» -> A CAUSES X, B CAUSES X, C CAUSES X
-        (фактор влияет на явление; прагматичный CAUSES, не REQUIRES)."""
+        """«X зависит от A, B и C» -> X DEPENDS_ON A, X DEPENDS_ON B, ...
+
+        Правильное направление: зависит ЯВЛЕНИЕ X, а от факторов A,B,C.
+        Раньше тут ошибочно писалось «A CAUSES X» (перевёрнуто и не та
+        связь — разметка Виктора, причина D).
+        """
         sent = sent.lower()
         m = re.search(r"([а-яё\- ]+?)\s+зависит\s+от\s+(.+?)[\.,]?\s*$", sent)
         if not m:
@@ -897,10 +901,15 @@ class TextTeacher:
         return target, factors
 
     def _teach_depends_on(self, target, factors, stats):
-        for f in factors:
-            self.writer.add_entity(f, {"kind": "entity"}, parent=None)
-            self._link_causes(f, target)
+        # общую голову дотягиваем родительным из клаузы («сила»->«сила тока», F)
+        target = self._expand_truncated_head(target)
         self.writer.add_entity(target, {"kind": "entity"}, parent=None)
+        for f in factors:
+            f = self._expand_truncated_head(f)
+            self.writer.add_entity(f, {"kind": "entity"}, parent=None)
+            # target ЗАВИСИТ ОТ фактора: направление target -> factor,
+            # связь DEPENDS_ON (не CAUSES — это была ошибка, причина D).
+            self._link(target, f, "DEPENDS_ON")
         stats["entities"] += 1 + len(factors)
 
     def _analyze_requires_list(self, sent: str):
@@ -1859,6 +1868,12 @@ class TextTeacher:
         # служебное слово («и», «эта») — ошибка разбора, не знание
         if subj in _SERVICE or obj in _SERVICE:
             return
+        # общая голова без зависимого («рост»/«рост спроса») — дотягиваем (F)
+        subj = self._expand_truncated_head(subj)
+        obj = self._expand_truncated_head(obj)
+        # омонимичный аргумент («белки» = белка/белок) — пропускаем (A)
+        if self._is_ambiguous_homonym(subj) or self._is_ambiguous_homonym(obj):
+            return
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
         self.writer.add_entity(verb, {"kind": "action"}, parent=None)
         self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
@@ -1886,6 +1901,12 @@ class TextTeacher:
         # местоимение/союз/предлог — не понятие. Такая находка — всегда ошибка
         # разбора подлежащего, а не знание.
         if subj in _SERVICE or obj in _SERVICE:
+            return
+        # общая голова без зависимого («рост»/«рост спроса») — дотягиваем (F)
+        subj = self._expand_truncated_head(subj)
+        obj = self._expand_truncated_head(obj)
+        # омонимичный аргумент («белки» = белка/белок) — пропускаем (A)
+        if self._is_ambiguous_homonym(subj) or self._is_ambiguous_homonym(obj):
             return
         # сущности участников (оба — понятия, не связки)
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
@@ -1935,8 +1956,71 @@ class TextTeacher:
         if v and o:
             self.writer.add_synapse(v, o, "OBJECT_OF", 255)
 
+    # Общие головные слова, которые без родительного зависимого усечены
+    # («сила» вместо «сила тока», «рост» вместо «рост спроса»).
+    _GENERIC_HEADS = {"сила", "рост", "падение", "скорость", "плотность",
+                     "концентрация", "доля", "процент", "увеличение",
+                     "уменьшение", "изменение"}
+
+    def _expand_truncated_head(self, word) -> str:
+        """Расширить общую голову родительным зависимым из текущего
+        предложения («сила» -> «сила трения»). Всё прочее — как есть.
+
+        Причина F: без этого аргумент терял зависимое слово и смысл
+        («сила тока» -> «сила»). Если родительного нет — возвращаем слово.
+        """
+        lemma = _lemma(word)
+        if not lemma or " " in lemma or lemma not in self._GENERIC_HEADS:
+            return lemma
+        sent = (getattr(self.writer, "cur_sentence", "") or "").lower()
+        if not sent:
+            return lemma
+        toks = self._tokens_with_morph(sent)
+        for i, t in enumerate(toks):
+            if t["lemma"] != lemma:
+                continue
+            for nt in toks[i + 1:]:
+                if _is_adjective(nt["lemma"]) or nt["lemma"] in self._MEASURE_WORDS:
+                    continue
+                if nt["pos"] == "NOUN" and nt.get("case") == "gent":
+                    return lemma + " " + nt["lemma"]
+                break
+        return lemma
+
+    def _is_ambiguous_homonym(self, word) -> bool:
+        """True если слово (лемма) в текущем предложении — омоним с
+        равновесными разборами («белки» = белка/белок, причина A).
+        Такой аргумент нельзя разобрать в смысле без справочника —
+        пропускаем связь («ложная связь хуже отсутствующей»).
+        """
+        lemma = _lemma(word)
+        if _MORPH is None:
+            return False
+        if not lemma or " " in lemma:
+            return False
+        sent = (getattr(self.writer, "cur_sentence", "") or "").lower()
+        if not sent:
+            return False
+        for tok in _WORD_RE.findall(sent):
+            try:
+                parses = _MORPH.parse(tok)
+            except Exception:
+                continue
+            if not parses:
+                continue
+            top = parses[0].score
+            best = {p.normal_form for p in parses if p.score >= top - 1e-9}
+            # токен-омоним, один из смыслов которого — наш аргумент
+            if len(best) > 1 and lemma in best:
+                return True
+        return False
+
     def _link_causes(self, subj, obj):
+        subj = self._expand_truncated_head(subj)
+        obj = self._expand_truncated_head(obj)
         if _lemma(subj) in _SERVICE or _lemma(obj) in _SERVICE:
+            return
+        if self._is_ambiguous_homonym(subj) or self._is_ambiguous_homonym(obj):
             return
         c, o = self._id_of(subj), self._id_of(obj)
         if c and o and c != o:
@@ -1965,10 +2049,14 @@ class TextTeacher:
         Модальность берётся из текущей клаузы (self._cur_modality): учитель
         выставляет её в _pass2 перед разбором единицы текста.
         """
+        src = self._expand_truncated_head(src)
+        dst = self._expand_truncated_head(dst)
         a, b = self._id_of(src), self._id_of(dst)
         if not a or not b or a == b:
             return
         if _lemma(src) in _SERVICE or _lemma(dst) in _SERVICE:
+            return
+        if self._is_ambiguous_homonym(src) or self._is_ambiguous_homonym(dst):
             return
         self.writer.add_synapse(a, b, rel, weight,
                                 modality=getattr(self, "_cur_modality", "must"))
