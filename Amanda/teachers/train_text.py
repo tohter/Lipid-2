@@ -28,11 +28,17 @@ import json
 import os
 import re
 import sys
+import hashlib
 
 from .amanda_writer import AmandaWriter
 from .teacher_wiki_amanda import AmandaWikiTeacher
 from . import lexicon
+from . import parent_gate
 from lang.ru import frames as link_verbs
+from engine import labels as label_module
+from engine import router as route_module
+from lang.ru import hearst
+from lang.ru.segmenter import get_segmenter
 
 # Предлоги и служебные — НЕ сущности (живут в понималке).
 PREPOSITIONS = {
@@ -49,7 +55,10 @@ PREPOSITIONS = {
 # связки-глаголы/служебные, которые не сущности (или уже в понималке)
 _SERVICE = PREPOSITIONS
 
-_SENT_RE = re.compile(r"[^.!?]+[.!?]")
+# Тип источника по умолчанию, если учителя не сказали иного.
+# Веса и доверие типов — в `data/sleep_config.json`, здесь только имя.
+_DEFAULT_SOURCE_TYPE = "textbook"
+
 _WORD_RE = re.compile(r"[а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)?")
 
 # усилители и вводные — не сущности
@@ -108,6 +117,33 @@ def _is_proper_name(word: str) -> bool:
         except Exception:
             pass
     return False
+
+
+def _labels_dict(labels) -> dict:
+    """Ярлыки как словарь для `provenance`; пусто, если их нет."""
+    if labels is None or not hasattr(labels, "as_dict"):
+        return {}
+    return labels.as_dict()
+
+
+def _aspect_of(word: str):
+    """Граммема вида глагола (`perf`/`impf`) для токена; None — нет."""
+    if _MORPH is None:
+        return None
+    try:
+        return _MORPH.parse(word)[0].tag.aspect
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _tense_of(word: str):
+    """Граммема времени глагола (`pres`/`past`/`futr`); None — нет."""
+    if _MORPH is None:
+        return None
+    try:
+        return _MORPH.parse(word)[0].tag.tense
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _lemma(word: str) -> str:
@@ -192,23 +228,18 @@ class TextTeacher:
     def sentences(self, text: str):
         """Предложения текста.
 
-        Заголовки отрезаются от тела: строка без точки в конце (короткая, до
-        ~12 слов) — заголовок — не склеивается со следующим абзацем. Без
-        этого «Физика:\nКвантовая декогеренция...\nВ классической...»
-        становилось ОДНИМ «предложением», и первое тире в тексте
-        ошибочно считалось определением («декогеренция — это Физика...»).
+        Разбиение делает адаптер `lang.ru.segmenter.Segmenter`: по умолчанию
+        `auto` — библиотека razdel, если она установлена, иначе наш регулярный
+        разбор (старое поведение). Поверх любого разбиения действует фильтр
+        заголовков: строка без точки в конце (короткая, до ~12 слов) —
+        заголовок — не склеивается со следующим абзацем. Без этого
+        «Физика:\nКвантовая декогеренция...\nВ классической...» становилось
+        ОДНИМ «предложением», и первое тире в тексте ошибочно считалось
+        определением («декогеренция — это Физика...»).
+
+        Откат на старый разбор: `AMANDA_SEGMENTER=regex`.
         """
-        out = []
-        for chunk in _SENT_RE.findall(text):
-            # внутри одного «предложения» могут быть переводы строк:
-            # отделяем строки-заголовки (без конечной точки)
-            lines = [l.strip() for l in chunk.split("\n") if l.strip()]
-            for ln in lines:
-                if len(_WORD_RE.findall(ln)) <= 12 and not ln.endswith((".", "!", "?")):
-                    # короткая строка без точки — заголовок, в разбор не идёт
-                    continue
-                out.append(ln)
-        return out
+        return get_segmenter().sentences(text)
 
     # ── анализ конструкций ──
 
@@ -511,7 +542,11 @@ class TextTeacher:
                     pass
             out.append({"raw": w, "lemma": lw, "pos": pos,
                        "case": case, "cases": cases, "anim": anim,
-                       "proper": proper})
+                       "proper": proper,
+                       "aspect": _aspect_of(w) if pos in ("VERB", "INFN",
+                                                          "GRND", "PRTF",
+                                                          "PRTS") else None,
+                       "tense": _tense_of(w) if pos in ("VERB", "INFN") else None})
         return out
 
     @staticmethod
@@ -848,8 +883,12 @@ class TextTeacher:
         stats["entities"] += 1 + len(sources)
 
     def _analyze_depends_on(self, sent: str):
-        """«X зависит от A, B и C» -> A CAUSES X, B CAUSES X, C CAUSES X
-        (фактор влияет на явление; прагматичный CAUSES, не REQUIRES)."""
+        """«X зависит от A, B и C» -> X DEPENDS_ON A, X DEPENDS_ON B, ...
+
+        Правильное направление: зависит ЯВЛЕНИЕ X, а от факторов A,B,C.
+        Раньше тут ошибочно писалось «A CAUSES X» (перевёрнуто и не та
+        связь — разметка Виктора, причина D).
+        """
         sent = sent.lower()
         m = re.search(r"([а-яё\- ]+?)\s+зависит\s+от\s+(.+?)[\.,]?\s*$", sent)
         if not m:
@@ -862,10 +901,15 @@ class TextTeacher:
         return target, factors
 
     def _teach_depends_on(self, target, factors, stats):
-        for f in factors:
-            self.writer.add_entity(f, {"kind": "entity"}, parent=None)
-            self._link_causes(f, target)
+        # общую голову дотягиваем родительным из клаузы («сила»->«сила тока», F)
+        target = self._expand_truncated_head(target)
         self.writer.add_entity(target, {"kind": "entity"}, parent=None)
+        for f in factors:
+            f = self._expand_truncated_head(f)
+            self.writer.add_entity(f, {"kind": "entity"}, parent=None)
+            # target ЗАВИСИТ ОТ фактора: направление target -> factor,
+            # связь DEPENDS_ON (не CAUSES — это была ошибка, причина D).
+            self._link(target, f, "DEPENDS_ON")
         stats["entities"] += 1 + len(factors)
 
     def _analyze_requires_list(self, sent: str):
@@ -1206,10 +1250,8 @@ class TextTeacher:
 
     def _text_context(self, text: str) -> set:
         """Леммы всех слов текста — контекст для выбора значения слова."""
-        import pymorphy3
-        try:
-            m = pymorphy3.MorphAnalyzer()
-        except Exception:
+        m = lexicon._ensure_morph()
+        if not m:
             return set()
         ctx = set()
         for w in re.findall(r"[а-яёА-ЯЁ]+", text):
@@ -1221,21 +1263,79 @@ class TextTeacher:
                 ctx.add(l)
         return ctx
 
-    def _teach_new_words(self, text: str, stats: dict) -> None:
+    def _record_parent_candidate(self, child: str, parent: str, source: str,
+                                 reason: str, confidence: float = 0.5,
+                                 document_id: str = "", sentence: str = "",
+                                 status: str = "quarantine"):
+        """Отправить отклонённого/спорного родителя в карантин."""
+        store = getattr(self.writer, "store", None)
+        if store is None or not (parent or "").strip():
+            return
+        try:
+            store.add_candidate(
+                child, parent, source=source, pattern="", documents=1,
+                trust=float(confidence), status=status,
+                provenance={
+                    "module": "teachers.lexicon",
+                    "reason": reason,
+                    "confidence": float(confidence),
+                    "document": document_id or getattr(self, "_document_id", ""),
+                    "sentence": (sentence or "")[:300],
+                    "labels": _labels_dict(getattr(self, "_cur_labels", None)),
+                })
+        except Exception:
+            # Кандидат — вспомогательный канал, сбой не отменяет обучение.
+            pass
+
+    def _gate_parent(self, child: str, parent: str, source: str,
+                     stats: dict, confidence: float = 0.5,
+                     sentence: str = "") -> str:
+        """Проверить родителя воротами; вернуть принятого или "".
+
+        Жёстко неверный родитель (часть речи/общее слово) просто не пишется и
+        помечается ``rejected``: это не «спорный» кандидат. Глагольный
+        родитель — экспериментальный, он идёт в карантин (``quarantine``).
+        """
+        if not (parent or "").strip():
+            return ""
+        ok, reason = parent_gate.allow(child, parent)
+        if ok:
+            return parent
+        stats["parent_rejected"] = stats.get("parent_rejected", 0) + 1
+        status = "quarantine" if reason == "verb_experimental" else "rejected"
+        self._record_parent_candidate(child, parent, source, reason,
+                                      confidence=confidence, sentence=sentence,
+                                      status=status)
+        return ""
+
+    def _teach_new_words(self, text: str, stats: dict,
+                         document_id: str = "") -> None:
         """Проход 1: заводит карточку для каждого нового понятия текста.
 
         Значение многозначного слова СОГЛАСУЕТСЯ по контексту текста и
         Wiktionary-толкованию (см. lexicon.pick_synset). Description — из
         выбранного синсета RuWordNet, при пустом — Wiktionary (сеть), запас —
-        контекст предложения. Синонимы и родитель — из ЭТОГО ЖЕ синсета, чтобы
-        они не расходились с описанием. Родитель — на одну ступень вверх
-        (гипероним), карточка создаётся автоматически."""
+        контекст предложения. Синонимы — из ЭТОГО ЖЕ синсета. Родитель
+        выбирается СТРОГО (lexicon.pick_parent): по форме заголовка и
+        предложению, где встретилось слово; затем ворота части речи и общих
+        слов (parent_gate). Не прошедший родитель остаётся кандидатом.
+        """
         context = self._text_context(text)
         ctx_map = {}
         for sent in self.sentences(text):
             for c in self._extract_concepts(sent):
                 if c not in ctx_map:
                     ctx_map[c] = sent
+        sctx_cache = {}
+
+        def sentence_context(concept: str) -> set:
+            sent = ctx_map.get(concept)
+            if not sent:
+                return context
+            if sent not in sctx_cache:
+                sctx_cache[sent] = self._text_context(sent)
+            return sctx_cache[sent]
+
         for concept in self._extract_concepts(text):
             meta = self.writer._entity_cache.get(concept)
             has = bool(isinstance(meta, dict) and "id" in meta)
@@ -1263,8 +1363,30 @@ class TextTeacher:
                 fields["description"] = desc[:220]
             if synonyms:
                 fields["synonyms"] = synonyms
-            # родитель — на ОДНУ ступень вверх (гипероним выбранного синсета)
-            parent = (rw or {}).get("hypernym") or ""
+
+            existing_parent = meta.get("parent") if isinstance(meta, dict) else ""
+            parent = ""
+            if not existing_parent:
+                # родитель — на ОДНУ ступень вверх, строго выбранный синсет
+                sctx = sentence_context(concept)
+                parent, conf, why = lexicon.pick_parent(concept, context, sctx)
+                baseline_parent = (rw or {}).get("hypernym") or ""
+                if baseline_parent and parent != baseline_parent:
+                    # старый (смысловой) родитель не пропадает молча:
+                    # он остаётся кандидатом с причиной и уверенностью
+                    self._record_parent_candidate(
+                        concept, baseline_parent, "rwn",
+                        why if not parent else "sense_override",
+                        confidence=conf, document_id=document_id,
+                        sentence=ctx_map.get(concept, ""))
+                if parent:
+                    parent = self._gate_parent(
+                        concept, parent, "rwn", stats, confidence=conf,
+                        sentence=ctx_map.get(concept, ""))
+                    if parent:
+                        fields["parent_confidence"] = conf
+                        fields["parent_source"] = "rwn"
+
             self._ensure_parent(parent, stats, context)
             self.writer.add_entity(concept, fields, parent=parent or None)
             if not has:
@@ -1293,16 +1415,29 @@ class TextTeacher:
 
     # ── основной прогон ──
 
-    def train(self, text: str) -> dict:
-        """Извлекает сущности и связи из текста. Возвращает статистику."""
+    def train(self, text: str, document_id: str = "") -> dict:
+        """Извлекает сущности и связи из текста. Возвращает статистику.
+
+        ``document_id`` — идентификатор независимого документа. Кандидаты
+        накапливают РАЗНЫЕ документы (повторы одного текста не считаются).
+        Если не передан, берётся хэш текста.
+        """
+        doc_id = document_id or hashlib.sha1(
+            (text or "").encode("utf-8")).hexdigest()[:16]
+        self._document_id = doc_id
         stats = {"entities": 0, "synapses": 0, "definitions": 0,
                  "naming": 0, "can_do": 0, "causes": 0, "synonyms_added": 0,
                  "use_to_make": 0, "bind_verb": 0, "responsible": 0,
-                 "link_verbs": 0, "locative": 0}
+                 "link_verbs": 0, "locative": 0,
+                 "hearst_candidates": 0, "hearst_proper": 0,
+                 "hearst_pronoun": 0, "hearst_generic": 0,
+                 "parent_rejected": 0}
         # ПРОХОД 1: выучить новые слова (карточки с обязательным description)
-        self._teach_new_words(text, stats)
+        self._teach_new_words(text, stats, document_id=doc_id)
         # ПРОХОД 2: определить связи между понятиями
         for sent in self.sentences(text):
+            # кандидаты «вид — класс» (Хёрст) — в карантин, не в базу
+            self._learn_hearst(sent, stats, document_id=doc_id)
             # длинное научное предложение разбираем также ПО КЛАУЗАМ:
             # «...метильные группы привлекают белки с доменами, которые
             # уплотняют хроматин» — в полном предложении подлежащее теряется,
@@ -1326,6 +1461,47 @@ class TextTeacher:
                 self._pass2(unit, stats)
         self.writer.save()
         return stats
+
+    def _learn_hearst(self, sent: str, stats: dict,
+                      document_id: str = "") -> None:
+        """Извлечь пары «вид — класс» и положить их в карантин.
+
+        В базу и в staging-черновик ничего не пишется: `candidate` — отдельная
+        таблица с происхождением (источник, шаблон, предложение). Повышение
+        в IS_A — задача следующей фазы, поэтому даже правильная пара здесь
+        остаётся кандидатом.
+        """
+        local = {}
+        pairs = hearst.extract(sent, stats=local)
+        stats["hearst_candidates"] += len(pairs)
+        stats["hearst_proper"] += (local.get("proper_children", 0)
+                                   + local.get("proper_parents", 0))
+        stats["hearst_pronoun"] += local.get("pronoun_children", 0)
+        stats["hearst_generic"] += local.get("generic_parents", 0)
+
+        store = getattr(self.writer, "store", None)
+        if not pairs or store is None:
+            return
+        for item in pairs:
+            try:
+                store.add_candidate(
+                    item["child"], item["parent"],
+                    source=item.get("source", "hearst"),
+                    pattern=item.get("pattern", ""),
+                    documents=1, trust=0.5, status="quarantine",
+                    provenance={
+                        "module": "lang.ru.hearst",
+                        "sentence": item.get("sentence", ""),
+                        "child_phrase": item.get("child_phrase", ""),
+                        "parent_phrase": item.get("parent_phrase", ""),
+                        "document": document_id,
+                        "labels": _labels_dict(getattr(self, "_cur_labels", None)),
+                    },
+                )
+            except Exception:
+                # Кандидат — вспомогательный канал: его сбой не должен
+                # отменять уже извлечённые основные связи.
+                stats["hearst_errors"] = stats.get("hearst_errors", 0) + 1
 
     _ANAPHOR = {"он": (), "она": (), "оно": (), "они": ()}
 
@@ -1410,6 +1586,55 @@ class TextTeacher:
             return sent
         return cleaned
 
+    def _record_episode(self, sent: str, stats: dict = None) -> None:
+        """Единичный случай/реплика — в журнал эпизодов, не в базу.
+
+        Правило берётся у маршрутизатора (`router.route`), чтобы не заводить
+        второй список «что такое эпизод». Порядок внутри документа — счётчик
+        уже записанных эпизодов этого документа.
+        """
+        labels = getattr(self._cur_labels, "as_dict", lambda: {})() \
+            if getattr(self, "_cur_labels", None) is not None else {}
+        try:
+            decision = route_module.route(
+                labels, source_type=getattr(self, "source_type",
+                                            _DEFAULT_SOURCE_TYPE),
+                pattern="clause",
+                confidence=float(getattr(self.writer, "cur_confidence", 0.5)))
+            if decision != route_module.EPISODE:
+                return
+            store = getattr(self.writer, "store", None)
+            if store is None:
+                return
+            document = getattr(self, "_document_id", "") or ""
+            ordinal = getattr(self, "_episode_ordinal", 0)
+            store.add_episode(text=sent, labels=labels, document=document,
+                              ordinal=ordinal, source="clause")
+            self._episode_ordinal = ordinal + 1
+            if stats is not None:
+                stats["route_episode"] = stats.get("route_episode", 0) + 1
+        except Exception:  # noqa: BLE001 - журнал не должен ронять обучение
+            pass
+
+    def _labels_for(self, sent: str, stats: dict):
+        """Посчитать ярлыки клаузы и свести их в счётчики статистики."""
+        try:
+            tokens = self._tokens_with_morph(sent)
+            labels = label_module.label_sentence(tokens, sent, _MORPH)
+        except Exception:  # noqa: BLE001 - ярлыки вспомогательны
+            return None
+        stats[f"label_aspect_{labels.aspect}"] = \
+            stats.get(f"label_aspect_{labels.aspect}", 0) + 1
+        stats[f"label_kind_{labels.kind}"] = \
+            stats.get(f"label_kind_{labels.kind}", 0) + 1
+        if labels.polarity < 0:
+            stats["label_negated"] = stats.get("label_negated", 0) + 1
+        if labels.speech:
+            stats["label_speech"] = stats.get("label_speech", 0) + 1
+        if labels.irrealis:
+            stats["label_irrealis"] = stats.get("label_irrealis", 0) + 1
+        return labels
+
     def _pass2(self, sent: str, stats: dict) -> None:
         """Разбирает одно предложение/клаузу в связи (Проход 2).
 
@@ -1422,8 +1647,25 @@ class TextTeacher:
             уверенность ребра: may / probably_not.
         """
         sent = self._strip_comparative_tail(sent)
+        # Ярлыки разбора (фаза 2 задания 3): считаются ЗДЕСЬ и действуют на
+        # всю клаузу. Они не выбрасывают единицу (это делает маршрутизатор
+        # фазы 3), а едут с кандидатом в `provenance['labels']`.
+        self._cur_labels = self._labels_for(sent, stats)
+        # Контекст для карантина (фаза 3): маршрутизатор читает его из
+        # writer при каждом add_synapse.
+        self.writer.cur_labels = (self._cur_labels.as_dict()
+                                 if self._cur_labels is not None else {})
+        # Эпизод идёт в журнал сразу по ярлыку, ДО разбора связей: единичный
+        # случай или реплика не станут знанием, даже если разбор что-то нашёл.
+        self._record_episode(sent, stats)
+        self.writer.cur_sentence = sent
+        self.writer.cur_document = getattr(self, "_document_id", "")
+        self.writer.cur_source_type = getattr(self, "source_type",
+                                             _DEFAULT_SOURCE_TYPE)
         if link_verbs.is_hedged(sent):
             # образ/чужое мнение — не источник знания: связей нет.
+            # Эпизод всё равно в журнал: это единичный случай, а не знание.
+            self._record_episode(sent)
             # модальность сбрасываем, чтобы не утекла в следующую клаузу
             self._cur_modality = "must"
             self.writer.cur_modality = "must"
@@ -1434,6 +1676,10 @@ class TextTeacher:
         self.writer.cur_modality = self._cur_modality
         stats["modality_" + self._cur_modality] = \
             stats.get("modality_" + self._cur_modality, 0) + 1
+        # Модальность тоже нужна карантину: may != must. Веса — в конфиге.
+        self.writer.cur_confidence = float(
+            (route_module.load_config().get("modality_confidence") or {})
+            .get(self._cur_modality, 0.5))
         # «X использует A,B,C, чтобы создавать D» (ищем по всему предложению)
         utm = self._analyze_use_to_make(sent)
         if utm:
@@ -1543,10 +1789,13 @@ class TextTeacher:
         """«X — это Y»: X IS_A Y (родитель), X description из предиката."""
         # создаём родителя, если нет (одна ступень)
         self.writer.add_entity(parent, {"kind": "class"}, parent=None)
+        parent = self._gate_parent(subj, parent, "definition", stats,
+                                   confidence=0.8)
         card = self.writer.add_entity(subj, {"kind": "entity",
                                              "description": pred[:220]},
-                                      parent=parent)
-        self._link_is_a(subj, parent)
+                                      parent=parent or None)
+        if parent:
+            self._link_is_a(subj, parent)
         stats["entities"] += 1
 
     def _teach_naming(self, base, name, stats):
@@ -1554,8 +1803,11 @@ class TextTeacher:
         if not base:
             base = name
         self.writer.add_entity(base, {"kind": "entity"}, parent=None)
-        self.writer.add_entity(name, {"kind": "entity"}, parent=base)
-        self._link_is_a(name, base)
+        accepted = self._gate_parent(name, base, "naming", stats,
+                                     confidence=0.8)
+        self.writer.add_entity(name, {"kind": "entity"}, parent=accepted or None)
+        if accepted:
+            self._link_is_a(name, accepted)
         stats["entities"] += 1
 
     def _teach_can_do(self, subj, verb, obj, stats):
@@ -1616,6 +1868,12 @@ class TextTeacher:
         # служебное слово («и», «эта») — ошибка разбора, не знание
         if subj in _SERVICE or obj in _SERVICE:
             return
+        # общая голова без зависимого («рост»/«рост спроса») — дотягиваем (F)
+        subj = self._expand_truncated_head(subj)
+        obj = self._expand_truncated_head(obj)
+        # омонимичный аргумент («белки» = белка/белок) — пропускаем (A)
+        if self._is_ambiguous_homonym(subj) or self._is_ambiguous_homonym(obj):
+            return
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
         self.writer.add_entity(verb, {"kind": "action"}, parent=None)
         self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
@@ -1643,6 +1901,12 @@ class TextTeacher:
         # местоимение/союз/предлог — не понятие. Такая находка — всегда ошибка
         # разбора подлежащего, а не знание.
         if subj in _SERVICE or obj in _SERVICE:
+            return
+        # общая голова без зависимого («рост»/«рост спроса») — дотягиваем (F)
+        subj = self._expand_truncated_head(subj)
+        obj = self._expand_truncated_head(obj)
+        # омонимичный аргумент («белки» = белка/белок) — пропускаем (A)
+        if self._is_ambiguous_homonym(subj) or self._is_ambiguous_homonym(obj):
             return
         # сущности участников (оба — понятия, не связки)
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
@@ -1692,8 +1956,71 @@ class TextTeacher:
         if v and o:
             self.writer.add_synapse(v, o, "OBJECT_OF", 255)
 
+    # Общие головные слова, которые без родительного зависимого усечены
+    # («сила» вместо «сила тока», «рост» вместо «рост спроса»).
+    _GENERIC_HEADS = {"сила", "рост", "падение", "скорость", "плотность",
+                     "концентрация", "доля", "процент", "увеличение",
+                     "уменьшение", "изменение"}
+
+    def _expand_truncated_head(self, word) -> str:
+        """Расширить общую голову родительным зависимым из текущего
+        предложения («сила» -> «сила трения»). Всё прочее — как есть.
+
+        Причина F: без этого аргумент терял зависимое слово и смысл
+        («сила тока» -> «сила»). Если родительного нет — возвращаем слово.
+        """
+        lemma = _lemma(word)
+        if not lemma or " " in lemma or lemma not in self._GENERIC_HEADS:
+            return lemma
+        sent = (getattr(self.writer, "cur_sentence", "") or "").lower()
+        if not sent:
+            return lemma
+        toks = self._tokens_with_morph(sent)
+        for i, t in enumerate(toks):
+            if t["lemma"] != lemma:
+                continue
+            for nt in toks[i + 1:]:
+                if _is_adjective(nt["lemma"]) or nt["lemma"] in self._MEASURE_WORDS:
+                    continue
+                if nt["pos"] == "NOUN" and nt.get("case") == "gent":
+                    return lemma + " " + nt["lemma"]
+                break
+        return lemma
+
+    def _is_ambiguous_homonym(self, word) -> bool:
+        """True если слово (лемма) в текущем предложении — омоним с
+        равновесными разборами («белки» = белка/белок, причина A).
+        Такой аргумент нельзя разобрать в смысле без справочника —
+        пропускаем связь («ложная связь хуже отсутствующей»).
+        """
+        lemma = _lemma(word)
+        if _MORPH is None:
+            return False
+        if not lemma or " " in lemma:
+            return False
+        sent = (getattr(self.writer, "cur_sentence", "") or "").lower()
+        if not sent:
+            return False
+        for tok in _WORD_RE.findall(sent):
+            try:
+                parses = _MORPH.parse(tok)
+            except Exception:
+                continue
+            if not parses:
+                continue
+            top = parses[0].score
+            best = {p.normal_form for p in parses if p.score >= top - 1e-9}
+            # токен-омоним, один из смыслов которого — наш аргумент
+            if len(best) > 1 and lemma in best:
+                return True
+        return False
+
     def _link_causes(self, subj, obj):
+        subj = self._expand_truncated_head(subj)
+        obj = self._expand_truncated_head(obj)
         if _lemma(subj) in _SERVICE or _lemma(obj) in _SERVICE:
+            return
+        if self._is_ambiguous_homonym(subj) or self._is_ambiguous_homonym(obj):
             return
         c, o = self._id_of(subj), self._id_of(obj)
         if c and o and c != o:
@@ -1722,10 +2049,14 @@ class TextTeacher:
         Модальность берётся из текущей клаузы (self._cur_modality): учитель
         выставляет её в _pass2 перед разбором единицы текста.
         """
+        src = self._expand_truncated_head(src)
+        dst = self._expand_truncated_head(dst)
         a, b = self._id_of(src), self._id_of(dst)
         if not a or not b or a == b:
             return
         if _lemma(src) in _SERVICE or _lemma(dst) in _SERVICE:
+            return
+        if self._is_ambiguous_homonym(src) or self._is_ambiguous_homonym(dst):
             return
         self.writer.add_synapse(a, b, rel, weight,
                                 modality=getattr(self, "_cur_modality", "must"))

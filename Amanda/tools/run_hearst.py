@@ -24,6 +24,10 @@ import sys
 from typing import Any, Dict, List, Optional, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if ROOT not in sys.path:
+    # Запуск как `python tools/run_hearst.py`: корень проекта не попадает в
+    # sys.path автоматически (туда попадает только tools/).
+    sys.path.insert(0, ROOT)
 DEFAULT_CASES = os.path.join(ROOT, "tests", "heldout", "hearst_cases.json")
 
 

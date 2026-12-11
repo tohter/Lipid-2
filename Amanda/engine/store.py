@@ -34,7 +34,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from engine.relations import REGISTRY
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # Верхнеуровневые ключи JSON-базы, которые разложены по таблицам.
 STANDARD_KEYS = ("entities", "synapses", "boxes", "triggers", "publicity")
@@ -181,6 +181,47 @@ class Store:
                 UNIQUE(child, parent, source, pattern)
             );
 
+            CREATE TABLE IF NOT EXISTS candidate_edge (
+                -- Кандидат-СВЯЗЬ (фаза 3 задания 3). В отличие от `candidate`
+                -- (пара «вид—класс» из задания 2), это любая связь: субъект,
+                -- отношение, объект. Уникальность — по нормализованному ключу:
+                -- повтор не растёт числом строк, а поднимает счётчики.
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                child TEXT NOT NULL,
+                rel TEXT NOT NULL,
+                parent TEXT NOT NULL,
+                polarity INTEGER DEFAULT 1,
+                world TEXT DEFAULT 'real',
+                modality TEXT DEFAULT 'must',
+                conditions JSON DEFAULT '[]',
+                kind TEXT DEFAULT 'unknown',
+                status TEXT DEFAULT 'quarantine',
+                by_analogy INTEGER DEFAULT 0,
+                derived INTEGER DEFAULT 0,
+                figurative INTEGER DEFAULT 0,
+                sources JSON DEFAULT '[]',
+                n_documents INTEGER DEFAULT 0,
+                n_patterns INTEGER DEFAULT 0,
+                trust REAL DEFAULT 0,
+                first_seen TEXT DEFAULT CURRENT_TIMESTAMP,
+                last_seen TEXT DEFAULT CURRENT_TIMESTAMP,
+                key TEXT NOT NULL,
+                UNIQUE(key)
+            );
+
+            CREATE TABLE IF NOT EXISTS episode (
+                -- Журнал эпизодов (фаза 3, п. 4). Только приёмник: роли и
+                -- события здесь НЕ извлекаются, движок таблицу не читает.
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                document TEXT DEFAULT '',
+                ordinal INTEGER DEFAULT 0,
+                text TEXT NOT NULL,
+                labels JSON DEFAULT '{}',
+                source TEXT DEFAULT '',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(document, ordinal, text)
+            );
+
             CREATE TABLE IF NOT EXISTS draft_entity (
                 draft_id TEXT NOT NULL,
                 word TEXT NOT NULL,
@@ -207,6 +248,12 @@ class Store:
             CREATE INDEX IF NOT EXISTS idx_trigger_word ON trigger(word);
             CREATE INDEX IF NOT EXISTS idx_candidate_status ON candidate(status);
             CREATE INDEX IF NOT EXISTS idx_candidate_child ON candidate(child);
+            CREATE INDEX IF NOT EXISTS idx_edge_status ON candidate_edge(status);
+            CREATE INDEX IF NOT EXISTS idx_edge_child ON candidate_edge(child);
+            CREATE INDEX IF NOT EXISTS idx_edge_last_seen
+                ON candidate_edge(last_seen);
+            CREATE INDEX IF NOT EXISTS idx_episode_document
+                ON episode(document, ordinal);
         """)
         # Мягкая миграция старых баз фазы 3.
         self._ensure_column("entity", "word_norm", "TEXT")
@@ -814,34 +861,303 @@ class Store:
             conn.execute("DELETE FROM draft_synapse WHERE draft_id = ?",
                          (draft_id,))
 
+    # ── Кандидаты-СВЯЗИ (фаза 3 задания 3) ──────────────────────────
+
+    @staticmethod
+    def edge_key(child: str, rel: str, parent: str,
+                 polarity: int = 1, world: str = "real") -> str:
+        """Нормализованный ключ связи — от него зависит «дубль или новое».
+
+        Регистр, лишние пробелы и порядок полей не должны рождать новую
+        строку: «Вода/ГАСИТЬ/Огонь» и «вода гасить огонь» — одна связь.
+        """
+        def norm(value) -> str:
+            return " ".join(str(value or "").lower().split())
+        return "|".join((norm(child), norm(rel), norm(parent),
+                         "+1" if int(polarity) >= 0 else "-1",
+                         norm(world) or "real"))
+
+    def add_candidate_edge(self, child: str, rel: str, parent: str,
+                           polarity: int = 1, world: str = "real",
+                           modality: str = "must",
+                           conditions: Optional[List] = None,
+                           kind: str = "unknown",
+                           status: str = "quarantine",
+                           by_analogy: bool = False, derived: bool = False,
+                           figurative: bool = False,
+                           source: Optional[Dict] = None,
+                           trust: float = 0.0) -> int:
+        """Добавить связь-кандидат. Повтор по ключу ОБНОВляет, а не плодит.
+
+        ``source`` — происхождение одного наблюдения:
+        ``{document, source_type, pattern, extractor_version, sentence_hash}``.
+        Счётчики `n_documents` и `n_patterns` считаются по МНОЖЕСТВАМ, а не
+        по числу вызовов: 10 копий одного текста одного шаблона дают
+        ``n_documents=1, n_patterns=1``.
+        """
+        key = self.edge_key(child, rel, parent, polarity, world)
+        conn = self._connect()
+        row = conn.execute(
+            "SELECT * FROM candidate_edge WHERE key = ?", (key,)).fetchone()
+        incoming = dict(source or {})
+        if row is None:
+            sources = [incoming] if incoming else []
+            conn.execute(
+                """INSERT INTO candidate_edge
+                   (child, rel, parent, polarity, world, modality, conditions,
+                    kind, status, by_analogy, derived, figurative, sources,
+                    n_documents, n_patterns, trust, key)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (str(child).strip().lower(), str(rel).strip().lower(),
+                 str(parent).strip().lower(), int(polarity), world or "real",
+                 modality, json.dumps(list(conditions or []), ensure_ascii=False),
+                 kind, status, int(bool(by_analogy)), int(bool(derived)),
+                 int(bool(figurative)),
+                 json.dumps(sources, ensure_ascii=False),
+                 len({s.get("document") for s in sources if s.get("document")}),
+                 len({s.get("pattern") for s in sources if s.get("pattern")}),
+                 float(trust), key))
+            self._commit()
+            found = conn.execute(
+                "SELECT id FROM candidate_edge WHERE key = ?",
+                (key,)).fetchone()
+            return int(found["id"]) if found else 0
+
+        sources = list(_json_value(row["sources"], []) or [])
+        if incoming:
+            sources.append(incoming)
+        n_documents = len({s.get("document") for s in sources
+                           if s.get("document")})
+        n_patterns = len({s.get("pattern") for s in sources
+                          if s.get("pattern")})
+        # `promoted`/`rejected` не откатываются назад карантином.
+        status_out = (row["status"] if row["status"] in ("promoted", "rejected",
+                                                          "figurative")
+                      else status)
+        conn.execute(
+            """UPDATE candidate_edge SET sources = ?, n_documents = ?,
+               n_patterns = ?, trust = ?, status = ?, kind = ?,
+               last_seen = CURRENT_TIMESTAMP,
+               by_analogy = MAX(by_analogy, ?), derived = MAX(derived, ?),
+               figurative = MAX(figurative, ?)
+               WHERE id = ?""",
+            (json.dumps(sources, ensure_ascii=False), n_documents, n_patterns,
+             max(float(trust), float(row["trust"] or 0)), status_out, kind,
+             int(bool(by_analogy)), int(bool(derived)), int(bool(figurative)),
+             int(row["id"])))
+        self._commit()
+        return int(row["id"])
+
+    def get_candidate_edges(self, status: Optional[str] = None,
+                            limit: int = 500) -> List[Dict]:
+        """Вернуть связи-кандидаты (опционально по статусу)."""
+        conn = self._connect()
+        if status:
+            rows = conn.execute(
+                "SELECT * FROM candidate_edge WHERE status = ? "
+                "ORDER BY id LIMIT ?", (status, limit)).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM candidate_edge ORDER BY id LIMIT ?",
+                (limit,)).fetchall()
+        return [self._edge_row(row) for row in rows]
+
+    def get_candidate_edge_by_id(self, edge_id: int) -> Optional[Dict]:
+        """Вернуть одну связь-кандидат по id (или None)."""
+        conn = self._connect()
+        row = conn.execute(
+            "SELECT * FROM candidate_edge WHERE id = ?",
+            (int(edge_id),)).fetchone()
+        return self._edge_row(row) if row else None
+
+    def update_candidate_edge(self, edge_id: int, status: Optional[str] = None,
+                              trust: Optional[float] = None,
+                              kind: Optional[str] = None,
+                              provenance_note: Optional[Dict] = None) -> bool:
+        """Обновить связь-кандидат: статус, доверие, пометка о решении сна."""
+        conn = self._connect()
+        row = conn.execute(
+            "SELECT sources FROM candidate_edge WHERE id = ?",
+            (int(edge_id),)).fetchone()
+        if row is None:
+            return False
+        updates = {"last_seen": "CURRENT_TIMESTAMP"}
+        values: Dict[str, Any] = {}
+        if status is not None:
+            updates["status"] = "?"
+            values["status"] = status
+        if trust is not None:
+            updates["trust"] = "?"
+            values["trust"] = float(trust)
+        if kind is not None:
+            updates["kind"] = "?"
+            values["kind"] = kind
+        if provenance_note is not None:
+            sources = _json_value(row["sources"], []) or []
+            if isinstance(sources, list):
+                sources.append(dict(provenance_note))
+            updates["sources"] = "?"
+            values["sources"] = json.dumps(sources, ensure_ascii=False)
+        assignments = []
+        params: List[Any] = []
+        for column, value in updates.items():
+            if value == "CURRENT_TIMESTAMP":
+                assignments.append(f"{column} = CURRENT_TIMESTAMP")
+            else:
+                assignments.append(f"{column} = ?")
+                params.append(values[column])
+        params.append(int(edge_id))
+        conn.execute(
+            f"UPDATE candidate_edge SET {', '.join(assignments)} WHERE id = ?",
+            params)
+        self._commit()
+        return True
+
+    def count_candidate_edges(self, status: Optional[str] = None) -> int:
+        """Число связей-кандидатов (опционально по статусу)."""
+        conn = self._connect()
+        if status:
+            row = conn.execute(
+                "SELECT COUNT(*) AS n FROM candidate_edge WHERE status = ?",
+                (status,)).fetchone()
+        else:
+            row = conn.execute(
+                "SELECT COUNT(*) AS n FROM candidate_edge").fetchone()
+        return int(row["n"]) if row else 0
+
+    @staticmethod
+    def _edge_row(row) -> Dict:
+        """Строка `candidate_edge` в словарь для отчётов и сна."""
+        return {
+            "id": row["id"], "child": row["child"], "rel": row["rel"],
+            "parent": row["parent"], "polarity": row["polarity"],
+            "world": row["world"], "modality": row["modality"],
+            "conditions": _json_value(row["conditions"], []),
+            "kind": row["kind"], "status": row["status"],
+            "by_analogy": bool(row["by_analogy"]),
+            "derived": bool(row["derived"]),
+            "figurative": bool(row["figurative"]),
+            "sources": _json_value(row["sources"], []),
+            "n_documents": row["n_documents"],
+            "n_patterns": row["n_patterns"], "trust": row["trust"],
+            "first_seen": row["first_seen"], "last_seen": row["last_seen"],
+        }
+
+    # ── Журнал эпизодов (фаза 3, п. 4) ──────────────────────────
+
+    def add_episode(self, text: str, labels: Optional[Dict] = None,
+                    document: str = "", ordinal: int = 0,
+                    source: str = "") -> int:
+        """Записать эпизод. Повтор того же текста документа не дублируется."""
+        conn = self._connect()
+        conn.execute(
+            """INSERT INTO episode (document, ordinal, text, labels, source)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(document, ordinal, text) DO UPDATE SET
+                   labels = excluded.labels, source = excluded.source""",
+            (document, int(ordinal), str(text),
+             json.dumps(dict(labels or {}), ensure_ascii=False), source))
+        self._commit()
+        row = conn.execute(
+            "SELECT id FROM episode WHERE document = ? AND ordinal = ? "
+            "AND text = ?", (document, int(ordinal), str(text))).fetchone()
+        return int(row["id"]) if row else 0
+
+    def count_episodes(self) -> int:
+        """Сколько эпизодов в журнале."""
+        conn = self._connect()
+        row = conn.execute("SELECT COUNT(*) AS n FROM episode").fetchone()
+        return int(row["n"]) if row else 0
+
+    def prune_edges(self, older_than_days: int = 0,
+                    limit_per_document: Optional[int] = None) -> int:
+        """Чистка карантина от связей без подтверждений (защита объёма).
+
+        Удаляет только ``quarantine`` с одним документом и одним шаблоном,
+        не встречавшиеся ``older_than_days`` дней: подтверждённое не трогаем.
+        """
+        conn = self._connect()
+        delete = """DELETE FROM candidate_edge
+            WHERE status = 'quarantine' AND n_documents <= 1
+            AND n_patterns <= 1"""
+        params: list = []
+        if older_than_days:
+            delete += (" AND julianday('now') - julianday(last_seen) >= ?")
+            params.append(float(older_than_days))
+        conn.execute(delete, params)
+        removed = conn.total_changes
+        self._commit()
+        return int(removed)
+
     # ── Кандидаты (карантин задания 2) ───────────────────────────────
 
     def add_candidate(self, child: str, parent: str, source: str = "",
                       pattern: str = "", documents: int = 1,
                       trust: float = 0.0, status: str = "quarantine",
                       provenance: Optional[Dict] = None) -> int:
-        """Добавить пару-кандидат. Повтор с теми же ключами обновляет её."""
+        """Добавить пару-кандидат. Повтор с теми же ключами обновляет её.
+
+        ``documents`` — число НЕЗАВИСИМЫХ документов, а не повторов. Идентификатор
+        документа берётся из ``provenance['document']`` (или списка
+        ``provenance['documents']``) и накапливается в множестве при повторе.
+        Так повтор одного текста не поднимает доверие, а два разных текста —
+        поднимают. Существующие статусы ``promoted``/``rejected`` не сбрасываются
+        обратно в карантин.
+        """
+        child = str(child).strip().lower()
+        parent = str(parent).strip().lower()
         conn = self._connect()
-        prov = json.dumps(provenance or {}, ensure_ascii=False)
+        incoming = set()
+        if isinstance(provenance, dict):
+            doc = provenance.get("document")
+            if doc:
+                incoming.add(str(doc))
+            for d in provenance.get("documents") or []:
+                if d:
+                    incoming.add(str(d))
+        row = conn.execute(
+            """SELECT * FROM candidate WHERE child = ? AND parent = ?
+               AND source = ? AND pattern = ?""",
+            (child, parent, source, pattern)).fetchone()
+        if row:
+            old = _json_value(row["provenance"], {})
+            docs = set(old.get("documents") or [])
+            if old.get("document"):
+                docs.add(str(old["document"]))
+            docs |= incoming
+            merged = dict(old)
+            if isinstance(provenance, dict):
+                merged.update(provenance)
+            merged["documents"] = sorted(docs)
+            documents_out = max(int(documents), len(docs), int(row["documents"] or 0))
+            trust_out = max(float(trust), float(row["trust"] or 0))
+            status_out = (row["status"] if row["status"] in ("promoted", "rejected")
+                          else status)
+            conn.execute(
+                """UPDATE candidate SET documents = ?, trust = ?, status = ?,
+                   provenance = ?, updated_at = CURRENT_TIMESTAMP
+                   WHERE id = ?""",
+                (documents_out, trust_out, status_out,
+                 json.dumps(merged, ensure_ascii=False), int(row["id"])))
+            self._commit()
+            return int(row["id"])
+
+        prov = dict(provenance or {})
+        if incoming:
+            prov["documents"] = sorted(incoming)
         conn.execute(
             """INSERT INTO candidate
                (child, parent, source, pattern, documents, trust, status,
                 provenance)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-               ON CONFLICT(child, parent, source, pattern) DO UPDATE SET
-                 documents = excluded.documents,
-                 trust = excluded.trust,
-                 status = excluded.status,
-                 provenance = excluded.provenance,
-                 updated_at = CURRENT_TIMESTAMP""",
-            (str(child).strip().lower(), str(parent).strip().lower(),
-             source, pattern, int(documents), float(trust), status, prov))
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (child, parent, source, pattern,
+             max(int(documents), len(incoming)), float(trust), status,
+             json.dumps(prov, ensure_ascii=False)))
         self._commit()
         row = conn.execute(
             """SELECT id FROM candidate WHERE child = ? AND parent = ?
                AND source = ? AND pattern = ?""",
-            (str(child).strip().lower(), str(parent).strip().lower(),
-             source, pattern)).fetchone()
+            (child, parent, source, pattern)).fetchone()
         return int(row["id"]) if row else 0
 
     def get_candidates(self, status: Optional[str] = None,

@@ -48,6 +48,13 @@ SERVICE_WORDS = {
     "open", "read", "write", "close", "load", "save",
 }
 
+# Языковые ресурсы: файлы, где списки слов — это ЯЗЫК, а не предметная
+# область. Аудит их знает и не считает находками, но требует причины.
+LANGUAGE_RESOURCE_FILES = {
+    "lang/ru/hearst_patterns.py":
+        "языковой ресурс шаблонов Хёрст (служебные слова, не предметка)",
+}
+
 # Слова предметной области из тестов и nauka.txt (для примера)
 DOMAIN_WORDS_SAMPLE = {
     "кошка", "канарейка", "светофор", "автомобиль", "дождь", "огонь",
@@ -113,8 +120,22 @@ def extract_numeric_ids(filepath: Path) -> List[Tuple[int, int]]:
     return ids
 
 
+def _relative_path(filepath: Path) -> str:
+    root = Path(__file__).resolve().parent.parent
+    try:
+        return str(Path(filepath).resolve().relative_to(root)).replace(os.sep, "/")
+    except ValueError:
+        return str(filepath)
+
+
 def audit_file(filepath: Path, verbose: bool = False) -> Tuple[List[str], List[str]]:
     """Аудит одного файла. Возвращает (string_findings, numeric_findings)."""
+    rel = _relative_path(filepath)
+    if rel in LANGUAGE_RESOURCE_FILES:
+        if verbose:
+            print(f"{rel}: языковой ресурс — {LANGUAGE_RESOURCE_FILES[rel]}")
+        return [], []
+
     string_findings = []
     numeric_findings = []
     

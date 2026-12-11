@@ -39,6 +39,7 @@ from typing import Dict, List, Optional, Tuple
 from engine.store import (
     Store, open_store_for_base, save_json_file, sync_json,
 )
+from engine import router as route_module
 
 # Корни путей относительно этого файла: teachers/../data/
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -57,7 +58,7 @@ KINDS = {"entity", "class", "action", "attribute", "adverb",
 KNOWN_FIELDS = {"id", "kind", "description", "synonyms", "parent", "can_do",
                 "properties", "relate", "attribute_of", "variants", "animated",
                 "key_box", "synapses", "box", "scope_fields", "scope_bindings",
-                "result_relation"}
+                "result_relation", "parent_confidence", "parent_source"}
 
 
 def _load_json(path: str) -> Dict:
@@ -165,6 +166,20 @@ class AmandaWriter:
                 out[lem] = int(meta["id"])
         return out
 
+    def id_to_lemmas(self) -> Dict[int, str]:
+        """id -> лемма (стабильный ключ) из ТОЙ ЖЕ базы/черновика.
+
+        Смысл — стабильный ключ сущности (лемма карточки), а не сессионный
+        числовой id. Карточка однозначна на лемму, поэтому лемма и есть
+        ключ смысла. Строится из `_entity_cache` этой базы+черновика, т.е.
+        из того же пространства, где выдан id.
+        """
+        out = {}
+        for lem, meta in self._entity_cache.items():
+            if isinstance(meta, dict) and "id" in meta:
+                out.setdefault(int(meta["id"]), lem)
+        return out
+
     def all_synonyms(self) -> Dict[str, str]:
         """синоним (без тегов) -> каноническая лемма."""
         out = {}
@@ -264,9 +279,21 @@ class AmandaWriter:
         Если вызывающий не передал modality явно, берётся текущая
         модальность учителя (cur_modality) — одна точка правды для всех
         мест, где пишутся связи.
+
+        Фаза 3 задания 3: каждая связь ДОПОЛНИТЕЛЬНО уходит в карантин
+        (`candidate_edge`) через маршрутизатор. На этом этапе запись в базу
+        остаётся прежней (иначе изменился бы золотой снимок); карантин —
+        параллельный приёмник, движок его не читает.
         """
         if modality == "must" and getattr(self, "cur_modality", None):
             modality = self.cur_modality
+        # Стабильный ключ вместо сессионного id: берём лемму сущности из ТОЙ ЖЕ
+        # базы/черновика, где выдан id. Иначе в карантин попадёт числовой id,
+        # который после слияния документов разрешится в ЧУЖОЕ слово.
+        id2lem = self.id_to_lemmas()
+        self.cur_child_word = id2lem.get(int(source), str(source))
+        self.cur_parent_word = id2lem.get(int(target), str(target))
+        self._mirror_edge(source, target, rel, weight, modality)
         for s in self.draft["synapses"]:
             if (int(s.get("source")) == int(source)
                     and int(s.get("target")) == int(target)
@@ -280,6 +307,31 @@ class AmandaWriter:
         if modality and modality != "must":
             syn["modality"] = modality
         self.draft["synapses"].append(syn)
+
+    def _mirror_edge(self, source: int, target: int, rel: str,
+                     weight: int, modality: str) -> None:
+        """Отправить связь в карантин по ярлыкам текущей клаузы.
+
+        Ошибки глушим: карантин вспомогателен и не должен ломать обучение.
+        """
+        labels = getattr(self, "cur_labels", None) or {}
+        try:
+            store = self.store
+            names = {
+                "child": getattr(self, "cur_child_word", "") or str(source),
+                "parent": getattr(self, "cur_parent_word", "") or str(target),
+            }
+            route_module.apply(
+                store, names["child"], rel, names["parent"],
+                labels=labels,
+                source_type=getattr(self, "cur_source_type", "textbook"),
+                pattern=getattr(self, "cur_pattern", "synapse"),
+                confidence=float(getattr(self, "cur_confidence", 0.5)),
+                document=getattr(self, "cur_document", ""),
+                sentence=getattr(self, "cur_sentence", ""),
+                modality=modality)
+        except Exception:  # noqa: BLE001 - карантин не должен ронять обучение
+            pass
 
     def save(self) -> str:
         """Сохраняет staging в SQLite и экспортирует его в JSON. Возвращает путь."""
@@ -357,7 +409,8 @@ class AmandaWriter:
 
 def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
                   dry_run: bool = False, store: Optional[Store] = None,
-                  db_path: Optional[str] = None) -> Dict:
+                  db_path: Optional[str] = None,
+                  promote: bool = False) -> Dict:
     """
     Переносит знания из staging-черновика в основную базу одной транзакцией.
 
@@ -368,6 +421,9 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
     - id в черновике уже уникальны (их назначил AmandaWriter); конфликт
       невозможен, но на всякий случай проверяем.
     - JSON-файл базы после успешного слияния — экспорт/бэкап, не источник.
+    - ``promote=True`` после слияния поднимает подтверждённых кандидатов
+      (фаза 5). По умолчанию выключено, чтобы прежние прогоны не меняли
+      ответы; включается явно (см. teachers/parent_promote.py).
 
     Возвращает статистику слияния.
     """
@@ -451,6 +507,10 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
         sync_json(base_path, store)
         # staging очищаем только после успешного слияния и экспорта.
         writer.clear()
+        if promote:
+            from .parent_promote import promote_candidates
+            stats["promotion"] = promote_candidates(
+                store=store, base_path=base_path)
     return stats
 
 
