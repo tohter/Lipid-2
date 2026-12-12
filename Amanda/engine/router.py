@@ -155,7 +155,8 @@ def apply(store, child: str, rel: str, parent: str,
             source={"document": document, "source_type": source_type,
                     "pattern": pattern,
                     "extractor_version": extractor_version,
-                    "sentence_hash": sentence_hash},
+                    "sentence_hash": sentence_hash,
+                    "sentence": (sentence or "")[:300]},
             trust=confidence)
         return where
 
@@ -165,6 +166,7 @@ def apply(store, child: str, rel: str, parent: str,
         kind=labels.get("kind", "unknown"), status="quarantine",
         source={"document": document, "source_type": source_type,
                 "pattern": pattern, "extractor_version": extractor_version,
-                "sentence_hash": sentence_hash},
+                "sentence_hash": sentence_hash,
+                "sentence": (sentence or "")[:300]},
         trust=confidence)
     return where

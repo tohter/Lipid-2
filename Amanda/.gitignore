@@ -15,3 +15,5 @@ Wiki
 Wiki/
 # корпус из дампа (фаза 3) — воспроизводится tools/wiki_corpus.py, в git не нужен
 data/corpus/
+# журнал прогресса пилота (фаза 4) — генерируется tools/run_pilot.py, возобновление прогона
+data/pilot_done.jsonl

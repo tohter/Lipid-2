@@ -70,6 +70,21 @@ class TestParentGate(unittest.TestCase):
         self.assertEqual(parent_gate.allow("город", "населенный пункт"),
                          (True, "ok"))
 
+    def test_pos_is_plain_string_not_grammeme(self):
+        """Регрессия фазы 4: ПОС — строка, а не GrammarTag pymorphy.
+
+        На реальном тексте Википедии pos_compatible сравнивала cp == pp, где
+        cp/pp — GrammarTag. Сравнение GrammarTag с пустой строкой (когда у
+        child нет разбора) поднимало ValueError: '' is not a valid grammeme,
+        и весь абзац терялся. Теперь ПОС — обычная строка.
+        """
+        self.assertIsInstance(parent_gate.child_pos("люди"), str)
+        self.assertIsInstance(parent_gate.head_pos("краски"), str)
+        # пустая/нераспознаваемая голова не должна ронять проверку
+        ok, reason = parent_gate.pos_compatible("люди", "@@@")
+        self.assertFalse(ok)
+        self.assertIn(reason, ("parent_pos_unknown", "pos"))
+
 
 class TestPickParentSense(unittest.TestCase):
     """Смысл родителя: словарная форма и контекст ПРЕДЛОЖЕНИЯ."""

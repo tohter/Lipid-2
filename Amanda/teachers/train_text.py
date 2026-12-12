@@ -533,11 +533,15 @@ class TextTeacher:
                 try:
                     parses = _MORPH.parse(w)
                     p = parses[0]
-                    case = p.tag.case
-                    anim = p.tag.animacy
+                    # pymorphy возвращает GrammarTag-объект: сравнение с
+                    # чужой граммемой (напр. "inf" у глагольного разбора)
+                    # поднимает ValueError. Приводим к обычной строке
+                    # сразу, чтобы падеж можно было безопасно сравнивать.
+                    case = str(p.tag.case) if p.tag.case else None
+                    anim = str(p.tag.animacy) if p.tag.animacy else None
                     # все падежные разборы формы: нужны, чтобы отличить
                     # омонимию им./вин. («в ядро») от предложного («в ядре»)
-                    cases = {q.tag.case for q in parses}
+                    cases = {str(q.tag.case) for q in parses if q.tag.case}
                 except Exception:
                     pass
             out.append({"raw": w, "lemma": lw, "pos": pos,
@@ -1787,6 +1791,10 @@ class TextTeacher:
 
     def _teach_definition(self, subj, parent, pred, stats):
         """«X — это Y»: X IS_A Y (родитель), X description из предиката."""
+        # Пустой субъект/родитель — не определение, а обрывок предложения.
+        # Пропускаем: пустая лемма в карточке — мусор в базе, а не знание.
+        if not (subj or "").strip() or not (parent or "").strip():
+            return
         # создаём родителя, если нет (одна ступень)
         self.writer.add_entity(parent, {"kind": "class"}, parent=None)
         parent = self._gate_parent(subj, parent, "definition", stats,

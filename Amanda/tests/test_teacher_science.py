@@ -127,6 +127,38 @@ class ScienceLinksTest(unittest.TestCase):
             links = _links([ph])
             self.assertEqual(len(links), 0, f"{ph!r} must give no synapse, got {links}")
 
+    def test_infinitive_object_no_grammeme_crash(self):
+        """Регрессия фазы 4: объект-инфинитив не должен ронять разбор.
+
+        На реальном тексте Википедии («Химия») _analyze_science_link сравнивал
+        падеж токена (GrammarTag) с падежом рамки, а у глаголов способности
+        («мочь/уметь/способный») в рамке стоит obj_case='inf'. Сравнение
+        GrammTag == 'inf' поднимало ValueError: 'inf' is not a valid grammeme
+        — и весь абзац терялся. Токены теперь хранят падеж строкой, так что
+        сравнение безопасно и разбор не падает.
+        """
+        for ph in ("Постепенно люди умели готовить некоторые краски и лекарства.",
+                   "Метод может определять содержание примесей.",
+                   "Прибор умеет показывать значение величины."):
+            try:
+                _links([ph])
+            except ValueError as exc:  # pragma: no cover - защита от регресса
+                self.fail(f"разбор упал на падеже-граммеме ({ph!r}): {exc}")
+
+    def test_empty_definition_parent_is_skipped(self):
+        """Регрессия фазы 4: обрывок определения не роняет абзац.
+
+        «Отсутствие эго — не то же самое, что анатман» давало IS_A с пустой
+        правой частью, и _teach_definition падал на add_entity («пустая
+        лемма») — терялся весь абзац. Пустое определение теперь пропускается.
+        """
+        try:
+            links = _links(["Отсутствие эго — не то же самое, что анатман."])
+        except ValueError as exc:  # pragma: no cover - защита от регресса
+            self.fail(f"пустая лемма уронила разбор: {exc}")
+        for _src, _rel, dst in links:
+            self.assertTrue(dst, f"пустой родитель в связи: {links}")
+
 
 if __name__ == "__main__":
     unittest.main()
