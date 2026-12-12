@@ -17,3 +17,4 @@ Wiki/
 data/corpus/
 # журнал прогресса пилота (фаза 4) — генерируется tools/run_pilot.py, возобновление прогона
 data/pilot_done.jsonl
+data/pilot_climate_done.jsonl

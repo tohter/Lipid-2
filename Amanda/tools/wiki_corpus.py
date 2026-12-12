@@ -341,11 +341,16 @@ def main(argv=None) -> int:
     parser.add_argument("--index", default=INDEX)
     parser.add_argument("--dump-index", default=DUMP_IDX)
     parser.add_argument("--out", default=OUT)
+    parser.add_argument("--domains", default=DOMAINS,
+                        help="файл тем корпуса (data/corpus_domains.json или "
+                             "тематический data/corpus_climate.json)")
     parser.add_argument("--limit", type=int, default=0,
                         help="взять не более N статей (для пробы)")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args(argv)
+    settings = load_domains(args.domains)
     stats = build(args.dump, args.index, args.dump_index, args.out,
+                  settings=settings,
                   limit_articles=args.limit or None, quiet=args.quiet)
     print(json.dumps(stats, ensure_ascii=False, indent=2))
     return 0

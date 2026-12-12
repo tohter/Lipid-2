@@ -35,6 +35,7 @@ from .teacher_wiki_amanda import AmandaWikiTeacher
 from . import lexicon
 from . import parent_gate
 from lang.ru import frames as link_verbs
+from lang.ru import service_words
 from engine import labels as label_module
 from engine import router as route_module
 from lang.ru import hearst
@@ -212,6 +213,7 @@ class TextTeacher:
     def __init__(self, writer: AmandaWriter = None):
         self.writer = writer or AmandaWriter()
         self.wiki = AmandaWikiTeacher(writer=self.writer)
+        self._cur_stats = None
 
     # ── токенизация ──
 
@@ -831,6 +833,7 @@ class TextTeacher:
         (место-вместилище содержит содержимое). Для вопроса «где хранится X».
         Отдельный тип LOCATED_IN, НЕ REQUIRES: REQUIRES — необходимость
         («для X нужны A»), LOCATED_IN — локатив. Направление содержимое -> место."""
+        self.writer.cur_pattern = "locative"
         place, content = _lemma(place), _lemma(content)
         self.writer.add_entity(place, {"kind": "entity"}, parent=None)
         self.writer.add_entity(content, {"kind": "entity"}, parent=None)
@@ -880,6 +883,7 @@ class TextTeacher:
         return target, sources
 
     def _teach_influenced_by(self, target, sources, stats):
+        self.writer.cur_pattern = "influenced_by"
         for s in sources:
             self.writer.add_entity(s, {"kind": "entity"}, parent=None)
             self._link_causes(s, target)
@@ -905,6 +909,7 @@ class TextTeacher:
         return target, factors
 
     def _teach_depends_on(self, target, factors, stats):
+        self.writer.cur_pattern = "depends_on"
         # общую голову дотягиваем родительным из клаузы («сила»->«сила тока», F)
         target = self._expand_truncated_head(target)
         self.writer.add_entity(target, {"kind": "entity"}, parent=None)
@@ -931,6 +936,7 @@ class TextTeacher:
         return target, items
 
     def _teach_requires_list(self, target, items, stats):
+        self.writer.cur_pattern = "requires_list"
         self.writer.add_entity(target, {"kind": "entity"}, parent=None)
         for it in items:
             self.writer.add_entity(it, {"kind": "entity"}, parent=None)
@@ -952,6 +958,7 @@ class TextTeacher:
         return source, target
 
     def _teach_passive_cause(self, source, target, stats):
+        self.writer.cur_pattern = "passive_cause"
         self.writer.add_entity(source, {"kind": "entity"}, parent=None)
         self.writer.add_entity(target, {"kind": "entity"}, parent=None)
         self._link_causes(source, target)
@@ -1024,6 +1031,7 @@ class TextTeacher:
         return out or None
 
     def _teach_science_link(self, subj, obj, rel, direction, stats):
+        self.writer.cur_pattern = "science_link"
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
         self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
         if rel == "CAUSES":
@@ -1050,6 +1058,7 @@ class TextTeacher:
         return product, mats
 
     def _teach_made_from(self, product, mats, stats):
+        self.writer.cur_pattern = "made_from"
         self.writer.add_entity(product, {"kind": "entity"}, parent=None)
         for ma in mats:
             self.writer.add_entity(ma, {"kind": "entity"}, parent=None)
@@ -1123,10 +1132,14 @@ class TextTeacher:
         return None
 
     def _teach_enum_subject(self, subjects, rel, obj, stats):
+        self.writer.cur_pattern = "enum_subject"
         self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
         for s in subjects:
             # служебные слова («и», «эта») — не понятия — не учим и не связываем
             if s in _SERVICE or obj in _SERVICE:
+                continue
+            # п. б: служебное слово/предикатив/инфинитив — не аргумент связи
+            if not self._arg_ok(s) or not self._arg_ok(obj):
                 continue
             self.writer.add_entity(s, {"kind": "entity"}, parent=None)
             c, o = self._id_of(s), self._id_of(obj)
@@ -1436,6 +1449,8 @@ class TextTeacher:
                  "hearst_candidates": 0, "hearst_proper": 0,
                  "hearst_pronoun": 0, "hearst_generic": 0,
                  "parent_rejected": 0}
+        # текущая статистика — чтобы _arg_ok мог считать отфильтрованное по причинам
+        self._cur_stats = stats
         # ПРОХОД 1: выучить новые слова (карточки с обязательным description)
         self._teach_new_words(text, stats, document_id=doc_id)
         # ПРОХОД 2: определить связи между понятиями
@@ -1791,6 +1806,7 @@ class TextTeacher:
 
     def _teach_definition(self, subj, parent, pred, stats):
         """«X — это Y»: X IS_A Y (родитель), X description из предиката."""
+        self.writer.cur_pattern = "definition_is_a"
         # Пустой субъект/родитель — не определение, а обрывок предложения.
         # Пропускаем: пустая лемма в карточке — мусор в базе, а не знание.
         if not (subj or "").strip() or not (parent or "").strip():
@@ -1808,6 +1824,7 @@ class TextTeacher:
 
     def _teach_naming(self, base, name, stats):
         """«сильный дождь называют ливнем»: ливень IS_A дождь."""
+        self.writer.cur_pattern = "naming_is_a"
         if not base:
             base = name
         self.writer.add_entity(base, {"kind": "entity"}, parent=None)
@@ -1820,6 +1837,7 @@ class TextTeacher:
 
     def _teach_can_do(self, subj, verb, obj, stats):
         """«вода способна гасить огонь»: вода can_do гасить, гасить OBJECT_OF огонь."""
+        self.writer.cur_pattern = "can_do"
         subj, verb, obj = _lemma(subj), _lemma(verb), _lemma(obj)
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
         self.writer.add_entity(verb, {"kind": "action"}, parent=None)
@@ -1830,6 +1848,7 @@ class TextTeacher:
 
     def _teach_causes(self, subj, obj, stats):
         """«пожар создаёт высокую температуру»: пожар CAUSES температура."""
+        self.writer.cur_pattern = "causes_verb"
         subj, obj = _lemma(subj), _lemma(obj)
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
         self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
@@ -1839,6 +1858,7 @@ class TextTeacher:
     def _teach_use_to_make(self, subj, ingredients, acts, stats):
         """«X использует A,B,C, чтобы создавать D и выделять E»: X CAUSES D,
         X CAUSES E, D/E REQUIRES {A,B,C}."""
+        self.writer.cur_pattern = "use_to_make"
         subj = _lemma(subj)
         ing = [_lemma(i) for i in ingredients if i]
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
@@ -1859,6 +1879,7 @@ class TextTeacher:
     def _teach_responsible(self, action, obj, subj, stats):
         """«за захват света отвечает хлорофилл»: хлорофилл can_do захват,
         захват OBJECT_OF свет."""
+        self.writer.cur_pattern = "responsible"
         action = _lemma(action)
         obj = _lemma(obj) if obj else ""
         subj = _lemma(subj)
@@ -1872,9 +1893,14 @@ class TextTeacher:
 
     def _teach_bind_verb(self, subj, verb, rel, obj, stats):
         """«X поддерживает/выделяет/содержит Y»: X REL_CAN_DO verb, verb OBJECT_OF Y."""
+        self.writer.cur_pattern = "bind_verb"
         subj, verb, obj = _lemma(subj), _lemma(verb), _lemma(obj)
         # служебное слово («и», «эта») — ошибка разбора, не знание
         if subj in _SERVICE or obj in _SERVICE:
+            return
+        # служебные слова/предикативы/инфинитивы — не аргументы связи (п. б)
+        if not self._arg_ok(subj) or not self._arg_ok(obj) \
+                or not self._arg_ok(verb, allow_infinitive=True):
             return
         # общая голова без зависимого («рост»/«рост спроса») — дотягиваем (F)
         subj = self._expand_truncated_head(subj)
@@ -1902,6 +1928,7 @@ class TextTeacher:
         содержит/является объектом: объект остаётся самостоятельной сущностью,
         но смысловая стрелка идёт объект -> субъект для структуры).
         """
+        self.writer.cur_pattern = "link_verb"
         subj, obj = _lemma(subj), _lemma(obj)
         if not subj or not obj or subj == obj:
             return
@@ -1909,6 +1936,9 @@ class TextTeacher:
         # местоимение/союз/предлог — не понятие. Такая находка — всегда ошибка
         # разбора подлежащего, а не знание.
         if subj in _SERVICE or obj in _SERVICE:
+            return
+        # служебные слова/предикативы/инфинитивы — не аргументы связи (п. б)
+        if not self._arg_ok(subj) or not self._arg_ok(obj):
             return
         # общая голова без зависимого («рост»/«рост спроса») — дотягиваем (F)
         subj = self._expand_truncated_head(subj)
@@ -1929,6 +1959,86 @@ class TextTeacher:
 
     # ── связи ──
 
+    def _arg_ok(self, word, stats=None, allow_infinitive=False) -> bool:
+        """Может ли слово (аргумент связи) войти в связь (решение п. б).
+
+        Правила:
+          * любое служебное слово фразы (союз/предлог/частица/местоимение),
+            модальный/вспомогательный глагол, предикатив — запрет;
+          * голова фразы (первое НЕ прилагательное слово) должна быть
+            существительным/именем; прилагательное или причастие в роли
+            головы («общий минерализация») — запрет (причина B фазы 2);
+          * инфинитив/причастие в слотовой позиции действия разрешены
+            (allow_infinitive=True): «ведьма умеет ЛЕТАТЬ».
+        Списки — языковой ресурс `lang/ru/service_words.py`, НЕ код.
+        Отфильтрованное НЕ пропадает молча: считается по причинам в stats.
+        """
+        lemma = _lemma(word)
+        stats = self._cur_stats if stats is None else stats
+        tokens = [t for t in re.split(r"[\s\-]+", lemma.lower()) if t]
+        if not tokens:
+            return self._reject_arg(stats, "filtered_service_pos")
+
+        pos_of = {}
+        for tok in tokens:
+            try:
+                parses = _MORPH.parse(tok) if _MORPH else []
+                pos_of[tok] = str(parses[0].tag.POS) if parses and parses[0].tag.POS \
+                    else None
+            except Exception:  # noqa: BLE001
+                pos_of[tok] = None
+
+        # 1) любое служебное слово в фразе — запрет (любая позиция)
+        for tok in tokens:
+            if tok in service_words.SERVICE_VERBS:
+                return self._reject_arg(stats, "filtered_service_verb")
+            if tok in service_words.PREDICATIVES:
+                return self._reject_arg(stats, "filtered_service_predicative")
+            if tok in service_words.FUNCTION_WORDS:
+                return self._reject_arg(stats, "filtered_service_function")
+            # часть речи вне именной группы: наречие/числительное/предлог/
+            # союз/частица/местоимение в составе аргумента = склейка кусков
+            # («поэтому символ воздух», «один термометр»)
+            if pos_of.get(tok) in ("ADVB", "NUMR", "PREP", "CONJ", "PRCL",
+                                   "NPRO", "INTJ"):
+                return self._reject_arg(stats, "filtered_service_pos")
+
+        # 2) позиция действия (CAN_DO): инфинитив/причастие — законный участник
+        if allow_infinitive:
+            head_pos = pos_of.get(tokens[-1])
+            if head_pos in ("INFN", "PRTF", "PRTS", "GRND"):
+                return True
+
+        # 3) голова фразы = первое НЕ прилагательное слово; она должна быть
+        #    существительным. Прилагательное/причастие/числительное в роли
+        #    головы — запрет (аргумент-признак, а не понятие).
+        head_index = None
+        for i, tok in enumerate(tokens):
+            if pos_of.get(tok) not in ("ADJF", "PRTF", "ADJS", "COMP"):
+                head_index = i
+                break
+        if head_index is None:
+            # всё прилагательные — головы-существительного нет
+            return self._reject_arg(stats, "filtered_adjective_head")
+        head_pos = pos_of.get(tokens[head_index])
+        if head_pos not in ("NOUN", "PROPN", None):
+            if head_pos in ("INFN", "PRED", "NPRO", "PREP", "CONJ", "PRCL",
+                            "INTJ", "VERB", "GRND"):
+                return self._reject_arg(stats, "filtered_service_pos")
+            if head_pos == "NUMR":
+                # «один термометр», «нуль балл» — числительное в голове
+                return self._reject_arg(stats, "filtered_numeral")
+
+        # существительное — идеальный аргумент; остальные падежи допустимы
+        # (аргумент часто в родительном и т.п.)
+        return True
+
+    def _reject_arg(self, stats, key: str) -> bool:
+        """Учесть отфильтрованный аргумент по причине (не молча) и вернуть False."""
+        if stats is not None:
+            stats[key] = stats.get(key, 0) + 1
+        return False
+
     def _id_of(self, lemma):
         # ТОЛЬКО точный ключ: разрешение синонимов здесь давало ложные связки
         # («материал», «растение» становились источниками) — синоним и точка
@@ -1937,11 +2047,18 @@ class TextTeacher:
         return int(meta["id"]) if isinstance(meta, dict) and "id" in meta else None
 
     def _link_is_a(self, child, parent):
+        if not self._arg_ok(child) or not self._arg_ok(parent):
+            return
         c, p = self._id_of(child), self._id_of(parent)
         if c and p and c != p:
             self.writer.add_synapse(c, p, "IS_A", 255)
 
     def _add_can_do(self, subj, verb):
+        # модальные/вспомогательные глаголы, предикативы, инфинитивы и
+        # служебные слова — не аргументы связи (п. б).
+        if not self._arg_ok(subj) or not self._arg_ok(verb,
+                                                       allow_infinitive=True):
+            return
         # служебное слово («и», «эта») — не понятие: такая находка всегда
         # ошибка разбора подлежащего, а не знание.
         if _lemma(subj) in _SERVICE or _lemma(verb) in _SERVICE:
@@ -1958,6 +2075,9 @@ class TextTeacher:
             self.writer.add_synapse(c, v, "REL_CAN_DO", 200)
 
     def _link_object_of(self, verb, obj):
+        if not self._arg_ok(verb, allow_infinitive=True) \
+                or not self._arg_ok(obj):
+            return
         if _lemma(verb) in _SERVICE or _lemma(obj) in _SERVICE:
             return
         v, o = self._id_of(verb), self._id_of(obj)
@@ -2026,6 +2146,8 @@ class TextTeacher:
     def _link_causes(self, subj, obj):
         subj = self._expand_truncated_head(subj)
         obj = self._expand_truncated_head(obj)
+        if not self._arg_ok(subj) or not self._arg_ok(obj):
+            return
         if _lemma(subj) in _SERVICE or _lemma(obj) in _SERVICE:
             return
         if self._is_ambiguous_homonym(subj) or self._is_ambiguous_homonym(obj):
@@ -2036,12 +2158,16 @@ class TextTeacher:
 
     def _link_requires(self, product, ingredient):
         """Продукт требует/сделан из ингредиента (для «из чего D»)."""
+        if not self._arg_ok(product) or not self._arg_ok(ingredient):
+            return
         c, o = self._id_of(product), self._id_of(ingredient)
         if c and o and c != o:
             self.writer.add_synapse(c, o, "REQUIRES", 180)
 
     def _link_located_in(self, content, place):
         """Содержимое расположено в месте (для «где хранится X»)."""
+        if not self._arg_ok(content) or not self._arg_ok(place):
+            return
         c, p = self._id_of(content), self._id_of(place)
         if c and p and c != p:
             self.writer.add_synapse(c, p, "LOCATED_IN", 180)
@@ -2059,6 +2185,8 @@ class TextTeacher:
         """
         src = self._expand_truncated_head(src)
         dst = self._expand_truncated_head(dst)
+        if not self._arg_ok(src) or not self._arg_ok(dst):
+            return
         a, b = self._id_of(src), self._id_of(dst)
         if not a or not b or a == b:
             return

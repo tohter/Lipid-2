@@ -109,6 +109,19 @@ def _worker_init():
         import teachers.train_text  # noqa: F401
 
 
+def article_of(record: Dict) -> str:
+    """Идентификатор СТАТЬИ (единица независимости документа, решение п. в).
+
+    Абзацы одной статьи должны схлопываться в один документ, иначе повтор
+    внутри статьи ложно завышает n_documents. Берём название статьи; если
+    его нет — префикс doc без номера абзаца.
+    """
+    title = (record.get("title") or "").strip()
+    if title:
+        return title
+    return (record.get("doc_hash") or record.get("doc", "").split(":")[0])
+
+
 def _parse_chunk(records: List[Dict], tmp_dir: str) -> List[Dict]:
     """Обработать набор абзацев в СВОЁМ временном сторе, вернуть наблюдения.
 
@@ -129,38 +142,50 @@ def _parse_chunk(records: List[Dict], tmp_dir: str) -> List[Dict]:
 
     doc_status: Dict[str, str] = {}
     doc_error: Dict[str, str] = {}
+    # причины фильтра аргументов (п. б): отфильтрованное не пропадает молча
+    filter_stats: Dict[str, int] = {}
     old = signal.signal(signal.SIGALRM, _raise_timeout)
     try:
         for record in records:
-            doc = record.get("doc", "")
+            article = article_of(record)
             signal.setitimer(signal.ITIMER_REAL, PER_DOC_TIMEOUT)
             status = "ok"
             try:
                 with contextlib.redirect_stdout(open(os.devnull, "w")), \
                         contextlib.redirect_stderr(open(os.devnull, "w")):
-                    teacher.train(record.get("text", ""), document_id=doc)
+                    st = teacher.train(record.get("text", ""),
+                                       document_id=article)
+                for key, val in (st or {}).items():
+                    if key.startswith("filtered_") and val:
+                        filter_stats[key] = filter_stats.get(key, 0) + int(val)
             except _DocTimeout:
                 status = "timeout"
             except Exception as exc:  # noqa: BLE001 - один абзац не должен ронять прогон
                 status = "error"
-                doc_error[doc] = f"{type(exc).__name__}: {exc}"[:300]
+                doc_error[article] = f"{type(exc).__name__}: {exc}"[:300]
             finally:
                 signal.setitimer(signal.ITIMER_REAL, 0)
-            doc_status[doc] = status
-        # Все связи этого сторa — из этих документов. Группируем по документу.
-        by_doc: Dict[str, List[Dict]] = {doc: [] for doc in doc_status}
+            # статус статьи — "ok", если хотя бы один абзац разобран успешно
+            if status == "ok" or article not in doc_status:
+                doc_status[article] = status
+            elif doc_status[article] != "ok":
+                doc_status[article] = status
+        # Единица независимости — СТАТЬЯ (п. в): все связи этого сторa из этих статей,
+        # группировка по source.document (= статье).
+        by_doc: Dict[str, List[Dict]] = {article: [] for article in doc_status}
         for edge in _collect_edges(store):
-            doc = (edge.get("source") or {}).get("document", "")
-            by_doc.setdefault(doc, []).append(edge)
+            article = (edge.get("source") or {}).get("document", "")
+            by_doc.setdefault(article, []).append(edge)
     finally:
         signal.signal(signal.SIGALRM, old)
         with contextlib.suppress(Exception):
             store.close()
 
-    return [{"doc": doc, "status": doc_status[doc], "edges": edges,
-             "error": doc_error.get(doc, ""),
+    return [{"doc": article, "status": doc_status.get(article, "ok"),
+             "edges": edges, "error": doc_error.get(article, ""),
+             "filter_stats": filter_stats,
              "peak_mb": memory_peak_mb()}
-            for doc, edges in by_doc.items()]
+            for article, edges in by_doc.items()]
 
 
 def _collect_edges(store) -> List[Dict]:
@@ -182,8 +207,22 @@ def _collect_edges(store) -> List[Dict]:
 
 
 def _chunks(items: List[Dict], workers: int) -> List[List[Dict]]:
-    size = max(1, (len(items) + workers - 1) // workers)
-    return [items[i:i + size] for i in range(0, len(items), size)]
+    """Разбить абзацы на куски для рабочих, НЕ РАЗРЫВАЯ статью.
+
+    Абзацы одной статьи должны считаться одним документом (п. в), поэтому
+    все абзацы статьи обязаны попасть в один кусок — иначе два рабочих
+    запишут журнал под одним ключом и один результат потеряется.
+    """
+    groups: Dict[str, List[Dict]] = {}
+    for it in items:
+        groups.setdefault(article_of(it), []).append(it)
+    buckets: List[List[Dict]] = [[] for _ in range(max(1, workers))]
+    sizes = [0] * len(buckets)
+    for grp in groups.values():
+        i = sizes.index(min(sizes))
+        buckets[i].extend(grp)
+        sizes[i] += len(grp)
+    return [b for b in buckets if b]
 
 
 def run_parse(records: List[Dict], workers: int, journal_path: str,
@@ -193,10 +232,15 @@ def run_parse(records: List[Dict], workers: int, journal_path: str,
     Возобновление: документы, уже записанные в журнал, пропускаются.
     """
     done = load_journal(journal_path)
-    todo = [r for r in records if r.get("doc", "") not in done]
+    todo: List[Dict] = []
+    seen_articles = set(done)
+    for r in records:
+        if article_of(r) in seen_articles:
+            continue
+        todo.append(r)
     if not quiet:
-        print(f"абзацев всего: {len(records)}, уже сделано: {len(done)}, "
-              f"к разбору: {len(todo)} (рабочих: {workers})")
+        print(f"абзацев всего: {len(records)}, статей сделано: {len(done)}, "
+              f"абзацев к разбору: {len(todo)} (рабочих: {workers})")
     if not todo:
         return done
 
@@ -213,11 +257,14 @@ def run_parse(records: List[Dict], workers: int, journal_path: str,
                      for chunk in _chunks(todo, workers)]
             finished = 0
             peaks: List[float] = []
+            filters: Dict[str, int] = {}
             for task in tasks:
                 for item in task.get():
                     done[item["doc"]] = item["edges"]
                     if item.get("peak_mb"):
                         peaks.append(float(item["peak_mb"]))
+                    for key, val in (item.get("filter_stats") or {}).items():
+                        filters[key] = filters.get(key, 0) + int(val)
                     journal_handle.write(
                         json.dumps({"doc": item["doc"],
                                     "status": item.get("status"),
@@ -226,10 +273,11 @@ def run_parse(records: List[Dict], workers: int, journal_path: str,
                                    ensure_ascii=False) + "\n")
                     journal_handle.flush()
                     finished += 1
-                    if not quiet and finished % 100 == 0:
-                        print(f"  готово {finished}/{len(todo)} "
+                    if not quiet and finished % 50 == 0:
+                        print(f"  статей готово {len(done)} "
                               f"({time.time() - started:.0f} с)")
             run_parse.peak_mb = max(peaks) if peaks else 0.0
+            run_parse.filter_stats = filters
     finally:
         journal_handle.close()
         import shutil
@@ -326,6 +374,9 @@ def collect_metrics(store, done: Dict[str, List[Dict]],
         "documents_per_candidate_avg": (
             round(sum(k * v for k, v in doc_hist.items()) / len(edges), 2)
             if edges else 0),
+        # причины фильтра аргументов (п. б): сколько отброшено и почему
+        "filtered_arguments": dict(sorted(
+            getattr(run_parse, "filter_stats", {}).items())),
     }
 
 
