@@ -92,8 +92,8 @@
 - `tests/heldout/*.json` — эталоны; `K_HASHES.txt` — хэши K.
 
 ## Эталонные числа (ветка `task5-cleanup`)
-- pytest **603 passed / 6 skipped / 7 deselected**, 139 с (`--tier full`;
-  было 67 с — удалён `data/corpus/`, вернуть: `tools/wiki_corpus.py`);
+- pytest **603 passed / 6 skipped / 7 deselected**, 137–142 с (`--tier full`;
+  росло не из-за `data/corpus/` — тот вернули, время то же);
   golden — байт в байт (md5 `fa670887…`); хардкод **12** (было 16).
 - dev 110 рёбер: верных **26/39**, ошибочных убрано **32/59**, точность
   **0,491**; reserve2 (384 статьи): 1760 кандидатов, **promoted 0**.
