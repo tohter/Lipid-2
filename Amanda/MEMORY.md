@@ -28,6 +28,11 @@
 9. **Выключение компьютера — только по явной просьбе хозяина.**
 10. **Никаких LLM/трансформеров.** Slovnet изолирован и выключен; пакеты не
     ставить в общий `.venv`, пробы — только в `/tmp/venv_probe`.
+11. **Мёртвое — в мусорку.** Устаревшие модули, тесты, отчёты, задания,
+    выборки, пробы — удалять, не складывать в архив «на всякий случай».
+    Проект растёт: держим в папке только то, что нужно текущей задаче.
+    Удаление мёртвого теста — не ослабление (правило 3 о живых проверках).
+    Перед удалением — проверить, что объекта не касается никто живой.
 
 ## Как работаем
 - **Уровни** (`tools/run_tests.py`): `smoke` — **9 с**; `affected` — тесты по
@@ -43,32 +48,25 @@
   `audit_hardcode` → `TASK_LOG.md` → память → commit → стоп.
 
 ## Задание 5: инвентаризация, чистка, ускорение (в работе)
-`New_Task/Task5/ZADANIE_5_inventarizatsiya_i_uskorenie.md`; ветка
-`task5-cleanup`; остановка после каждой фазы.
+**K** (`data/lipid_base.*`, `Wiki/*` и индексы, `tests/golden/before.json`,
+`tests/heldout/*`, конфиги) — не трогать, проверять хэшами; остальное мёртвое
+удаляется (правило 11).
 
-**Классы при чистке:** **G** (`.pyc`, temp, журналы, песочницы, пилотные
-БД/корпуса) — удалять или в `.gitignore`; **A** (одноразовые инструменты,
-старые отчёты, задания, мёртвые модули) — в `archive/`, таблица A1–A14
-(`reports/INVENTORY.md`); **K** (`data/lipid_base.*`, `Wiki/*` и индексы,
-`tests/golden/before.json`, `tests/heldout/*`, конфиги) — не трогать, хэши.
+`docs/tasks/Task5/ZADANIE_5_inventarizatsiya_i_uskorenie.md`; ветка
+`task5-cleanup` → `task5-phase2-cleanup`; остановка после каждой фазы.
 
-**Фаза 0** (`138aa3b`): только чтение; 9,6 ГБ (K: индексы 9,5 ГБ), прогон
-209 с. Ловушки: `New_Task/lirika.txt` читают 5 инструментов. НЕ мусор:
-`teacher_wiki_amanda` (динамический импорт `ui/presenter.py:245`),
-`wiki_verifier`. → `reports/INVENTORY.md`.
+**Фазы 0–1** (`138aa3b`, `5d0b8e7`): инвентаризация; уровни тестирования.
+Прогон **209 → 70 с**, цикл **7,4 с**, smoke **9 с**. Новое: `pytest.ini`,
+`run_tests.py`, `affected_tests.py` (граф импортов, центральность 10),
+`check_imports.py`, `check_k.py`, `K_HASHES.txt`, `conftest.py` (офлайн).
+Находка: **тесты переписывали неприкосновенную базу** (`_ensure_schema` писала
+`meta` при каждом открытии) — лечение в движке, покрыто `test_store_readonly.py`.
 
-**Фаза 1** (`5d0b8e7`): прогон **209 → 67,5 с**, цикл **7,4 с**, smoke
-**9,2 с**. Новое: `pytest.ini`, `run_tests.py`, `affected_tests.py` (граф
-импортов, центральность **10**), `check_imports.py`, `check_k.py`,
-`K_HASHES.txt`, `conftest.py` (офлайн). Находка: **тесты переписывали
-неприкосновенную базу** (`_ensure_schema` писала `meta` при каждом открытии) —
-лечение в движке, покрыто `test_store_readonly.py`. 588 → 609 имён, пропало 7 —
-все bench. → `reports/PHASE1_TESTING_TIERS.md`.
-
-**Фаза 2** (`task5-phase2-cleanup`): G удалён (30 → 4,9 МБ), A в `archive/`
-(манифест и проверки — `archive/MANIFEST.md`), журнал 424 → 42 КБ.
-**Не закрыто:** A10 — K объявлен на весь `lang/ru`, перенос мёртвых ломает
-`test_check_k`; манифест подгонять не стал, откатил. Ждёт слова Виктора.
+**Фаза 2** (`task5-phase2-cleanup`): чистка. Размер без `.git`/`Wiki`/баз
+**30 МБ → 4,5 МБ**, файлов под git 231 → 209, журнал **424 → 42 КБ**.
+Удалено: 7 мёртвых `lang/*` модулей, старые отчёты, задания 2–4, выборки,
+одноразовые пробы и инструменты, пилотные БД и корпуса, `.pyc`.
+Осталось: `reports/` (3 документа), `docs/tasks/Task5/`, `New_Task/lirika.txt`.
 
 ## Карта кода
 - `engine/store.py` — SQLite, источник правды; `amanda_writer.py` — фасад;
@@ -80,8 +78,7 @@
   `direct_base_ready`; `simulate.py` — `ask()`; `ui/` — tkinter.
 - `tools/`: стражи (`check_imports`, `check_k`, `audit_hardcode`), уровни
   (`run_tests`, `affected_tests`), измерения (`frame_precision`,
-  `candidate_precision`, `run_sleep_gold`). Архив — `archive/MANIFEST.md`,
-  индекс отчётов — `reports/README.md`.
+  `candidate_precision`, `run_sleep_gold`).
 
 ## Данные и конфиги
 - `data/lipid_base.json` / `.db` — база (449 сущностей, 49 синапсов).

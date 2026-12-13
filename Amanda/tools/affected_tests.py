@@ -42,7 +42,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARENT = os.path.dirname(ROOT)
 
 SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules",
-             "Wiki", "archive", "tests/archive", ".mypy_cache",
+             "Wiki", ".mypy_cache",
              ".pytest_cache"}
 
 # Модуль, затрагивающий больше стольких тестовых файлов, — центральный.

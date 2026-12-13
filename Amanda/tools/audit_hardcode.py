@@ -23,9 +23,6 @@ import ast
 from pathlib import Path
 from typing import Set, List, Tuple
 
-# Имя папки архива (класс A): перенесённый код не проверяется на хардкод.
-_ARCHIVE = "archive"
-
 # Служебные слова языка (допустимы в коде)
 SERVICE_WORDS = {
     # предлоги
@@ -166,12 +163,7 @@ def audit_directory(dirpath: Path, verbose: bool = False) -> Tuple[List[str], Li
         return all_strings, all_numbers
     
     for pyfile in dirpath.rglob("*.py"):
-        # Пропускаем __pycache__ и архив: перенесённый код (класс A) не
-        # проверяется на хардкод — он не работает, но его находки заслоняли бы
-        # актуальные. Вернулся из архива — проверка включится снова.
         if "__pycache__" in str(pyfile):
-            continue
-        if _ARCHIVE in pyfile.parts:
             continue
         s, n = audit_file(pyfile, verbose)
         all_strings.extend(s)
