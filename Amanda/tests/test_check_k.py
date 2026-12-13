@@ -52,8 +52,16 @@ class CheckKTest(unittest.TestCase):
         """Эталон базы и before.json — в списке K."""
         targets = check_k._targets()
         self.assertIn("data/lipid_base.json", targets)
-        self.assertIn("data/lipid_base.db", targets)
         self.assertIn("tests/golden/before.json", targets)
+
+    def test_generated_db_is_not_in_K(self):
+        """`lipid_base.db` НЕ в K: он стрится из JSON и недетерминирован.
+
+        SQLite пишет служебные байты по-разному, а содержимое из одного
+        JSON одно и то же. Хэшировать его — ловить ложное расхождение.
+        """
+        targets = check_k._targets()
+        self.assertNotIn("data/lipid_base.db", targets)
 
     def test_generated_files_are_not_in_K(self):
         """Пилотные и разметочные файлы НЕ в K (их можно убирать)."""

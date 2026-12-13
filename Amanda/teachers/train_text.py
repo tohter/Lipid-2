@@ -29,6 +29,7 @@ import os
 import re
 import sys
 import hashlib
+from functools import lru_cache
 
 from .amanda_writer import AmandaWriter
 from .teacher_wiki_amanda import AmandaWikiTeacher
@@ -61,6 +62,32 @@ _SERVICE = PREPOSITIONS
 # Тип источника по умолчанию, если учителя не сказали иного.
 # Веса и доверие типов — в `data/sleep_config.json`, здесь только имя.
 _DEFAULT_SOURCE_TYPE = "textbook"
+
+
+def _parse(word: str):
+    """Разбор слова через pymorphy с кэшем на процесс.
+
+    `MorphAnalyzer.parse` — самая частая тяжёлая операция учителя: одно и то же
+    слово встречается в тексте десятки раз, а разбор каждый раз считается
+    заново. Кэш общий для всех вызовов ниже (`_lemma`, граммемы, падеж),
+    поэтому берём по нормализованной форме слова.
+
+    Возвращает тот же список разборов, что `_MORPH.parse` (может быть пустым).
+    Смысл не меняется: кэш хранит только идентичный результат.
+    """
+    if _MORPH is None:
+        return []
+    return _parse_cached(word)
+
+
+@lru_cache(maxsize=8192)
+def _parse_cached(word: str):
+    """Кэш разборов. Отдельно от `_parse`, чтобы не кэшировать None морфологии."""
+    try:
+        return _MORPH.parse(word)
+    except Exception:  # noqa: BLE001
+        return []
+
 
 _WORD_RE = re.compile(r"[а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)?")
 
@@ -109,7 +136,7 @@ def _is_proper_name(word: str) -> bool:
     if _MORPH is None:
         return False
     try:
-        tag = _MORPH.parse(raw)[0].tag
+        tag = _parse(raw)[0].tag
     except Exception:
         return False
     for g in ("Name", "Surn", "Patr", "Geox", "Orgn", "Trad", "Abbr",
@@ -134,7 +161,7 @@ def _aspect_of(word: str):
     if _MORPH is None:
         return None
     try:
-        return _MORPH.parse(word)[0].tag.aspect
+        return _parse(word)[0].tag.aspect
     except Exception:  # noqa: BLE001
         return None
 
@@ -144,7 +171,7 @@ def _tense_of(word: str):
     if _MORPH is None:
         return None
     try:
-        return _MORPH.parse(word)[0].tag.tense
+        return _parse(word)[0].tag.tense
     except Exception:  # noqa: BLE001
         return None
 
@@ -173,7 +200,7 @@ def _lemma(word: str) -> str:
     out = []
     for w in parts:
         try:
-            p = _MORPH.parse(w)
+            p = _parse(w)
             out.append(p[0].normal_form.lower() if p else w)
         except Exception:
             out.append(w)
@@ -185,7 +212,7 @@ def _is_adjective(word: str) -> bool:
     if _MORPH is None:
         return False
     try:
-        p = _MORPH.parse(word)
+        p = _parse(word)
         if p and str(p[0].tag.POS) in ("ADJF", "ADJS", "PRTF", "PRTS", "COMP"):
             return True
     except Exception:
@@ -545,7 +572,7 @@ class TextTeacher:
         if _MORPH is None:
             return None
         try:
-            p = _MORPH.parse(word)
+            p = _parse(word)
             return p[0].tag.gender if p else None
         except Exception:
             return None
@@ -650,7 +677,7 @@ class TextTeacher:
                                                     .strip())
             if pos in ("NOUN", "NPRO", "ADJF", "ADJS", "PRTF", "PRTS", "COMP"):
                 try:
-                    parses = _MORPH.parse(w)
+                    parses = _parse(w)
                     p = parses[0]
                     # pymorphy возвращает GrammarTag-объект: сравнение с
                     # чужой граммемой (напр. "inf" у глагольного разбора)
@@ -1508,7 +1535,7 @@ class TextTeacher:
         if _MORPH is None:
             return None
         try:
-            p = _MORPH.parse(word)
+            p = _parse(word)
             return str(p[0].tag.POS) if p else None
         except Exception:
             return None
@@ -2486,7 +2513,7 @@ class TextTeacher:
             return False
         for tok in _WORD_RE.findall(sent):
             try:
-                parses = _MORPH.parse(tok)
+                parses = _parse(tok)
             except Exception:
                 continue
             if not parses:

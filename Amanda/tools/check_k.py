@@ -35,9 +35,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # Что входит в K. Список явный: автоматический обход папки поймал бы
 # генерируемое (corpus_*.json пилот, pilot_*.json, candidates_*).
+#
+# `data/lipid_base.db` сюда НЕ входит: по определению K — то, чего нельзя
+# восстановить, а .db строится из `lipid_base.json` заново. Более того, SQLite
+# пишет служебные данные и порядок вставки недетерминированно: два прогона
+# дают разные байты при одинаковом содержимом. Хэшировать его — значит ловить
+# ложное расхождение после каждой пересборки. Неприкосновенность JSON уже
+# стережёт, а .db — производное.
 _K_FILES = [
     "data/lipid_base.json",
-    "data/lipid_base.db",
     "data/sleep_config.json",
     "data/learned.json",
     "data/role_config.json",
