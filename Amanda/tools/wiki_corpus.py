@@ -92,6 +92,16 @@ def pick_titles(settings: Dict, index_path: str = INDEX) -> List[Dict]:
     per = int(settings.get("articles_per_domain", 40))
     chosen: List[Dict] = []
     seen: Set[str] = set()
+    # статьи, которые брать НЕЛЬЗЯ: они уже в размеченной выборке (dev).
+    # Список — данные, не код: путь в `exclude_titles` файла тем.
+    excluded: Set[str] = set()
+    exclude_path = settings.get("exclude_titles") or ""
+    if exclude_path:
+        if not os.path.isabs(exclude_path):
+            exclude_path = os.path.join(ROOT, exclude_path)
+        if os.path.exists(exclude_path):
+            excluded = set(json.load(open(exclude_path, encoding="utf-8")))
+            seen |= excluded
     conn = sqlite3.connect(f"file:{index_path}?mode=ro", uri=True)
     try:
         for domain in settings.get("domains") or []:

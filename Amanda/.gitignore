@@ -18,3 +18,6 @@ data/corpus/
 # журнал прогресса пилота (фаза 4) — генерируется tools/run_pilot.py, возобновление прогона
 data/pilot_done.jsonl
 data/pilot_climate_done.jsonl
+# журналы прогонов фазы 4.6 (генерируются, для возобновления)
+data/pilot_climate_reserve_done.jsonl
+data/pilot_climate_dev2_done.jsonl

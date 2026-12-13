@@ -179,10 +179,22 @@ class RouterDecisionTest(unittest.TestCase):
         self.assertEqual(R.route({"kind": "generic", "speech": True},
                                  "prose", "p", 0.9), R.EPISODE)
 
-    def test_trusted_definition_goes_to_base(self):
-        """Энциклопедия + шаблон определения + высокая уверенность — в базу."""
+    def test_trusted_definition_needs_two_documents(self):
+        """Энциклопедия + определение + высокая уверенность, но ОДИН документ —
+        карантин: одиночное свидетельство в базу не идёт (решение Виктора,
+        фаза 4.6, обратимо через `routing.direct_base_min_documents`)."""
         self.assertEqual(R.route({"kind": "generic"}, "encyclopedia",
-                                 "definition_class", 0.9), R.BASE)
+                                 "definition_class", 0.9), R.QUARANTINE)
+        self.assertEqual(R.route({"kind": "generic"}, "encyclopedia",
+                                 "definition_class", 0.9, n_documents=1),
+                         R.QUARANTINE)
+
+    def test_trusted_definition_goes_to_base(self):
+        """Энциклопедия + шаблон определения + высокая уверенность и два
+        независимых документа — в базу."""
+        self.assertEqual(R.route({"kind": "generic"}, "encyclopedia",
+                                 "definition_class", 0.9, n_documents=2),
+                         R.BASE)
 
     def test_low_confidence_goes_to_quarantine(self):
         """Тот же источник с низкой уверенностью — в карантин."""
@@ -256,12 +268,22 @@ class RouterApplyTest(unittest.TestCase):
         self.assertEqual(self.store.count_candidate_edges("quarantine"), 1)
 
     def test_base_written_promoted(self):
-        """Решение `base` пишет связь уже подтверждённой."""
+        """Решение `base` пишет связь уже подтверждённой.
+
+        Прямая запись требует двух независимых документов (решение Виктора,
+        фаза 4.6): одно свидетельство уходит в карантин, второе — из другого
+        документа — поднимает связь в базу.
+        """
         where = R.apply(self.store, "кит", "быть", "млекопитающее",
                         labels={"kind": "generic"}, source_type="encyclopedia",
                         pattern="definition_class", confidence=0.95,
                         document="enc1")
-        self.assertEqual(where, R.BASE)
+        self.assertEqual(where, R.QUARANTINE)
+        self.assertEqual(self.store.get_candidate_edges("promoted"), [])
+        R.apply(self.store, "кит", "быть", "млекопитающее",
+                labels={"kind": "generic"}, source_type="encyclopedia",
+                pattern="definition_class", confidence=0.95,
+                document="enc2")
         edges = self.store.get_candidate_edges("promoted")
         self.assertEqual(len(edges), 1)
         self.assertEqual(edges[0]["child"], "кит")

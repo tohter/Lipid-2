@@ -934,6 +934,16 @@ class Store:
         status_out = (row["status"] if row["status"] in ("promoted", "rejected",
                                                           "figurative")
                       else status)
+        # Обратное: кандидат, отложенный из-за нехватки независимых
+        # документов, доходит до порога прямой записи — тогда в базу
+        # (правило в данных, `routing.direct_base_min_documents`).
+        if status_out == "quarantine" and row["status"] != "promoted":
+            try:
+                from engine import router as _router
+                if _router.direct_base_ready(sources):
+                    status_out = "promoted"
+            except Exception:  # noqa: BLE001 - правило не должно ронять запись
+                pass
         conn.execute(
             """UPDATE candidate_edge SET sources = ?, n_documents = ?,
                n_patterns = ?, trust = ?, status = ?, kind = ?,

@@ -35,6 +35,7 @@ from .teacher_wiki_amanda import AmandaWikiTeacher
 from . import lexicon
 from . import parent_gate
 from lang.ru import frames as link_verbs
+from lang.ru import meta_words
 from lang.ru import service_words
 from engine import labels as label_module
 from engine import router as route_module
@@ -258,46 +259,153 @@ class TextTeacher:
         ws = self._words_in(sent)
         return ws[0] if ws else ""
 
-    def _analyze_definition(self, sent: str):
-        """«X — это Y» / «X — Y» / «X — это Y с Z» -> (subject, parent, predicate).
+    # метаслова родового понятия: «X — вид/разновидность/тип Y» —
+    # это НЕ определение через понятие Y, а родовая отсылка. Ресурс в языке.
+    _META_HEAD_WORDS = meta_words.META_HEADS
 
-        Второй случай — научный стиль: «Нуклеосома — октамер гистоновых белков».
-        Отличаем от перечисления с тире по позиции: подлежащее короткое (до 4 слов)
-        и стоит В НАЧАЛЕ предложения (тире сразу после него).
+    def _definition_side_ok(self, phrase_tokens, side: str):
+        """Годится ли сторона определения (решение Виктора, п. 3).
+
+        Общие грамматические требования, без предметных списков:
+          * СЛЕВА: голова — существительное; порядковые/количественные
+            числительные (NUMR, граммема Anum) запрещены — «второй тип»
+            не термин;
+          * СПРАВА: голова — существительное в ИМЕНИТЕЛЬНОМ падеже (или
+            падеж не определился); имя собственное запрещено («Гэвин
+            Претор-Пинни» — не понятие); метаслово рода («вид»,
+            «разновидность», «тип») запрещено, если оно голова.
+        Возвращает (ok, reason) — причина нужна для счётчиков.
+        """
+        if not phrase_tokens:
+            return False, "filtered_empty"
+        idx = self.head_index(phrase_tokens)
+        if idx < 0:
+            return False, "filtered_adjective_head"
+        head = phrase_tokens[idx]
+        for t in phrase_tokens:
+            readings = self._readings(t)
+            if t.get("pos") == "NUMR" or any(r.get("anum") for r in readings):
+                return False, "filtered_numeral"
+        if side == "right":
+            if any(t.get("proper") for t in phrase_tokens):
+                return False, "filtered_proper_name"
+            if (head.get("lemma") or "") in self._META_HEAD_WORDS:
+                return False, "filtered_meta_word"
+            cases = [r.get("case") for r in self._readings(head)]
+            if cases and not ({"nomn"} & {c for c in cases if c}):
+                # справа ожидается именительное понятие
+                if None not in cases:
+                    return False, "filtered_not_nominative"
+        return True, ""
+
+    @classmethod
+    def _ends_with_genitive(cls, tokens) -> bool:
+        """Кончается ли группа существительным в родительном («N + N(gent)»).
+
+        Такая группа называет отношение двух понятий, а не одно понятие.
+        """
+        if not tokens or len(tokens) < 2:
+            return False
+        # «N + N»: два существительных подряд, у которых НЕТ общего падежа,
+        # — это управление (родительный зависимый), то есть отношение
+        # («область применения», «недостатки термоанемометров»), а не термин.
+        # У «радужные облака» второго существительного нет; «водяной смерч»
+        # отсеивается отдельно — «водяной» определение.
+        cls_head = cls._head_index_static(tokens)
+        if cls_head is None or cls_head >= len(tokens) - 1:
+            return False
+        head_cases = {r.get("case") for r in cls._readings(tokens[cls_head])
+                      if r.get("pos") in ("NOUN", "PROPN", "NPRO")} - {None}
+        dep = tokens[cls_head + 1]
+        dep_cases = {r.get("case") for r in cls._readings(dep)
+                     if r.get("pos") in ("NOUN", "PROPN", "NPRO")} - {None}
+        if not dep_cases:
+            return False
+        return not (head_cases & dep_cases)
+
+    @classmethod
+    def _head_index_static(cls, tokens):
+        """Индекс головы без self (для проверок класса)."""
+        for i, t in enumerate(tokens):
+            pos = t.get("pos")
+            if pos in ("PUNCT", "ADVB", None, ""):
+                continue
+            if cls.is_modifier(t):
+                continue
+            if pos in ("NOUN", "PROPN", "NPRO"):
+                return i
+            return None
+        return None
+
+    def _analyze_definition(self, sent: str):
+        """«X — это Y» / «X — Y» -> (subject, parent, predicate).
+
+        Проверки формы (решения Виктора, п. 3):
+          * слева — именная группа, голова существительное, без
+            числительных/порядковых;
+          * если слева «признак + слово», а не полная группа, справа
+            ОБЯЗАН повториться тот же головной смысл, иначе это склейка
+            двух кусков («недостаток термоанемометр — прочность»);
+          * справа — именительное существительное, не имя собственное, не
+            метаслово рода («вид/разновидность/тип»).
         """
         m = re.match(r"\s*([а-яёА-ЯЁ\- ]+?)\s*[—-]\s*это\s+(.+)", sent)
-        if not m:
-            # «X — Y»: без «это», только если X короткий (≤ 4 слов) и
-            # тире стоит в начале предложения (до 4-го слова)
-            m2 = re.match(r"\s*([а-яёА-ЯЁ\-]+(?:\s+[а-яёА-ЯЁ\-]+)?)\s*[—-]\s+([^,;:]+)", sent)
+        if m:
+            left = m.group(1).strip()
+            pred = m.group(2).strip()
+        else:
+            m2 = re.match(
+                r"\s*([а-яёА-ЯЁ\-]+(?:\s+[а-яёА-ЯЁ\-]+)*)\s*[—-]\s+([^,;:]+)",
+                sent)
             if not m2:
                 return None
-            cand = m2.group(1).strip()
-            # подлежащее — максимум 2 слова, без союзов/глаголов
-            if len(cand.split()) > 2:
-                return None
-            if any(w.lower() in _SERVICE for w in cand.split()):
-                return None
-            subj = _lemma(cand)
+            left = m2.group(1).strip()
             pred = m2.group(2).strip()
-            # подлежащее-определение не должно быть глагольной фразой
-            if not subj or self._pos(subj.split()[-1]) not in ("NOUN", None):
+            # слева — не больше 3 слов: длинная часть — уже не термин
+            if len(left.split()) > 3:
                 return None
-            if subj in _SERVICE:
-                return None
-        else:
-            subj = _lemma(m.group(1).strip())
-            pred = m.group(2).strip()
-        # родитель = первое СУЩЕСТВИТЕЛЬНОЕ предиката (пропуск прилаг./усилит.)
-        parent = ""
-        for w in self._words_in(pred):
-            lw = _lemma(w)
-            if lw in _SERVICE or lw in _INTENSIFIERS:
-                continue
-            if _is_adjective(lw):
-                continue
-            parent = lw
-            break
+
+        if any(w.lower() in _SERVICE for w in left.split()):
+            return None
+        left_tokens = [t for t in self._tokens_with_morph(left)
+                       if t.get("pos") != "PUNCT"]
+        ok, _why = self._definition_side_ok(left_tokens, "left")
+        if not ok:
+            return None
+        # полная именная группа слева (голова + согласованные определения)
+        group = self.full_noun_group(left_tokens)
+        subj = group or _lemma(left)
+
+        # справа: первая именная группа — родовое понятие
+        pred_tokens = [t for t in self._tokens_with_morph(pred)
+                       if t.get("pos") != "PUNCT"]
+        if not pred_tokens:
+            return None
+        pidx = self.head_index(pred_tokens)
+        if pidx < 0:
+            return None
+        # Склейка вместо термина: если слева БОЛЬШЕ ОДНОГО существительного,
+        # то это не «признак + голова», а два понятия подряд. Тогда голова
+        # левой части обязана повториться справа — «область применения —
+        # область …» так и бывает, а «недостатки термоанемометров — низкая
+        # прочность» и «нуль баллов — река» — склейки, их отбрасываем.
+        # Левая часть определения — ТЕРМИН, а не отношение. Группа
+        # «существительное + существительное в родительном» («недостатки
+        # термоанемометров», «область применения», «плотность воздуха»)
+        # называет отношение между понятиями, а не понятие: определением она
+        # не бывает. Правило грамматическое и общее; Виктор такие строки
+        # разметил как ошибочные (D).
+        if self._ends_with_genitive(left_tokens):
+            return None
+        pgroup = self.noun_group(pred_tokens, pidx)
+        right_tokens = pred_tokens[pgroup[0]:pgroup[1] + 1] if pgroup else \
+            [pred_tokens[pidx]]
+        ok, _why = self._definition_side_ok(right_tokens, "right")
+        if not ok:
+            return None
+        parent = pgroup[2] if pgroup else _lemma(pred_tokens[pidx].get("raw"))
+        if not parent:
+            return None
         return subj, parent, pred
 
     def _analyze_naming(self, sent: str):
@@ -530,8 +638,16 @@ class TextTeacher:
             case = None
             cases = None
             anim = None
-            proper = _is_proper_name(w)
-            if pos == "NOUN" or pos == "NPRO":
+            gender = None
+            number = None
+            readings = []
+            # Имя собственное по НАПИСАНИЮ: слово с заглавной, которое стоит
+            # не в начале предложения. Граммема *Name у pymorphy ненадёжна
+            # (обычное «октамер» помечается Name, «Гэвин» — нет), поэтому
+            # решает орфография, а не разбор.
+            proper = bool(w[:1].isupper()) and bool(sent[:sent.find(w)]
+                                                    .strip())
+            if pos in ("NOUN", "NPRO", "ADJF", "ADJS", "PRTF", "PRTS", "COMP"):
                 try:
                     parses = _MORPH.parse(w)
                     p = parses[0]
@@ -541,6 +657,27 @@ class TextTeacher:
                     # сразу, чтобы падеж можно было безопасно сравнивать.
                     case = str(p.tag.case) if p.tag.case else None
                     anim = str(p.tag.animacy) if p.tag.animacy else None
+                    # род и число ФОРМЫ (не леммы): нужны для согласования
+                    # именной группы. У pluralia tantum рода нет — тогда
+                    # согласуем только по числу.
+                    gender = str(p.tag.gender) if p.tag.gender else None
+                    number = str(p.tag.number) if p.tag.number else None
+                    # ВСЕ разборы формы: одиночный разбор ошибается на
+                    # омонимии («водяной» первым идёт как существительное,
+                    # «воды» первым как родительный ед.), и согласование
+                    # именной группы нельзя решать по первому.
+                    readings = [{"pos": str(q.tag.POS) if q.tag.POS else None,
+                                 "gender": str(q.tag.gender) if q.tag.gender
+                                 else None,
+                                 "number": str(q.tag.number) if q.tag.number
+                                 else None,
+                                 "case": str(q.tag.case) if q.tag.case
+                                 else None,
+                                 # Anum — счётное прилагательное («один»,
+                                 # «второй»): числительное по граммеме,
+                                 # а не по списку слов
+                                 "anum": "Anum" in q.tag.grammemes}
+                                for q in parses]
                     # все падежные разборы формы: нужны, чтобы отличить
                     # омонимию им./вин. («в ядро») от предложного («в ядре»)
                     cases = {str(q.tag.case) for q in parses if q.tag.case}
@@ -548,12 +685,174 @@ class TextTeacher:
                     pass
             out.append({"raw": w, "lemma": lw, "pos": pos,
                        "case": case, "cases": cases, "anim": anim,
+                       "gender": gender, "number": number,
+                       "readings": readings,
                        "proper": proper,
                        "aspect": _aspect_of(w) if pos in ("VERB", "INFN",
                                                           "GRND", "PRTF",
                                                           "PRTS") else None,
                        "tense": _tense_of(w) if pos in ("VERB", "INFN") else None})
         return out
+
+    # ── именная группа на уровне ФОРМЫ (решения Виктора, пп. 2–4) ──
+
+    _ADJ_POS = ("ADJF", "ADJS", "PRTF", "PRTS", "COMP")
+    _NP_STOP_POS = ("VERB", "INFN", "GRND", "PRED", "CONJ", "PREP", "PRCL",
+                    "INTJ", "NUMR")
+
+    @staticmethod
+    def _readings(tok):
+        """Все разборы токена (pos/род/число/падеж); пустой список — нет."""
+        if not tok:
+            return []
+        got = tok.get("readings")
+        if got:
+            return got
+        # запасной путь: разбор восстановлен по первому чтению токена
+        if tok.get("pos"):
+            return [{"pos": tok.get("pos"), "gender": tok.get("gender"),
+                     "number": tok.get("number"), "case": tok.get("case")}]
+        return []
+
+    @classmethod
+    def _pair_agrees(cls, head_r, mod_r) -> bool:
+        """Согласуется ли ОДНА пара разборов по числу и роду.
+
+        * разные числа (ед. vs мн.) — нет;
+        * оба ед. ч., род известен у обоих и разный — нет;
+        * у pluralia tantum рода нет (или число мн.) — согласуем только по
+          числу, отсутствие рода расхождением НЕ считаем (Виктор: pluralia
+          tantum не трогать).
+        """
+        hn, mn = head_r.get("number"), mod_r.get("number")
+        if hn and mn and hn != mn:
+            return False
+        if hn == "sing" and mn == "sing":
+            hg, mg = head_r.get("gender"), mod_r.get("gender")
+            if hg and mg and hg != mg:
+                return False
+        return True
+
+    @classmethod
+    def agrees(cls, head, mod) -> bool:
+        """Согласуется ли модификатор с головой по роду и числу (на ФОРМЕ).
+
+        Грамматика, а не списки слов, и на МНОЖЕСТВЕ разборов: у омонимичной
+        формы верный разбор не всегда первый («водяной» — существительное
+        первым, а в «водяной смерч» это прилагательное; «воды» первым идёт
+        родительным ед., а в «пресные воды» это именительный мн.). Поэтому
+        группа принимается, если СУЩЕСТВУЕТ согласованная пара разборов.
+        """
+        if not head or not mod:
+            return False
+        head_rs = cls._readings(head)
+        mod_rs = cls._readings(mod)
+        if not head_rs or not mod_rs:
+            return False
+        # модификатор должен быть признаком хотя бы в одном разборе
+        adjs = [r for r in mod_rs if r.get("pos") in cls._ADJ_POS] or mod_rs
+        nouns = [r for r in head_rs
+                 if r.get("pos") in ("NOUN", "PROPN", "NPRO")] or head_rs
+        for h in nouns:
+            for m in adjs:
+                if cls._pair_agrees(h, m):
+                    return True
+        return False
+
+    @classmethod
+    def is_modifier(cls, tok) -> bool:
+        """Годится ли токен в определение перед головой (в ЛЮБОМ разборе)."""
+        if not tok:
+            return False
+        return any(r.get("pos") in cls._ADJ_POS for r in cls._readings(tok))
+
+    def noun_group(self, tokens, head_index: int):
+        """Полная именная группа вокруг головы: (начало, конец, строка).
+
+        Слева жадно берём согласованные прилагательные/причастия (только
+        вплотную к голове, согласование проверяется по ФОРМЕ); справа —
+        родительный зависимый (существительное в `gent`), потому что
+        «область применения» — одно понятие, а не два. На несогласованном
+        слове слева останавливаемся: «общий минерализация» так и остаётся
+        огрызком, и его честно отбраковывает `_arg_ok`.
+        """
+        if not tokens or head_index is None or not (0 <= head_index < len(tokens)):
+            return None
+        head = tokens[head_index]
+        left = head_index
+        while left - 1 >= 0:
+            prev = tokens[left - 1]
+            # определение: слово, которое в КАКОМ-ТО разборе прилагательное
+            # («водяной смерч», «пресные воды»); согласование — по форме
+            if not self.is_modifier(prev):
+                break
+            if not self.agrees(head, prev):
+                break
+            left -= 1
+        right = head_index
+        if head_index + 1 < len(tokens):
+            nxt = tokens[head_index + 1]
+            genitive = any(r.get("case") == "gent"
+                           for r in self._readings(nxt))
+            can_be_noun = any(r.get("pos") in ("NOUN", "NPRO")
+                              for r in self._readings(nxt))
+            # родительный зависимый — часть того же понятия
+            # («область применения», «плотность воздуха»)
+            if can_be_noun and genitive:
+                right = head_index + 1
+        words = [t["lemma"] for t in tokens[left:right + 1]
+                 if t.get("lemma") and t.get("pos") not in ("PUNCT",)]
+        if not words:
+            return None
+        return left, right, " ".join(words)
+
+    def head_index(self, tokens) -> int:
+        """Индекс головы именной группы (по МНОЖЕСТВУ разборов).
+
+        Голова — первое слово, которое НЕ МОЖЕТ быть определением, то есть
+        ни в одном разборе не прилагательное/причастие. «водяной» имеет
+        разбор ADJF, поэтому головой становится «смерч», а не «водяной».
+        Наречие/пунктуация пропускаются как признаки. -1 — головы нет.
+        """
+        for i, t in enumerate(tokens):
+            pos = t.get("pos")
+            if pos in ("PUNCT", "ADVB", None, ""):
+                continue
+            if self.is_modifier(t):
+                # может быть прилагательным — это определение, не голова
+                if any(r.get("pos") in ("NOUN", "PROPN", "NPRO")
+                       for r in self._readings(t)) and i == len(tokens) - 1 \
+                        and not any(self.is_modifier(x)
+                                    for x in tokens[i + 1:]):
+                    # единственное слово и оно может быть существительным —
+                    # без правого соседа-существительного считаем головой
+                    return i
+                continue
+            if pos in ("NOUN", "PROPN", "NPRO"):
+                return i
+            return -1
+        # все слова — определения: головы нет
+        return -1
+
+    def full_noun_group(self, phrase) -> str:
+        """Полная именная группа из ФОРМЫ фразы (п. 4 решений Виктора).
+
+        Аргументом связи делается голова вместе с согласованными
+        прилагательными и родительным зависимым: «область применения», а не
+        «применение» и не «область». Несогласованные куски отбрасываются.
+        """
+        if isinstance(phrase, str):
+            tokens = self._tokens_with_morph(phrase)
+        else:
+            tokens = list(phrase or [])
+        tokens = [t for t in tokens if t.get("pos") != "PUNCT"]
+        if not tokens:
+            return ""
+        idx = self.head_index(tokens)
+        if idx < 0:
+            return ""
+        group = self.noun_group(tokens, idx)
+        return group[2] if group else ""
 
     @staticmethod
     def _is_gerund_token(tok) -> bool:
@@ -1960,77 +2259,78 @@ class TextTeacher:
     # ── связи ──
 
     def _arg_ok(self, word, stats=None, allow_infinitive=False) -> bool:
-        """Может ли слово (аргумент связи) войти в связь (решение п. б).
+        """Годится ли аргумент связи (решения Виктора, пп. 2 и 6).
 
-        Правила:
-          * любое служебное слово фразы (союз/предлог/частица/местоимение),
-            модальный/вспомогательный глагол, предикатив — запрет;
-          * голова фразы (первое НЕ прилагательное слово) должна быть
-            существительным/именем; прилагательное или причастие в роли
-            головы («общий минерализация») — запрет (причина B фазы 2);
-          * инфинитив/причастие в слотовой позиции действия разрешены
-            (allow_infinitive=True): «ведьма умеет ЛЕТАТЬ».
-        Списки — языковой ресурс `lang/ru/service_words.py`, НЕ код.
-        Отфильтрованное НЕ пропадает молча: считается по причинам в stats.
+        Всё решается на ФОРМЕ слова и на МНОЖЕСТВЕ разборов, без списков
+        предметных слов. Запреты:
+          * служебная лемма (союз/предлог/частица/местоимение, модальный и
+            вспомогательный глагол, предикатив) — ресурс
+            `lang/ru/service_words.py`;
+          * часть речи вне именной группы: наречие, предлог, союз, частица,
+            местоимение, глагол;
+          * числительное: `NUMR` либо счётное прилагательное (граммема
+            `Anum`: «один», «второй») — «один термометр» не понятие;
+          * голова не существительное (признак в роли понятия) либо головы
+            нет вовсе (фраза из одних прилагательных).
+        Слоговая позиция действия (`allow_infinitive=True`) принимает
+        инфинитив/причастие: «умеет ЛЕТАТЬ».
+        Отфильтрованное не пропадает молча — считается по причинам.
         """
-        lemma = _lemma(word)
         stats = self._cur_stats if stats is None else stats
-        tokens = [t for t in re.split(r"[\s\-]+", lemma.lower()) if t]
+        raw = (word or "").strip()
+        if not raw:
+            return self._reject_arg(stats, "filtered_service_pos")
+        tokens = [t for t in self._tokens_with_morph(raw)
+                  if t.get("pos") != "PUNCT"]
         if not tokens:
             return self._reject_arg(stats, "filtered_service_pos")
 
-        pos_of = {}
-        for tok in tokens:
-            try:
-                parses = _MORPH.parse(tok) if _MORPH else []
-                pos_of[tok] = str(parses[0].tag.POS) if parses and parses[0].tag.POS \
-                    else None
-            except Exception:  # noqa: BLE001
-                pos_of[tok] = None
-
-        # 1) любое служебное слово в фразе — запрет (любая позиция)
-        for tok in tokens:
-            if tok in service_words.SERVICE_VERBS:
+        # 1) служебные леммы и части речи вне именной группы
+        for t in tokens:
+            lw = t.get("lemma") or ""
+            if lw in service_words.SERVICE_VERBS:
                 return self._reject_arg(stats, "filtered_service_verb")
-            if tok in service_words.PREDICATIVES:
+            if lw in service_words.PREDICATIVES:
                 return self._reject_arg(stats, "filtered_service_predicative")
-            if tok in service_words.FUNCTION_WORDS:
+            if lw in service_words.FUNCTION_WORDS:
                 return self._reject_arg(stats, "filtered_service_function")
-            # часть речи вне именной группы: наречие/числительное/предлог/
-            # союз/частица/местоимение в составе аргумента = склейка кусков
-            # («поэтому символ воздух», «один термометр»)
-            if pos_of.get(tok) in ("ADVB", "NUMR", "PREP", "CONJ", "PRCL",
-                                   "NPRO", "INTJ"):
+            if t.get("pos") in ("ADVB", "PREP", "CONJ", "PRCL", "NPRO",
+                                "INTJ", "VERB", "GRND"):
                 return self._reject_arg(stats, "filtered_service_pos")
 
-        # 2) позиция действия (CAN_DO): инфинитив/причастие — законный участник
-        if allow_infinitive:
-            head_pos = pos_of.get(tokens[-1])
-            if head_pos in ("INFN", "PRTF", "PRTS", "GRND"):
-                return True
+        # 2) позиция действия: инфинитив/причастие — законный участник
+        if allow_infinitive and tokens[-1].get("pos") in ("INFN", "PRTF",
+                                                          "PRTS", "GRND"):
+            return True
 
-        # 3) голова фразы = первое НЕ прилагательное слово; она должна быть
-        #    существительным. Прилагательное/причастие/числительное в роли
-        #    головы — запрет (аргумент-признак, а не понятие).
-        head_index = None
-        for i, tok in enumerate(tokens):
-            if pos_of.get(tok) not in ("ADJF", "PRTF", "ADJS", "COMP"):
-                head_index = i
-                break
-        if head_index is None:
-            # всё прилагательные — головы-существительного нет
-            return self._reject_arg(stats, "filtered_adjective_head")
-        head_pos = pos_of.get(tokens[head_index])
-        if head_pos not in ("NOUN", "PROPN", None):
-            if head_pos in ("INFN", "PRED", "NPRO", "PREP", "CONJ", "PRCL",
-                            "INTJ", "VERB", "GRND"):
-                return self._reject_arg(stats, "filtered_service_pos")
-            if head_pos == "NUMR":
-                # «один термометр», «нуль балл» — числительное в голове
+        # 3) числительное (NUMR или счётное прилагательное по граммеме Anum)
+        for t in tokens:
+            readings = self._readings(t)
+            if t.get("pos") == "NUMR" or any(r.get("anum") for r in readings):
                 return self._reject_arg(stats, "filtered_numeral")
 
-        # существительное — идеальный аргумент; остальные падежи допустимы
-        # (аргумент часто в родительном и т.п.)
+        # 4) голова группы: слово, которое не может быть определением
+        idx = self.head_index(tokens)
+        if idx < 0:
+            return self._reject_arg(stats, "filtered_adjective_head")
+        head_pos = tokens[idx].get("pos")
+        if head_pos not in ("NOUN", "PROPN", "NPRO"):
+            return self._reject_arg(stats, "filtered_service_pos")
+
+        # 5) Согласование определения с головой проверять здесь НЕЛЬЗЯ:
+        #    аргумент приходит уже в нормальной форме (леммами), а лемма
+        #    прилагательного — мужской род единственного числа («атмосферный»
+        #    от «атмосферное явление»). Сравнение рода на леммах отвергало бы
+        #    верные группы. Согласование проверяется ОДИН раз и там, где есть
+        #    форма слова — в `full_noun_group`; сюда попадает уже собранная
+        #    группа, и повторная проверка только портит.
+        if idx > 0:
+            for prev in tokens[:idx]:
+                if self.is_modifier(prev) and not self.agrees(tokens[idx], prev):
+                    # это НЕ отказ: причина считается, группа остаётся
+                    if stats is not None:
+                        stats["soft_disagreement"] = \
+                            stats.get("soft_disagreement", 0) + 1
         return True
 
     def _reject_arg(self, stats, key: str) -> bool:

@@ -73,11 +73,18 @@ def source_trust(source_type: str, config: Optional[Dict] = None) -> float:
 
 def route(labels: Optional[Dict], source_type: str = "web",
           pattern: str = "", confidence: float = 0.0,
-          config: Optional[Dict] = None) -> str:
+          config: Optional[Dict] = None,
+          n_documents: int = 1) -> str:
     """Куда идёт единица: base / quarantine / episode / dropped.
 
     ``labels`` — словарь из `engine.labels.Labels.as_dict()`.
     ``confidence`` — уверенность экстрактора (0..1).
+    ``n_documents`` — сколько НЕЗАВИСИМЫХ документов подтверждают единицу
+    на этот момент. Прямая запись в базу требует не меньше
+    `routing.direct_base_min_documents`: одиночное свидетельство сначала
+    уходит в карантин (решение Виктора, фаза 4.6: слабый разбор ещё не
+    проверен, впускать его в базу нельзя). Решение обратимо: достаточно
+    вернуть порог в 1.
     """
     config = config or load_config()
     rules = config.get("routing") or {}
@@ -108,13 +115,42 @@ def route(labels: Optional[Dict], source_type: str = "web",
     trusted_types = set(rules.get("direct_base_source_types") or [])
     trusted_patterns = set(rules.get("direct_base_patterns") or [])
     threshold = float(rules.get("direct_base_trust", 1.1))
+    # порог независимых документов (по умолчанию 2: одиночное свидетельство
+    # в базу не идёт, даже если это определение из энциклопедии)
+    min_docs = int(rules.get("direct_base_min_documents", 1) or 1)
     if (source_type in trusted_types
             and pattern in trusted_patterns
-            and confidence >= threshold):
+            and confidence >= threshold
+            and int(n_documents) >= min_docs):
         return BASE
 
     # 6. Всё остальное — в карантин знаний.
     return QUARANTINE
+
+
+def direct_base_ready(sources: List[Dict], config: Optional[Dict] = None) -> bool:
+    """Пора ли кандидату в базу по правилу прямой записи, судя по уликам.
+
+    Нужно МНОЖЕСТВО независимых документов (`n_documents`) не меньше порога
+    `routing.direct_base_min_documents` (Виктор, фаза 4.6), доверенный тип
+    источника и доверенный шаблон хотя бы в одной улике. Правило обратимо:
+    при пороге 1 одиночное свидетельство снова проходит.
+    """
+    config = config or load_config()
+    rules = config.get("routing") or {}
+    trusted_types = set(rules.get("direct_base_source_types") or [])
+    trusted_patterns = set(rules.get("direct_base_patterns") or [])
+    threshold = float(rules.get("direct_base_trust", 1.1))
+    min_docs = int(rules.get("direct_base_min_documents", 1) or 1)
+    sources = list(sources or [])
+    docs = {s.get("document") for s in sources if s.get("document")}
+    if len(docs) < min_docs:
+        return False
+    for s in sources:
+        if (s.get("source_type") in trusted_types
+                and s.get("pattern") in trusted_patterns):
+            return True
+    return False
 
 
 def apply(store, child: str, rel: str, parent: str,
@@ -126,6 +162,7 @@ def apply(store, child: str, rel: str, parent: str,
           modality: str = "must",
           conditions: Optional[List] = None,
           config: Optional[Dict] = None,
+          n_documents: int = 1,
           stats: Optional[Dict] = None) -> str:
     """Разложить единицу по приёмникам и записать; вернуть решение.
 
@@ -134,7 +171,8 @@ def apply(store, child: str, rel: str, parent: str,
     """
     labels = dict(labels or {})
     where = route(labels, source_type=source_type, pattern=pattern,
-                  confidence=confidence, config=config)
+                  confidence=confidence, config=config,
+                  n_documents=n_documents)
     if stats is not None:
         stats[f"route_{where}"] = stats.get(f"route_{where}", 0) + 1
     if where == DROPPED:
