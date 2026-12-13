@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
@@ -14,6 +15,8 @@ if ROOT not in sys.path:
 from lang.ru import hearst  # noqa: E402
 from teachers.amanda_writer import AmandaWriter  # noqa: E402
 from teachers.train_text import TextTeacher  # noqa: E402
+
+pytestmark = pytest.mark.slow
 
 
 def _pairs(text):

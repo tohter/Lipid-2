@@ -5,10 +5,13 @@ import os
 import tempfile
 import time
 import unittest
+import pytest
 
 import ui.main_gui as main_gui
 from lang.ru import gui_text
 from ui.presenter import StoryFile, TrainingEngine
+
+pytestmark = pytest.mark.gui
 
 ROOTS = []
 

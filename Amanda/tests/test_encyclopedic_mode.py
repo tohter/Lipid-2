@@ -22,8 +22,11 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import simulate
+import pytest
 from teachers.amanda_writer import AmandaWriter, merge_learned
 from teachers.train_text import TextTeacher
+
+pytestmark = pytest.mark.slow
 
 ABZAC = (
     "Растения используют солнечный свет, воду и углекислый газ, чтобы "

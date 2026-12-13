@@ -10,6 +10,7 @@
   - пик памяти < 2 ГБ
 """
 import unittest
+import pytest
 import tempfile
 import os
 import sys
@@ -21,6 +22,9 @@ from typing import Dict, Any
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from engine.store import Store, create_store
+
+
+pytestmark = pytest.mark.bench
 
 
 class TestScale1M(unittest.TestCase):

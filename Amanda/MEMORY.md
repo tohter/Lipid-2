@@ -26,8 +26,25 @@
     ставить в общий `.venv`, пробы — только в `/tmp/venv_probe`.
 
 ## Как работаем
-- Полный suite гонять можно самому: `timeout 700 ../.venv/bin/python -m pytest
-  tests/ -q` (~3 мин).
+- **Три уровня тестов (задание 5, фаза 1).** Полный прогон — 67 с, но в
+  рабочем цикле он не нужен:
+  - `../.venv/bin/python tools/run_tests.py --tier smoke` — **9 с**: импорты,
+    золотой снимок, хардкод, база движка. После каждой мелкой правки.
+  - `--tier affected` — тесты, задетые правкой (граф импортов). Если изменён
+    центральный модуль (≥10 тестовых файлов) — сам расширяется до `full`.
+    `--files <путь>` — проверить конкретный файл, не трогая `git diff`.
+  - `--tier full` — весь набор, кроме `bench` (~67 с). Один раз перед отчётом
+    фазы. `--with-bench` — с масштабом на 1 млн.
+- **Класс K проверяется хэшами** в начале и конце каждой фазы:
+  `../.venv/bin/python tools/check_k.py --check tests/heldout/K_HASHES.txt`.
+  `--save` — только при намеренном изменении K по слову Виктора.
+- **Перед и после любого переноса файлов** —
+  `../.venv/bin/python tools/check_imports.py`: GUI-тесты без дисплея
+  пропускаются, поломку в `ui/` тесты не поймают.
+- **Сеть в тестах выключена по умолчанию** (`conftest.py` ставит
+  `AMANDA_OFFLINE=1` до импорта лексики). Включается явно `AMANDA_OFFLINE=0`.
+  Без этого один тест ходил в Википедию: 36,6 с вместо 6,1 с.
+- Полный прогон вручную: `timeout 700 ../.venv/bin/python -m pytest tests/ -q`.
 - `New_Task/run_narrative.py` тяжёлый (copytree всего проекта, 21×25 текстов) —
   через субагента или отдельно, не параллелить с другими тяжёлыми прогонами.
 - `tools/run_heldout.py` тоже copytree, но легче.
@@ -438,6 +455,53 @@
     `tools/frame_precision.py ... --write`, рамки включаются по одной.
     Остаток ошибок — неверное **отношение** (`can_do`, `link_verb`, `causes`).
     Push/merge за Виктором.
+
+## Задание 5: инвентаризация, чистка и ускорение (в работе)
+Файл: `New_Task/Task5/ZADANIE_5_inventarizatsiya_i_uskorenie.md`. Ветка
+`task5-cleanup`. Остановка после каждой фазы.
+
+**Классификация G/A/K (заменяет общее «не удалять»):**
+- **G** — генерируемое: `__pycache__/.pyc`, temp, журналы, песочницы, пилотные
+  БД/корпуса → удалять или в `.gitignore`;
+- **A** — архивное: одноразовые инструменты, старые отчёты, задания, мёртвые
+  модули → в `archive/`, по таблице A1–A14 из `reports/INVENTORY.md`;
+- **K** — неприкосновенное: `data/lipid_base.json`, `data/lipid_base.db`,
+  дампы `Wiki/*` и индексы, `tests/golden/before.json`, `tests/heldout/*`,
+  конфиги → не трогать, сверка хэшами.
+
+### Фаза 0 — инвентаризация (закоммичена `138aa3b`)
+только чтение. Проект 9,6 ГБ (К: `wiki_index.sqlite` 9,1 ГБ +
+`wiktionary_index.sqlite` 444 МБ + `Wiki/` 6,4 ГБ). Под git 5,3 МБ / 216
+файлов. Полный прогон 209 с; 72 % — `test_scale_1m` (128 с) и
+`test_candidate_integrity::test_arguments_are_lemmas_not_ids` (53 с).
+Найдено: `tests/golden/after.json` (872 КБ) в git и перезаписывается каждым
+прогоном.
+Ловушки: `New_Task/lirika.txt` читают 5 инструментов; `test_sleep_gold.py:33`
+fallback на `New_Task/Task3/sleep_gold.json`.
+НЕ мусор: `teacher_wiki_amanda` (динамический импорт в `ui/presenter.py:245`),
+`tools/wiki_verifier` (`importlib` из тестов).
+
+### Фаза 1 — уровни тестирования
+Полный прогон **209 с → 67,5 с**; рабочий цикл **→ 7,4 с**; smoke **9,2 с**.
+Новые инструменты: `tools/run_tests.py` (smoke/affected/full),
+`tools/affected_tests.py` (граф импортов + таблица данных),
+`tools/check_imports.py` (статические импорты, включая `ui/`),
+`tools/check_k.py` (хэши класса K). `pytest.ini` с маркерами `slow`,
+`integration`, `bench`, `gui`, `network`. `conftest.py` — офлайн по умолчанию.
+
+**Находка: тесты переписывали неприкосновенную базу.** `Store._ensure_schema`
+при каждом открытии делал `INSERT OR REPLACE INTO meta` + `commit()`; версия не
+менялась, но SQLite переписывал заголовок (2 байта). Лечение в движке: писать
+только при изменении. Покрыто `tests/test_store_readonly.py`.
+
+**Порог центральности = 10** (из графа фазы 0). Листовые: `lang.ru.link_verbs`,
+`engine.roles`. Центральные: `engine.relations` (37), `lang.ru.negation` (35),
+`engine.store` (35), `engine.router` (35).
+Уточнение: `lang.ru.frames_policy` по прямым импортам 1 тест,
+по транзитивным — 20 (через `teachers.amanda_writer`).
+
+Отчёт: `reports/PHASE1_TESTING_TIERS.md`. Дальше ждёт ответа Виктора по классу A
+(фаза 2 — чистка).
 
 ## Виртуальная среда
 `/home/tohter/LipidQwen/.venv/` (общая с родительским проектом).

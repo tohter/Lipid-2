@@ -269,10 +269,22 @@ class Store:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_entity_word_norm "
             "ON entity(word_norm)")
-        conn.execute(
-            "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-            ("schema_version", str(SCHEMA_VERSION)))
-        conn.commit()
+        # Версию схемы пишем ТОЛЬКО при изменении. `INSERT OR REPLACE` без
+        # проверки делает commit при каждом открытии: файл базы переписывается
+        # (ненужный счётчик изменений в заголовке SQLite), и хэш эталона
+        # `data/lipid_base.db` перестаёт совпадать — любой прогон тестов
+        # выглядит как порча неприкосновенного (задание 5, класс K).
+        row = conn.execute(
+            "SELECT value FROM meta WHERE key = ?",
+            ("schema_version",)).fetchone()
+        current = _json_value(row["value"], None) if row else None
+        if current != SCHEMA_VERSION:
+            conn.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+                ("schema_version", str(SCHEMA_VERSION)))
+            conn.commit()
+        elif conn.in_transaction:
+            conn.commit()
 
     def close(self):
         """Закрыть соединение."""

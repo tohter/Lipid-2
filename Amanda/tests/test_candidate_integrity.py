@@ -13,6 +13,7 @@ import re
 import sys
 import tempfile
 import unittest
+import pytest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,6 +25,8 @@ from engine.store import open_store_for_base  # noqa: E402
 from engine import router as route_module  # noqa: E402
 from teachers.amanda_writer import AmandaWriter, merge_learned  # noqa: E402
 from teachers.train_text import TextTeacher  # noqa: E402
+
+pytestmark = pytest.mark.slow
 
 _WORD_RE = re.compile(r"[А-Яа-яЁёA-Za-z-]+")
 _MORPH = pymorphy3.MorphAnalyzer()

@@ -8,10 +8,13 @@ import shutil
 import sys
 import tempfile
 import unittest
+import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from teachers.amanda_writer import AmandaWriter, merge_learned
 from teachers.train_text import TextTeacher
+
+pytestmark = pytest.mark.slow
 
 
 def _synapses(phrases):

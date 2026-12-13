@@ -22,9 +22,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import simulate
+import pytest
 from teachers.amanda_writer import AmandaWriter, merge_learned
 from teachers.train_text import TextTeacher
 from lang.ru.frames import is_link_verb, link_type
+
+pytestmark = pytest.mark.slow
 
 PLACEBO = (
     "Эффект плацебо возникает потому, что вера в лечение запускает реальные "

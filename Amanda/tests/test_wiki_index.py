@@ -17,6 +17,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import pytest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -27,6 +28,9 @@ import build_wiki_index as builder  # noqa: E402
 import wiki_dump  # noqa: E402
 
 SETTINGS = builder.config()
+
+
+pytestmark = pytest.mark.integration
 
 
 class TestMarkupCleaning(unittest.TestCase):

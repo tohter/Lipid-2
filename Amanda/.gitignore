@@ -22,3 +22,6 @@ data/pilot_climate_done.jsonl
 data/pilot_climate_reserve_done.jsonl
 data/pilot_climate_dev2_done.jsonl
 data/pilot_reserve2_done.jsonl
+
+# золотой снимок: эталон before.json (K); after.json генерируется в tempfile (задание 5)
+tests/golden/after.json

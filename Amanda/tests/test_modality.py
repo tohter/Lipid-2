@@ -18,6 +18,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -28,6 +29,8 @@ from engine.relations import (  # noqa: E402
 from lang.ru.frames import (  # noqa: E402
     detect_modality, has_comparison, is_hedged,
 )
+
+pytestmark = pytest.mark.slow
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = os.path.join(ROOT, "data", "lipid_base.json")

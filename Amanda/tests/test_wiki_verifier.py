@@ -20,6 +20,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -63,6 +64,9 @@ def add_article(connection, title, lead, world, categories, lemmas):
     for cat in categories:
         connection.execute(
             "INSERT INTO category VALUES (?,?)", (cat, title))
+
+
+pytestmark = pytest.mark.integration
 
 
 class WikiVerifierTestBase(unittest.TestCase):

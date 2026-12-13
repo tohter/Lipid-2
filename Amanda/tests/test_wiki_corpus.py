@@ -7,10 +7,13 @@
 import json
 import os
 import sys
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools import wiki_corpus as wc  # noqa: E402
+
+pytestmark = pytest.mark.integration
 
 
 WIKITEXT = """
