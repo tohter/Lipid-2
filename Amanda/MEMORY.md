@@ -38,7 +38,7 @@
   `tools/check_imports.py` (GUI-тесты без дисплея пропускаются).
 - **Сеть в тестах выключена** (`conftest.py`, вкл. `AMANDA_OFFLINE=0`).
 - RuWordNet в цикле не дёргать; тяжёлое — `timeout`/`nice`, не параллелить.
-- **`--with-bench`** — после правок `engine/store.py` и перед слиянием.
+- **`--with-bench`** — после правок `store.py` и перед слиянием.
 - **Конец фазы:** `check_k --check` → `check_imports` → `--tier full` →
   `audit_hardcode` → `TASK_LOG.md` → память → commit → стоп.
 
@@ -48,53 +48,57 @@
 
 **Классы при чистке:** **G** (`.pyc`, temp, журналы, песочницы, пилотные
 БД/корпуса) — удалять или в `.gitignore`; **A** (одноразовые инструменты,
-старые отчёты, задания, мёртвые модули) — в `archive/`, по таблице A1–A14
+старые отчёты, задания, мёртвые модули) — в `archive/`, таблица A1–A14
 (`reports/INVENTORY.md`); **K** (`data/lipid_base.*`, `Wiki/*` и индексы,
 `tests/golden/before.json`, `tests/heldout/*`, конфиги) — не трогать, хэши.
 
-**Фаза 0** (`138aa3b`): только чтение; 9,6 ГБ (K: индексы 9,5 ГБ + `Wiki/`
-6,4 ГБ), под git 5,3 МБ / 216 файлов; прогон 209 с. Ловушки:
-`New_Task/lirika.txt` читают 5 инструментов; `test_sleep_gold.py:33` fallback на
-`New_Task/Task3/sleep_gold.json`. НЕ мусор: `teacher_wiki_amanda` (динамический
-импорт `ui/presenter.py:245`), `wiki_verifier`. → `reports/INVENTORY.md`.
+**Фаза 0** (`138aa3b`): только чтение; 9,6 ГБ (K: индексы 9,5 ГБ), прогон
+209 с. Ловушки: `New_Task/lirika.txt` читают 5 инструментов. НЕ мусор:
+`teacher_wiki_amanda` (динамический импорт `ui/presenter.py:245`),
+`wiki_verifier`. → `reports/INVENTORY.md`.
 
 **Фаза 1** (`5d0b8e7`): прогон **209 → 67,5 с**, цикл **7,4 с**, smoke
-**9,2 с**. Новое: `pytest.ini` (маркеры), `run_tests.py`, `affected_tests.py`
-(граф импортов, центральность **10**), `check_imports.py`, `check_k.py`,
+**9,2 с**. Новое: `pytest.ini`, `run_tests.py`, `affected_tests.py` (граф
+импортов, центральность **10**), `check_imports.py`, `check_k.py`,
 `K_HASHES.txt`, `conftest.py` (офлайн). Находка: **тесты переписывали
 неприкосновенную базу** (`_ensure_schema` писала `meta` при каждом открытии) —
-лечение в движке, покрыто `tests/test_store_readonly.py`. Эквивалентность:
-588 → 609 имён, пропало 7 — все bench. → `reports/PHASE1_TESTING_TIERS.md`.
+лечение в движке, покрыто `test_store_readonly.py`. 588 → 609 имён, пропало 7 —
+все bench. → `reports/PHASE1_TESTING_TIERS.md`.
 
-**Фаза 2 — чистка** по таблице A1–A14 и поправкам Виктора (идёт).
+**Фаза 2** (`task5-phase2-cleanup`): G удалён (30 → 4,9 МБ), A в `archive/`
+(манифест и проверки — `archive/MANIFEST.md`), журнал 424 → 42 КБ.
+**Не закрыто:** A10 — K объявлен на весь `lang/ru`, перенос мёртвых ломает
+`test_check_k`; манифест подгонять не стал, откатил. Ждёт слова Виктора.
 
 ## Карта кода
-- `engine/store.py` — SQLite, источник правды; `teachers/amanda_writer.py` —
-  фасад; `teachers/train_text.py` — учитель (карточки, родитель, `_pass2`);
-  `teachers/syntax_uvod.py` — `subject_of`, `object_of`, `group_head` (в базу
-  идёт ГОЛОВА группы).
+- `engine/store.py` — SQLite, источник правды; `amanda_writer.py` — фасад;
+  `train_text.py` — учитель (карточки, родитель, `_pass2`); `syntax_uvod.py` —
+  `subject_of`, `object_of`, `group_head` (в базу идёт ГОЛОВА группы).
 - `lang/ru/frames.py` — рамки и маркеры (единый источник связок);
   `frames_policy.py`; `negation.py`.
 - `engine/router.py` — `apply(polarity=...)`, `independent_documents`,
   `direct_base_ready`; `simulate.py` — `ask()`; `ui/` — tkinter.
 - `tools/`: стражи (`check_imports`, `check_k`, `audit_hardcode`), уровни
   (`run_tests`, `affected_tests`), измерения (`frame_precision`,
-  `candidate_precision`, `run_sleep_gold`), пробы (`*_probe`).
+  `candidate_precision`, `run_sleep_gold`). Архив — `archive/MANIFEST.md`,
+  индекс отчётов — `reports/README.md`.
 
 ## Данные и конфиги
 - `data/lipid_base.json` / `.db` — база (449 сущностей, 49 синапсов).
-- `data/sleep_config.json` — пороги сна; `data/frames_policy.json` — рамки.
+- `data/sleep_config.json` — пороги сна; `frames_policy.json` — рамки.
 - `lang/ru/*` — языковые списки.
 - `tests/heldout/*.json` — эталоны; `K_HASHES.txt` — хэши K;
-  `tests/golden/before.json` — снимок (28 кейсов).
+  `tests/golden/before.json` — снимок.
 
 ## Эталонные числа (ветка `task5-cleanup`)
-- pytest **603 passed / 6 skipped / 7 deselected**, 67 с (`--tier full`);
-  golden — байт в байт (`before.json`, md5 `fa670887…`); хардкод **16**.
+- pytest **603 passed / 6 skipped / 7 deselected**, 70 с (`--tier full`);
+  golden — байт в байт (`before.json`, md5 `fa670887…`); хардкод **12**
+  (было 16; 4 ушли с `teachers/teacher1.py` в архив, записи в
+  `test_no_hardcode._ALLOWED` остались без объекта — не удаляю).
 - dev 110 рёбер: верных **26/39**, ошибочных убрано **32/59**, точность
   **0,491**; reserve2 (384 статьи): 1760 кандидатов, **promoted 0**.
 - held-out задания 2: 39 / 25 / 0; Хёрст precision = recall = 1,0.
-- Ветки `task3-*`, `task4-*`, `fiction-*` дают ДРУГИЕ числа — не смешивать.
+- Ветки `task3-*`, `task4-*`, `fiction-*` — ДРУГИЕ числа, не смешивать.
 
 ## Git
 - Сейчас: **`task5-cleanup`** (`5d0b8e7` — фаза 1). `main` на `bfda5fa`.
@@ -119,14 +123,11 @@
 1. **Точность по рамке** — доля верных рёбер среди рёбер рамки, минимум
    **8 голосов**; ребро с k рамками даёт каждой **1/k голоса**.
 2. **Отключить `rel_can_do`, `object_of`, `located_in`** до переработки
-   разбора: они дают код D, а разбор не различает падежи и управления.
-   Выключение — данными (`data/frames_policy.json`).
-3. **Составные понятия — с родителем-головой**, а не запись одной головы:
-   «головная боль» с головой «боль» (сейчас пишется «боль», и «что вызывает
-   боль» врёт). Нужна правка чтения и записи.
+   разбора (дают код D, падежи не различаются) — данными, `frames_policy.json`.
+3. **Составные понятия — с родителем-головой**, не записью одной головы
+   («головная боль» → голова «боль»); нужна правка чтения и записи.
 4. **`reserve2` — чистый тест**: только мерить, не тюнить.
-5. **Фаза 3 Задания 5** — ждёт разрешения Виктора; проверить секцию
-   `[pytest]` в `pytest.ini`.
+5. **Фаза 3 Задания 5** — ждёт разрешения Виктора.
 
 ## Инварианты
 1. Порог уверенности пар родитель–потомок — **0,9**, в конфиге, не в коде.
@@ -134,9 +135,9 @@
 3. **Глаголы в базу не идут**, только в карантин.
 4. **Движок не читает карантин** при ответах (`simulate`, `understand`,
    `question_verify`).
-5. **Отклонённое не стирается** — статус `rejected` (могильная запись).
-6. **Сон идемпотентен**, `--dry-run`, отчёт каждого запуска, только вручную.
-7. **`derived` не считается независимым подтверждением.**
+5. **Отклонённое не стирается** — статус `rejected`.
+6. **Сон идемпотентен**, `--dry-run`, отчёт, только вручную.
+7. **`derived` не независимое подтверждение.**
 
 ## Виртуальная среда
 `/home/tohter/LipidQwen/.venv/` (общая с родительским проектом):
