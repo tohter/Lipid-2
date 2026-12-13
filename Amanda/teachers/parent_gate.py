@@ -51,8 +51,11 @@ def _content_tokens(phrase: str):
             p = m.parse(w)[0]
         except Exception:
             continue
-        if p.tag.POS not in _SERVICE_POS:
-            out.append((w, p.tag.POS or "", p.normal_form.lower()))
+        # pymorphy отдаёт GrammarTag, а не строку: сравнение тега с чужим
+        # словом (напр. с "") поднимает ValueError. Падеж/ПОС держим строками.
+        pos = str(p.tag.POS) if p.tag.POS else ""
+        if pos not in _SERVICE_POS:
+            out.append((w, pos, p.normal_form.lower()))
     return out
 
 
@@ -90,7 +93,8 @@ def child_pos(word: str) -> str:
     if not m:
         return ""
     try:
-        return m.parse((word or "").strip().lower())[0].tag.POS or ""
+        p = m.parse((word or "").strip().lower())[0]
+        return str(p.tag.POS) if p.tag.POS else ""
     except Exception:
         return ""
 

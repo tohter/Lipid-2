@@ -30,7 +30,10 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 GOLD = ROOT / "tests" / "heldout" / "sleep_gold.json"
-GOLD_FALLBACK = ROOT / "New_Task" / "Task3" / "sleep_gold.json"
+# Запасной экземпляр был New_Task/Task3/sleep_gold.json — удалён в фазе 2
+# задания 5 как побайтный дубль GOLD (А12). Путь оставлен на случай,
+# если Виктор снова положит материал в docs/tasks/Task3/.
+GOLD_FALLBACK = ROOT / "docs" / "tasks" / "Task3" / "sleep_gold.json"
 
 
 def _gold_path():

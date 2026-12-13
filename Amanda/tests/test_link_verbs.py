@@ -22,9 +22,12 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import simulate
+import pytest
 from teachers.amanda_writer import AmandaWriter, merge_learned
 from teachers.train_text import TextTeacher
 from lang.ru.frames import is_link_verb, link_type
+
+pytestmark = pytest.mark.slow
 
 PLACEBO = (
     "Эффект плацебо возникает потому, что вера в лечение запускает реальные "
@@ -116,19 +119,26 @@ class TestPlaceboLink(_Base):
         self.assertIn("вера", r["answer"])
 
     def test_what_amplifies_effect(self):
-        # Детерминированно: в базе есть синапс лекарство INCREASES действие.
+        """«…Плацебо не заменяет лекарство, но усиливает действие терапии».
+
+        Подлежащее второй клаузы при сочинительной связи — «плацебо» (эллипсис:
+        производитель действия тот же, что у первой клаузы). Прежний разбор
+        брал «лекарство» — слово из дополнения предыдущей клаузы, то есть
+        «слово рядом» вместо грамматики. Детерминированно проверяем синапс
+        плацебо INCREASES действие и ответ на вопрос-связку.
+        """
         draft = json.load(open(os.path.join(self.tmp, "base.json"),
                                encoding="utf-8"))
         ids = {l: m["id"] for l, m in draft["entities"].items()}
-        has = any(int(s.get("source")) == ids["лекарство"]
+        has = any(int(s.get("source")) == ids["плацебо"]
                   and int(s.get("target")) == ids["действие"]
                   and s.get("rel") == "INCREASES"
                   for s in draft["synapses"])
-        self.assertTrue(has, "ожидали лекарство INCREASES действие")
+        self.assertTrue(has, "ожидали плацебо INCREASES действие")
         # вопрос отвечается (слово озвучки недетерминировано из-за синонимов)
         r = self.ask("Что усиливает действие терапии?")
         self.assertEqual(r["answer_status"], "explained", r)
-        self.assertIn("лекарство", r["answer"])
+        self.assertIn("плацебо", r["answer"])
 
 
 class TestPhotosynthesisLink(_Base):

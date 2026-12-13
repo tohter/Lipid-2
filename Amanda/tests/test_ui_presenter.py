@@ -8,12 +8,15 @@ import time
 import unittest
 
 import simulate
+import pytest
 
 from lang.ru import gui_text
 from ui.gui_report import ReportMixin
 from ui.presenter import (AnswerBridge, JobController, Journal,
                            TrainingEngine, discover_stories,
                            first_dropped_path, read_story, story_question)
+
+pytestmark = pytest.mark.gui
 
 
 class _Report(ReportMixin):

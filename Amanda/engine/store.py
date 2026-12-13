@@ -269,10 +269,22 @@ class Store:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_entity_word_norm "
             "ON entity(word_norm)")
-        conn.execute(
-            "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
-            ("schema_version", str(SCHEMA_VERSION)))
-        conn.commit()
+        # Версию схемы пишем ТОЛЬКО при изменении. `INSERT OR REPLACE` без
+        # проверки делает commit при каждом открытии: файл базы переписывается
+        # (ненужный счётчик изменений в заголовке SQLite), и хэш эталона
+        # `data/lipid_base.db` перестаёт совпадать — любой прогон тестов
+        # выглядит как порча неприкосновенного (задание 5, класс K).
+        row = conn.execute(
+            "SELECT value FROM meta WHERE key = ?",
+            ("schema_version",)).fetchone()
+        current = _json_value(row["value"], None) if row else None
+        if current != SCHEMA_VERSION:
+            conn.execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
+                ("schema_version", str(SCHEMA_VERSION)))
+            conn.commit()
+        elif conn.in_transaction:
+            conn.commit()
 
     def close(self):
         """Закрыть соединение."""
@@ -926,14 +938,30 @@ class Store:
         sources = list(_json_value(row["sources"], []) or [])
         if incoming:
             sources.append(incoming)
-        n_documents = len({s.get("document") for s in sources
-                           if s.get("document")})
+        # Независимость считается по паре (документ, предложение): копия
+        # одного предложения в другой статье — не второе свидетельство.
+        try:
+            from engine import router as _router
+            n_documents = _router.independent_documents(sources)
+        except Exception:  # noqa: BLE001
+            n_documents = len({s.get("document") for s in sources
+                               if s.get("document")})
         n_patterns = len({s.get("pattern") for s in sources
                           if s.get("pattern")})
         # `promoted`/`rejected` не откатываются назад карантином.
         status_out = (row["status"] if row["status"] in ("promoted", "rejected",
                                                           "figurative")
                       else status)
+        # Обратное: кандидат, отложенный из-за нехватки независимых
+        # документов, доходит до порога прямой записи — тогда в базу
+        # (правило в данных, `routing.direct_base_min_documents`).
+        if status_out == "quarantine" and row["status"] != "promoted":
+            try:
+                from engine import router as _router
+                if _router.direct_base_ready(sources):
+                    status_out = "promoted"
+            except Exception:  # noqa: BLE001 - правило не должно ронять запись
+                pass
         conn.execute(
             """UPDATE candidate_edge SET sources = ?, n_documents = ?,
                n_patterns = ?, trust = ?, status = ?, kind = ?,

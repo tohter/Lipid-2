@@ -68,7 +68,15 @@ def _rwn():
 
 @lru_cache(maxsize=512)
 def _synsets_of(lemma: str):
-    """Все уникальные синсеты слова из RuWordNet (без загрузки источника)."""
+    """Все уникальные синсеты слова из RuWordNet (без загрузки источника).
+
+    __Гиперонимы и имена синсетов берём ПАКЕТНО, одним SQL-запросом.__ Через
+    ORM (`s.hypernyms`, `s.senses`) каждый синсет тянет отдельный ленивый
+    запрос — на документ их сотни, и 85% времени уходило именно на это.
+    Результат тот же: те же пары из той же таблицы, только без ORM-обвязки.
+    Без кэша главное здесь не скорость SQL, а отсутствие ленивых загрузок.
+    __Если прямой SQL недоступен — молча откатываемся на ORM.__
+    """
     wn = _rwn()
     if wn is None:
         return []
@@ -76,15 +84,67 @@ def _synsets_of(lemma: str):
         senses = wn.get_senses(lemma.strip().lower())
     except Exception:
         return []
-    synsets = []
+
+    uniq = []
     for sense in senses:
         s = sense.synset
-        if s and all(s.id != x.get("id") for x in synsets):
-            synsets.append({"id": s.id, "title": s.title,
-                            "definition": (s.definition or "").strip(),
-                            "senses": [x.name for x in s.senses],
-                            "hypernyms": [h.title for h in s.hypernyms]})
-    return synsets
+        if s and all(s.id != x["id"] for x in uniq):
+            uniq.append({"id": s.id, "title": s.title,
+                         "definition": (s.definition or "").strip()})
+    if not uniq:
+        return []
+
+    ids = [u["id"] for u in uniq]
+    bulk = _bulk_synset_info(wn, ids)
+    if bulk is None:
+        # откат на ORM: тот же результат, только медленнее
+        for sense in senses:
+            s = sense.synset
+            for u in uniq:
+                if u["id"] == s.id:
+                    u["senses"] = [x.name for x in s.senses]
+                    u["hypernyms"] = [h.title for h in s.hypernyms]
+                    break
+        return [u for u in uniq if "senses" in u]
+
+    out = []
+    for u in uniq:
+        names, hypers = bulk.get(u["id"], ([], []))
+        out.append({"id": u["id"], "title": u["title"],
+                    "definition": u["definition"],
+                    "senses": names, "hypernyms": hypers})
+    return out
+
+
+def _bulk_synset_info(wn, ids):
+    """Имена и гиперонимы для набора синсетов — двумя пакетными запросами.
+
+    Возвращает `{id: ([имена], [гиперонимы])}` или None, если не вышло.
+    Порядок имён — по id sense (как `order_by=Sense.id` в ORM), чтобы
+    результат был тот же, что у ORM.
+    """
+    try:
+        from sqlalchemy import text
+        session = wn.session
+        q_names = text(
+            "select sense.synset_id, sense.name from sense "
+            "where sense.synset_id in :ids order by sense.synset_id, sense.id"
+        ).bindparams(__import__("sqlalchemy").bindparam("ids", expanding=True))
+        q_hypers = text(
+            "select r.hyponym_id, s.title from hypernym_relation r "
+            "join synset s on s.id = r.hypernym_id "
+            "where r.hyponym_id in :ids"
+        ).bindparams(__import__("sqlalchemy").bindparam("ids", expanding=True))
+        info = {i: [[], []] for i in ids}
+        for sid, name in session.execute(q_names, {"ids": ids}):
+            if sid in info and name is not None:
+                info[sid][0].append(name)
+        for sid, title in session.execute(q_hypers, {"ids": ids}):
+            if sid in info and title is not None:
+                info[sid][1].append(title)
+        return {k: (v[0], v[1]) for k, v in info.items()}
+    except Exception:
+        return None
 
 
 _STOP = {"и", "или", "а", "но", "да", "же", "ли", "не", "ни",

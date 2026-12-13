@@ -40,6 +40,17 @@ from engine.store import (
     Store, open_store_for_base, save_json_file, sync_json,
 )
 from engine import router as route_module
+def _sentence_hash(text: str) -> str:
+    """SHA-1 нормализованного предложения (регистр, пробелы, ё)."""
+    import hashlib
+    import re
+    norm = (text or "").lower().replace("ё", "е")
+    norm = re.sub(r"\s+", " ", norm).strip()
+    return hashlib.sha1(norm.encode("utf-8")).hexdigest() if norm else ""
+
+
+from lang.ru import frames_policy
+from lang.ru import negation
 
 # Корни путей относительно этого файла: teachers/../data/
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -317,6 +328,13 @@ class AmandaWriter:
         labels = getattr(self, "cur_labels", None) or {}
         try:
             store = self.store
+            # Решение Виктора (фаза 4.7): рамка, чья точность ниже порога на
+            # размеченных выборках, не пишет НИЧЕГО — ни в базу, ни в карантин,
+            # пока её не исправят. Политика лежит в данных (frames_policy.json),
+            # код лишь спрашивает.
+            if not frames_policy.is_enabled(getattr(self, "cur_pattern",
+                                                   "synapse")):
+                return
             names = {
                 "child": getattr(self, "cur_child_word", "") or str(source),
                 "parent": getattr(self, "cur_parent_word", "") or str(target),
@@ -329,6 +347,14 @@ class AmandaWriter:
                 confidence=float(getattr(self, "cur_confidence", 0.5)),
                 document=getattr(self, "cur_document", ""),
                 sentence=getattr(self, "cur_sentence", ""),
+                # Хэш предложения: по нему проверяется независимость
+                # свидетельств (копия в другой статье — не второй документ).
+                sentence_hash=_sentence_hash(getattr(self, "cur_sentence",
+                                                    "") or ""),
+                # Отрицание в клаузе: «не», «без», «ни», «никогда»,
+                # «отсутствует» → полярность −1 (lang/ru/negation.py).
+                polarity=negation.polarity(getattr(self, "cur_sentence",
+                                                  "") or ""),
                 modality=modality)
         except Exception:  # noqa: BLE001 - карантин не должен ронять обучение
             pass

@@ -103,20 +103,36 @@ def extract_string_literals(filepath: Path) -> List[Tuple[int, str]]:
 
 
 def extract_numeric_ids(filepath: Path) -> List[Tuple[int, int]]:
-    """Извлечь числовые литералы, похожие на ID сущностей."""
+    """Извлечь числовые литералы, похожие на ID сущностей.
+
+    Числа в диапазоне ID (1000–99999) — кандидаты. Но не всякое такое число
+    есть ID: размеры кэшей (`maxsize=8192` у `lru_cache`) — это объём памяти,
+    а не идентификатор сущности. Такие числа пропускаем.
+    """
     try:
-        with open(filepath, encoding="utf-8") as f:
-            source = f.read()
+        with open(filepath, encoding="utf-8") as fh:
+            source = fh.read()
         tree = ast.parse(source)
     except Exception:
         return []
-    
+
     ids = []
     for node in ast.walk(tree):
-        if isinstance(node, ast.Constant) and isinstance(node.value, int):
-            # Ищем числа в диапазоне ID сущностей (1000-9999 обычно)
-            if 1000 <= node.value <= 99999:
-                ids.append((node.lineno, node.value))
+        if not (isinstance(node, ast.Constant) and isinstance(node.value, int)):
+            continue
+        # Ищем числа в диапазоне ID сущностей (1000-9999 обычно)
+        if not (1000 <= node.value <= 99999):
+            continue
+        ids.append((node.lineno, node.value))
+
+    # Размеры кэшей в аргументах — не ID: гасим позиции `maxsize=`.
+    skip = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.keyword) and node.arg == "maxsize":
+            if isinstance(node.value, ast.Constant):
+                skip.add((node.value.lineno, node.value.value))
+    if skip:
+        ids = [p for p in ids if p not in skip]
     return ids
 
 
@@ -163,7 +179,6 @@ def audit_directory(dirpath: Path, verbose: bool = False) -> Tuple[List[str], Li
         return all_strings, all_numbers
     
     for pyfile in dirpath.rglob("*.py"):
-        # Пропускаем __pycache__
         if "__pycache__" in str(pyfile):
             continue
         s, n = audit_file(pyfile, verbose)

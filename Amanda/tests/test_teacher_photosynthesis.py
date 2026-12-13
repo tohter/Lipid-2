@@ -14,11 +14,14 @@ import os
 import sys
 import tempfile
 import unittest
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from teachers.amanda_writer import AmandaWriter
 from teachers.train_text import TextTeacher
+
+pytestmark = pytest.mark.slow
 
 # Абзац — короткое учебное описание фотосинтеза.
 ABZAC = (

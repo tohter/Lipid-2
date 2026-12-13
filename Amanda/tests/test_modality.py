@@ -18,6 +18,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -28,6 +29,8 @@ from engine.relations import (  # noqa: E402
 from lang.ru.frames import (  # noqa: E402
     detect_modality, has_comparison, is_hedged,
 )
+
+pytestmark = pytest.mark.slow
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BASE = os.path.join(ROOT, "data", "lipid_base.json")
@@ -195,7 +198,11 @@ class TestModalityInBase(_TrainCase):
         self.assertTrue(got, "модальный текст не дал причинной связи")
         mods = {(a, c): m for a, _r, c, m in got}
         self.assertEqual(mods.get(("музыка", "мурашки")), "may")
-        self.assertEqual(mods.get(("музыка", "боль")), "probably_not")
+        # Фаза 4.7: аргумент — ПОЛНАЯ именная группа, поэтому цель не «боль»,
+        # а «головной боль» (голова + согласованное определение). Ищем по голове.
+        probably = [m for (a, c), m in mods.items()
+                    if a == "музыка" and "боль" in (c or "")]
+        self.assertEqual(probably, ["probably_not"])
 
     def test_hedge_gives_nothing(self):
         # «будто» — образ, знания нет: ни одного причинного ребра.

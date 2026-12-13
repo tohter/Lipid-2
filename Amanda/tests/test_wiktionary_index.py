@@ -9,10 +9,14 @@
 import os
 import sys
 import unittest
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from tools.build_wiktionary_index import extract_definition  # noqa: E402
+
+
+pytestmark = pytest.mark.integration
 
 
 class ExtractDefinitionTest(unittest.TestCase):

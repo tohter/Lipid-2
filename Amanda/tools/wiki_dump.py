@@ -131,12 +131,17 @@ def unescape(value: str) -> str:
 
 
 def articles(path: str, start: Optional[int] = None,
-             limit: Optional[int] = None) -> Iterator[Tuple[str, str]]:
+             limit: Optional[int] = None,
+             continuous: bool = False) -> Iterator[Tuple[str, str]]:
     """Поток статей дампа: `(заголовок, вики-текст)`.
 
     `start` — смещение в несжатом потоке (из индекса), `limit` — сколько
     статей отдать, прежде чем остановиться. Оба нужны, чтобы читать дамп
     партиями и продолжать с места остановки.
+
+    `continuous=True` — при `start` не останавливаться на конце первого
+    блока multistream, а идти дальше по всем блокам. По умолчанию False,
+    чтобы прежнее поведение (один кусок от смещения) не менялось.
     """
     raw = open(path, "rb")
     try:
@@ -144,8 +149,8 @@ def articles(path: str, start: Optional[int] = None,
             if start:
                 raw.seek(0)
                 decompressor = bz2.BZ2Decompressor()
-                stream: Iterable[bytes] = _decompress_from(raw, decompressor,
-                                                           start)
+                stream: Iterable[bytes] = _decompress_from(
+                    raw, decompressor, start, continuous=continuous)
             else:
                 stream = bz2.BZ2File(raw)
         else:
@@ -174,23 +179,46 @@ def articles(path: str, start: Optional[int] = None,
 
 
 def _decompress_from(raw, decompressor: bz2.BZ2Decompressor,
-                     start: int) -> Iterator[bytes]:
-    """Начать чтение сжатого потока со смещения `start` в НЕСЖАТЫХ байтах.
+                     start: int, continuous: bool = False) -> Iterator[bytes]:
+    """Начать чтение сжатого потока со смещения `start` в СЖАТЫХ байтах.
 
-    Так работает multistream: смещение из индекса указывает, где в
-    РАСПАКОВАННОМ потоке начинается новый кусок, и там же стоит граница
-    сжатого блока — поэтому можно перепрыгнуть и продолжить.
+    В multistream-индексе смещение указывает на байт в сжатом файле, с
+    которого начинается отдельный сжатый блок — поэтому можно перепрыгнуть и
+    продолжить, не распаковывая всё до него.
     """
     raw.seek(start)
+    pending = b""
+    carry = b""
     while True:
-        chunk = raw.read(1 << 20)
+        chunk = pending or raw.read(1 << 20)
+        pending = b""
         if not chunk:
+            if carry:
+                yield carry
             return
         try:
             out = decompressor.decompress(chunk)
         except OSError:
+            if carry:
+                yield carry
             return
         if out:
-            yield out
+            # `page_blocks` ожидает поток СТРОК (как `bz2.BZ2File`), а
+            # чанк может содержать много строк сразу. Дробим по `\n`,
+            # держа недописанный хвост до следующего чанка.
+            out = carry + out
+            lines = out.split(b"\n")
+            carry = lines.pop()
+            for part in lines:
+                yield part + b"\n"
         if decompressor.eof:
-            return
+            # multistream: после конца блока сразу начинается следующий
+            # сжатый блок. Хвост текущего чанка (`unused_data`) — уже
+            # начало следующего блока, его НЕЛЬЗЯ терять: заводим новый
+            # декомпрессор и скармливаем ему этот хвост.
+            if not continuous:
+                if carry:
+                    yield carry
+                return
+            pending = decompressor.unused_data
+            decompressor = bz2.BZ2Decompressor()
