@@ -42,7 +42,7 @@
   (`--save` — по слову Виктора). Перед/после переноса файлов —
   `tools/check_imports.py` (GUI-тесты без дисплея пропускаются).
 - **Сеть в тестах выключена** (`conftest.py`, вкл. `AMANDA_OFFLINE=0`).
-- RuWordNet в цикле не дёргать; тяжёлое — `timeout`/`nice`, не параллелить.
+- RuWordNet в цикле не дёргать; тяжёлое — `timeout`/`nice`, без параллели.
 - **`--with-bench`** — после правок `store.py` и перед слиянием.
 - **Конец фазы:** `check_k --check` → `check_imports` → `--tier full` →
   `audit_hardcode` → `TASK_LOG.md` → память → commit → стоп.
@@ -56,17 +56,22 @@
 `task5-cleanup` → `task5-phase2-cleanup`; остановка после каждой фазы.
 
 **Фазы 0–1** (`138aa3b`, `5d0b8e7`): инвентаризация; уровни тестирования.
-Прогон **209 → 70 с**, цикл **7,4 с**, smoke **9 с**. Новое: `pytest.ini`,
+Прогон **209 → 67 с**, цикл **7,4 с**, smoke **9 с**. Новое: `pytest.ini`,
 `run_tests.py`, `affected_tests.py` (граф импортов, центральность 10),
 `check_imports.py`, `check_k.py`, `K_HASHES.txt`, `conftest.py` (офлайн).
 Находка: **тесты переписывали неприкосновенную базу** (`_ensure_schema` писала
-`meta` при каждом открытии) — лечение в движке, покрыто `test_store_readonly.py`.
+`meta` при каждом открытии) — лечение в движке, `test_store_readonly.py`.
 
-**Фаза 2** (`task5-phase2-cleanup`): чистка. Размер без `.git`/`Wiki`/баз
-**30 МБ → 4,5 МБ**, файлов под git 231 → 209, журнал **424 → 42 КБ**.
-Удалено: 7 мёртвых `lang/*` модулей, старые отчёты, задания 2–4, выборки,
-одноразовые пробы и инструменты, пилотные БД и корпуса, `.pyc`.
+**Фаза 2** (`f226913`, `1b8e754`): чистка. Размер без `.git`/`Wiki`/баз
+**5,5 → 3,6 МБ** (с пилотными БД, корпусами и `.pyc` было 30 МБ), файлов на
+диске 218 → 182, память 42 000 → 11 245 Б, журнал **420 → 44 КБ**. Мёртвое
+удалено (правило 11), не в архив: 7 модулей `lang/*`, старые отчёты, задания
+2–4, выборки, пробы, одноразовые `tools/`, пилотные БД и корпуса, `.pyc`.
 Осталось: `reports/` (3 документа), `docs/tasks/Task5/`, `New_Task/lirika.txt`.
+
+**Фаза 4**: `reports/CLEANUP_REPORT.md` (итог 0–2 цифрами). **Задание 5
+закрыто**; фаза 3 (ускорение учителя) не начиналась — по слову.
+Тег возврата — **`pre-task5`** (`138aa3b`, до чистки).
 
 ## Карта кода
 - `engine/store.py` — SQLite, источник правды; `amanda_writer.py` — фасад;
@@ -74,8 +79,8 @@
   `subject_of`, `object_of`, `group_head` (в базу идёт ГОЛОВА группы).
 - `lang/ru/frames.py` — рамки и маркеры (единый источник связок);
   `frames_policy.py`; `negation.py`.
-- `engine/router.py` — `apply(polarity=...)`, `independent_documents`,
-  `direct_base_ready`; `simulate.py` — `ask()`; `ui/` — tkinter.
+- `engine/router.py` — `apply(polarity=...)`, `direct_base_ready`;
+  `simulate.py` — `ask()`; `ui/` — tkinter.
 - `tools/`: стражи (`check_imports`, `check_k`, `audit_hardcode`), уровни
   (`run_tests`, `affected_tests`), измерения (`frame_precision`,
   `candidate_precision`, `run_sleep_gold`).
@@ -84,14 +89,12 @@
 - `data/lipid_base.json` / `.db` — база (449 сущностей, 49 синапсов).
 - `data/sleep_config.json` — пороги сна; `frames_policy.json` — рамки.
 - `lang/ru/*` — языковые списки.
-- `tests/heldout/*.json` — эталоны; `K_HASHES.txt` — хэши K;
-  `tests/golden/before.json` — снимок.
+- `tests/heldout/*.json` — эталоны; `K_HASHES.txt` — хэши K.
 
 ## Эталонные числа (ветка `task5-cleanup`)
-- pytest **603 passed / 6 skipped / 7 deselected**, 70 с (`--tier full`);
-  golden — байт в байт (`before.json`, md5 `fa670887…`); хардкод **12**
-  (было 16; 4 ушли с `teachers/teacher1.py` в архив, записи в
-  `test_no_hardcode._ALLOWED` остались без объекта — не удаляю).
+- pytest **603 passed / 6 skipped / 7 deselected**, 139 с (`--tier full`;
+  было 67 с — удалён `data/corpus/`, вернуть: `tools/wiki_corpus.py`);
+  golden — байт в байт (md5 `fa670887…`); хардкод **12** (было 16).
 - dev 110 рёбер: верных **26/39**, ошибочных убрано **32/59**, точность
   **0,491**; reserve2 (384 статьи): 1760 кандидатов, **promoted 0**.
 - held-out задания 2: 39 / 25 / 0; Хёрст precision = recall = 1,0.
@@ -109,11 +112,7 @@
 2. Принять/отклонить 10 сомнительных пар в базе и 15 в кандидатах.
 3. Slovnet и Natasha Names — подключать или нет.
 4. 6 спорных позиций разметки (`disputed` в `labels_gold.json`).
-5. ~~Дамп даёт 0 свидетельств~~ — **решено:** дамп как корпус, правило 1
-   не ослаблять.
-
-Закрыто (→ `docs/history/`): `sleep_gold.json`; `Wiki` на `/mnt/nvme/wikidump`,
-индексы; сон → база в фазе 4; решения (а)–(г) — фаза 4.5.
+5. **Решено:** дамп как корпус, правило 1 не ослаблять.
 
 ## Очередь после Задания 5
 Решения Виктора по Заданию 4:
