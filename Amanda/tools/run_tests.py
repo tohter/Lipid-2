@@ -48,7 +48,7 @@ _SMOKE_FILES = [
     "tests/test_contract.py",
     "tests/test_engine_neutral.py",
 ]
-_SMOKE_EXCLUDE = "-m not (slow or integration or bench or gui or network)"
+_SMOKE_EXCLUDE = "not (slow or integration or bench or gui or network)"
 
 
 def _run(cmd: list[str], env: dict | None = None) -> tuple[int, float]:
@@ -80,7 +80,7 @@ def smoke() -> int:
         return code
     # 2) базовые тесты
     files = [f for f in _SMOKE_FILES if os.path.exists(os.path.join(ROOT, f))]
-    code, dt = _run(_pytest_args(None, files), env=env)
+    code, dt = _run(_pytest_args(_SMOKE_EXCLUDE, files), env=env)
     total += dt
     print(f"\nsmoke: {dt:.1f} с (всего с проверкой импортов {total:.1f} с)")
     return code
@@ -119,14 +119,18 @@ def affected(base: str, files: list[str] | None = None) -> int:
         print("\naffected: подходящих тестов нет (правка вне графа)")
         return 0
     print()
-    code, dt = _run(_pytest_args(None, tests), env=env)
+    # `gui` не гоняем ни в одном тире: `affected` тянет test_ui_window
+    # напрямую по имени файла, маркер его не отсекает.
+    code, dt = _run(_pytest_args("not gui", tests), env=env)
     print(f"\naffected: {dt:.1f} с, файлов {len(tests)}")
     return code
 
 
 def full(with_bench: bool) -> int:
     env = dict(os.environ, AMANDA_OFFLINE="1")
-    markers = None if with_bench else "not bench"
+    # `gui` — живые окна tkinter. По умолчанию НЕ гоняем: они выскакивают
+    # поверх работы Виктора. Включаются только явным `-m gui`.
+    markers = "not gui" if with_bench else "not bench and not gui"
     code, dt = _run(_pytest_args(markers, None), env=env)
     print(f"\nfull: {dt:.1f} с" + (" (с bench)" if with_bench else " (без bench)"))
     return code
