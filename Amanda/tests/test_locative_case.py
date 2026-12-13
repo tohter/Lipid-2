@@ -41,22 +41,31 @@ def _links(phrases):
 class DirectionVsPlaceTest(unittest.TestCase):
     CONTROL = "почва содержит минеральные частицы."
 
+    # Фаза 4.7: аргумент связи — ПОЛНАЯ именная группа (голова +
+    # согласованные определения), поэтому «почва содержит минеральные частицы»
+    # даёт «почва HAS_PART минеральный частица». Проверяем наличие связи по
+    # ГОЛОВЕ группы, а не по усечённой лемме.
+    @staticmethod
+    def _has_part(links, subj="почва", head="частица"):
+        return any(rel == "HAS_PART" and src == subj and head in (dst or "")
+                   for src, rel, dst in links)
+
     def test_direction_does_not_make_part(self):
         """«входила в паз» — направление, HAS_PART быть не должно."""
         links = _links(["заготовка входила в паз.", self.CONTROL])
-        self.assertIn(("почва", "HAS_PART", "частица"), links)  # обучение идёт
+        self.assertTrue(self._has_part(links))  # обучение идёт
         self.assertNotIn(("заготовка", "HAS_PART", "паз"), links)
 
     def test_direction_with_adjective_does_not_make_part(self):
         """Прилагательное между предлогом и существительным не мешает."""
         links = _links(["заготовка входила в дубовый паз.", self.CONTROL])
-        self.assertIn(("почва", "HAS_PART", "частица"), links)
+        self.assertTrue(self._has_part(links))
         self.assertNotIn(("заготовка", "HAS_PART", "паз"), links)
 
     def test_direction_homonym_nomn_accs(self):
         """«в ядро» — омонимия им./вин.; предлог делает форму направлением."""
         links = _links(["заготовка входила в ядро.", self.CONTROL])
-        self.assertIn(("почва", "HAS_PART", "частица"), links)
+        self.assertTrue(self._has_part(links))
         self.assertNotIn(("заготовка", "HAS_PART", "ядро"), links)
 
     def test_enum_subject_direction_does_not_make_part(self):
@@ -67,7 +76,7 @@ class DirectionVsPlaceTest(unittest.TestCase):
             "входила в паз либо слишком туго, либо с заметным зазором.",
             self.CONTROL,
         ])
-        self.assertIn(("почва", "HAS_PART", "частица"), links)
+        self.assertTrue(self._has_part(links))
         self.assertFalse(
             [x for x in links if x[1] == "HAS_PART" and x[2] == "паз"],
             f"направление выучено как часть: {links}")
@@ -75,7 +84,7 @@ class DirectionVsPlaceTest(unittest.TestCase):
     def test_direct_object_still_makes_part(self):
         """«содержит Y» (прямой объект, без предлога) — HAS_PART остаётся."""
         links = _links([self.CONTROL])
-        self.assertIn(("почва", "HAS_PART", "частица"), links)
+        self.assertTrue(self._has_part(links))
 
     def test_place_still_located_in(self):
         """«хранится в ядре» (предложный) — LOCATED_IN остаётся."""

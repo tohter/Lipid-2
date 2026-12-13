@@ -926,8 +926,14 @@ class Store:
         sources = list(_json_value(row["sources"], []) or [])
         if incoming:
             sources.append(incoming)
-        n_documents = len({s.get("document") for s in sources
-                           if s.get("document")})
+        # Независимость считается по паре (документ, предложение): копия
+        # одного предложения в другой статье — не второе свидетельство.
+        try:
+            from engine import router as _router
+            n_documents = _router.independent_documents(sources)
+        except Exception:  # noqa: BLE001
+            n_documents = len({s.get("document") for s in sources
+                               if s.get("document")})
         n_patterns = len({s.get("pattern") for s in sources
                           if s.get("pattern")})
         # `promoted`/`rejected` не откатываются назад карантином.

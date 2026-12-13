@@ -380,6 +380,13 @@ def collect_metrics(store, done: Dict[str, List[Dict]],
     }
 
 
+def _edge_key(edge) -> tuple:
+    """Ключ ребра для дедупликации выборки: понятие, отношение, понятие."""
+    return (str(edge.get("child") or "").lower(),
+            str(edge.get("rel") or "").lower(),
+            str(edge.get("parent") or "").lower())
+
+
 def write_sample(store, path: str, promoted_limit: int = 50,
                  other_limit: int = 30, seed: int = 20260710) -> int:
     """Выборка связей для разметки Виктором: до 50 повышенных + 30 прочих.
@@ -395,15 +402,26 @@ def write_sample(store, path: str, promoted_limit: int = 50,
     rnd = random.Random(seed)
     rnd.shuffle(promoted)
     if promoted:
-        top = [(e, "promoted") for e in promoted[:promoted_limit]]
+        # Решение Виктора: для критерия 0,95 в выборку идут ВСЕ повышенные
+        # связи, а не случайные 50 — их мало, и решать надо по всем.
+        top = [(e, "promoted") for e in promoted]
     else:
         strongest = sorted(edges, key=lambda e: -(int(e.get("n_documents")
                                                       or 0)))
         top = [(e, "strongest") for e in strongest[:promoted_limit]]
-    others = [e for e in edges if e.get("status") in ("held", "quarantine",
-                                                      "figurative", "rejected")]
+    # ВАЖНО: группы не должны пересекаться. Одно ребро — одна строка выборки,
+    # иначе Виктор размечает дубли и «уникальных» строк оказывается меньше,
+    # чем строк в файле (так и вышло: 110 строк = 79 рёбер + 31 дубль).
+    picked = list(top)
+    taken = {_edge_key(e) for e, _ in picked}
+    others = [e for e in edges
+              if e.get("status") in ("held", "quarantine", "figurative",
+                                     "rejected")
+              and _edge_key(e) not in taken]
     rnd.shuffle(others)
-    picked = top + [(e, "other") for e in others[:other_limit]]
+    tail = others[:other_limit]
+    picked += [(e, "other") for e in tail]
+    taken |= {_edge_key(e) for e in tail}
     # Отдельная группа — "сильнейшие с осмысленными аргументами"
     # (оба — существительные), чтобы Виктор видел не только мусор в топе.
     try:
@@ -417,27 +435,40 @@ def write_sample(store, path: str, promoted_limit: int = 50,
                 return False
 
         noun = [e for e in edges
-                if _is_noun(e.get("child") or "")
+                if _edge_key(e) not in taken
+                and _is_noun(e.get("child") or "")
                 and _is_noun(e.get("parent") or "")]
         noun.sort(key=lambda e: -(int(e.get("n_documents") or 0)))
-        picked += [(e, "strongest_noun") for e in noun[:other_limit]]
+        tail_noun = noun[:other_limit]
+        picked += [(e, "strongest_noun") for e in tail_noun]
+        taken |= {_edge_key(e) for e in tail_noun}
     except Exception:  # noqa: BLE001 - без морфологии просто без группы
         pass
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
+        # `frame` — идентификатор рамки разбора (тот, что пишется в улику как
+        # `pattern`): без него нельзя считать точность ПО РАМКАМ и отключать
+        # плохие рамки. `frames` — все рамки ребра через «|».
         writer.writerow(["n", "group", "child", "rel", "parent", "polarity",
                          "status", "trust", "documents", "patterns",
-                         "source_type", "sentence", "verdict", "reason_code"])
+                         "source_type", "frame", "frames", "sentence",
+                         "verdict", "reason_code"])
         for i, (edge, group) in enumerate(picked, 1):
             sources = edge.get("sources") or []
             src = sources[0] if sources else {}
+            frames = []
+            for s in sources:
+                f = (s or {}).get("pattern") or ""
+                if f and f not in frames:
+                    frames.append(f)
             writer.writerow([
                 i, group, edge.get("child"), edge.get("rel"),
                 edge.get("parent"), edge.get("polarity"),
                 edge.get("status"), round(float(edge.get("trust") or 0), 3),
                 edge.get("n_documents"), edge.get("n_patterns"),
-                src.get("source_type", ""), (src.get("sentence") or "")[:200],
+                src.get("source_type", ""), frames[0] if frames else "",
+                "|".join(frames), (src.get("sentence") or "")[:200],
                 "", ""])
     return len(picked)
 

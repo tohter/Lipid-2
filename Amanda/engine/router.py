@@ -128,6 +128,46 @@ def route(labels: Optional[Dict], source_type: str = "web",
     return QUARANTINE
 
 
+def _sentence_key(source: Dict) -> str:
+    """Ключ предложения для проверки независимости свидетельств.
+
+    Берём хэш предложения, а если его нет — нормализованный текст. Это нужно,
+    чтобы копия ОДНОГО предложения в разных статьях не сошла за два
+    независимых документа (решение Виктора, фаза 4.7).
+    """
+    import hashlib
+    import re
+    digest = (source.get("sentence_hash") or "").strip()
+    if digest:
+        return "h:" + digest
+    text = (source.get("sentence") or "").lower()
+    text = re.sub(r"\s+", " ", text).strip()
+    if not text:
+        return ""
+    return "t:" + hashlib.sha1(text.encode("utf-8")).hexdigest()
+
+
+def independent_documents(sources: List[Dict]) -> int:
+    """Число НЕЗАВИСИМЫХ свидетельств связи.
+
+    Независимость = уникальное ПРЕДЛОЖЕНИЕ (хэш предложения, а при его
+    отсутствии — нормализованный текст). Одно и то же предложение,
+    повторённое в двух статьях (перенос, вставка, копия), — ОДНО
+    свидетельство, а не два: изложение у него одно. Если предложения нет
+    вовсе, остаётся имя документа — считать его независимым иначе нечем.
+    """
+    seen = set()
+    for source in sources or []:
+        sentence = _sentence_key(source)
+        if sentence:
+            seen.add(sentence)
+            continue
+        document = (source.get("document") or "").strip().lower()
+        if document:
+            seen.add("d:" + document)
+    return len(seen)
+
+
 def direct_base_ready(sources: List[Dict], config: Optional[Dict] = None) -> bool:
     """Пора ли кандидату в базу по правилу прямой записи, судя по уликам.
 
@@ -143,8 +183,7 @@ def direct_base_ready(sources: List[Dict], config: Optional[Dict] = None) -> boo
     threshold = float(rules.get("direct_base_trust", 1.1))
     min_docs = int(rules.get("direct_base_min_documents", 1) or 1)
     sources = list(sources or [])
-    docs = {s.get("document") for s in sources if s.get("document")}
-    if len(docs) < min_docs:
+    if independent_documents(sources) < min_docs:
         return False
     for s in sources:
         if (s.get("source_type") in trusted_types
@@ -158,7 +197,7 @@ def apply(store, child: str, rel: str, parent: str,
           pattern: str = "", confidence: float = 0.0,
           document: str = "", sentence: str = "",
           sentence_hash: str = "", extractor_version: str = "3",
-          polarity: int = 1, world: str = "real",
+          polarity: Optional[int] = None, world: str = "real",
           modality: str = "must",
           conditions: Optional[List] = None,
           config: Optional[Dict] = None,
@@ -170,6 +209,12 @@ def apply(store, child: str, rel: str, parent: str,
     `stats` — счётчик решений, если передан, пополняется.
     """
     labels = dict(labels or {})
+    # Отрицание: если полярность не задана явно, она выделяется ИЗ ПРЕДЛОЖЕНИЯ
+    # («не», «без», «ни», «никогда», «отсутствует») — по общему языковому
+    # правилу lang/ru/negation.py. Одна точка правды для всех вызывающих.
+    if polarity is None:
+        from lang.ru import negation as _negation
+        polarity = _negation.polarity(sentence or "")
     where = route(labels, source_type=source_type, pattern=pattern,
                   confidence=confidence, config=config,
                   n_documents=n_documents)

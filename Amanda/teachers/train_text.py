@@ -37,6 +37,7 @@ from . import parent_gate
 from lang.ru import frames as link_verbs
 from lang.ru import meta_words
 from lang.ru import service_words
+from . import syntax_uvod
 from engine import labels as label_module
 from engine import router as route_module
 from lang.ru import hearst
@@ -934,6 +935,20 @@ class TextTeacher:
                     and toks[j]["lemma"] in link_verbs.DIRECTION_PREPS)
         return link_verbs.is_direction_phrase(toks[j]["lemma"], cases)
 
+    #: УЗКИЙ НАБОР РАМОК с минимальным синтаксисом (решение Виктора, 4.7):
+    #: подлежащее по ИМ. падежу своей клаузы, дополнение по управлению
+    #: глагола (падеж + предлог), полная именная группа с зависимым
+    #: родительным. Глагол -> (падеж, обязательные предлоги).
+    _SYNTAX_FRAMES = {
+        "состоять": ("gent", ("из",)),            # «X состоит из Y» → HAS_PART
+        "содержать": ("accs", None),              # «X содержит Y»    → HAS_PART
+        "включать": ("accs", None),               # «X включает Y»    → HAS_PART
+        "вызывать": ("accs", None),               # причинная
+        "приводить": ("datv", ("к", "ко")),       # причинная
+        "зависеть": ("gent", ("от", "от")),       # факторная
+        "усиливать": ("accs", None),              # влияющая
+    }
+
     _SCIENCE_LINK_VERBS = {"способствовать", "содействовать", "коррелировать",
                            "связывать", "связать", "проявляться", "характеризоваться"}
 
@@ -960,6 +975,46 @@ class TextTeacher:
             obj_case = link_verbs.link_obj_case(lemma)
             direction = link_verbs.link_direction(lemma)
             rel = link_verbs.link_type(lemma)
+            # ── УЗКИЙ НАБОР РАМОК: участники берутся СИНТАКСИСОМ ──────
+            # Решение Виктора (4.7): для «состоит из», «содержит», «вызывает»,
+            # «приводит к», «зависит от», «находится в», «усиливает» подлежащее
+            # определяется по ИМ. падежу в СВОЕЙ клаузе, дополнение — по
+            # управлению глагола (падеж + предлог), причём обе стороны — полные
+            # именные группы. Если синтаксис не дал пары, это НЕ повод брать
+            # «слово рядом»: пропускаем (лучше без связи, чем ложная).
+            syn = self._SYNTAX_FRAMES.get(lemma)
+            if syn is not None:
+                case, preps = syn
+                # сначала дополнение по управлению глагола, потом подлежащее:
+                # объект не должен быть взят подлежащим при омонимии падежа
+                obj_i = syntax_uvod.object_of(toks, i, case, preps)
+                subj_i = syntax_uvod.subject_of(toks, i, avoid=obj_i)
+                if subj_i is None or obj_i is None or obj_i <= subj_i:
+                    continue
+                subj_group = syntax_uvod.noun_group(toks, subj_i)
+                obj_group = syntax_uvod.noun_group(toks, obj_i)
+                subj_lemmas = syntax_uvod.group_lemmas(toks, subj_group)
+                obj_lemmas = syntax_uvod.group_lemmas(toks, obj_group)
+                if not subj_lemmas or not obj_lemmas:
+                    continue
+                # Участник связи — ГОЛОВА полной именной группы, а не вся группа.
+                # Полнота группы нужна, чтобы найти ПРАВИЛЬНУЮ голову (без неё
+                # ведущим становилось прилагательное: «вечный мерзлота»), но в
+                # базу идёт понятие: «айсберг HAS_PART пузырёк», «мерзлота
+                # HAS_PART порода». Многословное имя («головной боль») ломает
+                # чтение базы: вопрос «что вызывает боль» перестаёт находить
+                # связь. Зависимые слова не выбрасываются — они видны в улике.
+                subj = syntax_uvod.group_head(toks, subj_group) or subj_lemmas[0]
+                obj = syntax_uvod.group_head(toks, obj_group) or obj_lemmas[-1]
+                # полная группа — в описание текущей улики (данные, не код)
+                self.cur_group_note = (
+                    syntax_uvod.group_phrase(toks, subj_group),
+                    syntax_uvod.group_phrase(toks, obj_group))
+                if obj in ("в", "во", "к", "ко", "из"):
+                    continue
+                if link_verbs.anim_suppresses_link(lemma, False, case):
+                    continue
+                return subj, obj, rel, direction
             # Глаголы LOCATED_IN / MADE_FROM / DEPENDS_ON / HAS_PROPERTY и «это»
             # разбираются своими анализаторами (_analyze_locative / _made_from /
             # _depends_on / _can_do / _definition) — не дублируем их здесь, иначе

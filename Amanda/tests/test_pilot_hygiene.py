@@ -287,5 +287,257 @@ class DirectBaseDocumentGateTest(unittest.TestCase):
         self.assertEqual(edges[0]["n_documents"], 2)
 
 
+class NegationPolarityTest(unittest.TestCase):
+    """Решение Виктора 4.7: отрицание в клаузе → полярность кандидата −1."""
+
+    def setUp(self):
+        from lang.ru import negation as N
+        self.N = N
+
+    def test_traction_engines_sentence(self):
+        sent = ("Твердотопливные двигатели не содержат жидкого окислителя: "
+                "окислитель входит в состав самого топлива.")
+        self.assertTrue(self.N.is_negated(sent))
+        self.assertEqual(self.N.polarity(sent), -1)
+
+    def test_bezb_marker(self):
+        self.assertEqual(self.N.polarity("Вода без примесей кипит позднее."), -1)
+
+    def test_ni_and_never(self):
+        self.assertEqual(self.N.polarity("Ни один двигатель не работает."), -1)
+        self.assertEqual(self.N.polarity("Двигатель никогда не содержит смазку."),
+                         -1)
+
+    def test_absent_verb(self):
+        self.assertEqual(self.N.polarity("В образце отсутствует вода."), -1)
+
+    def test_double_negation_is_affirmation(self):
+        self.assertEqual(self.N.polarity("Двигатель не может не содержать воду."), 1)
+
+    def test_comparison_is_not_negation(self):
+        self.assertEqual(self.N.polarity("Двигатель не менее эффективен."), 1)
+        self.assertEqual(self.N.polarity("Он не только содержит воду."), 1)
+
+    def test_plain_affirmative(self):
+        self.assertEqual(self.N.polarity("Вода содержит кислород."), 1)
+
+    def test_candidate_keeps_polarity_minus_one(self):
+        """В боевом конвейере кандидат от отрицательной клаузы получает −1."""
+        tmp = tempfile.mkdtemp(prefix="amanda_neg_")
+        try:
+            store = open_store_for_base(os.path.join(tmp, "b.json"))
+            R.apply(store, "кислород", "has_part", "двигатель",
+                    labels={"kind": "unknown"}, source_type="encyclopedia",
+                    pattern="has_part", confidence=0.9,
+                    document="d1",
+                    sentence="Твердотопливные двигатели не содержат кислорода.")
+            edges = store.get_candidate_edges(limit=100)
+            self.assertEqual(len(edges), 1)
+            self.assertEqual(int(edges[0]["polarity"]), -1)
+            store.close()
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+class SentenceIndependenceTest(unittest.TestCase):
+    """Решение Виктора 4.7: копия одного предложения — НЕ новый документ."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="amanda_indep_")
+        self.store = open_store_for_base(os.path.join(self.tmp, "b.json"))
+
+    def tearDown(self):
+        try:
+            self.store.close()
+        except Exception:
+            pass
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_independent_documents_counts_distinct_sentences(self):
+        same = "Вода — химическое вещество."
+        sources = [
+            {"document": "Вода", "sentence": same, "sentence_hash": "abc"},
+            {"document": "Лёд", "sentence": same, "sentence_hash": "abc"},
+        ]
+        self.assertEqual(R.independent_documents(sources), 1)
+
+    def test_independent_documents_distinct_sentences(self):
+        sources = [
+            {"document": "Вода", "sentence": "Вода — вещество.",
+             "sentence_hash": "a"},
+            {"document": "Лёд", "sentence": "Лёд — вода твёрдая.",
+             "sentence_hash": "b"},
+        ]
+        self.assertEqual(R.independent_documents(sources), 2)
+
+    def test_copy_of_sentence_does_not_promote(self):
+        same = "Вода — химическое вещество."
+        kwargs = dict(labels={"kind": "generic"}, source_type="encyclopedia",
+                      pattern="definition_is_a", confidence=0.9,
+                      sentence=same, sentence_hash="same-hash")
+        R.apply(self.store, "вода", "is_a", "вещество", document="Вода",
+                **kwargs)
+        R.apply(self.store, "вода", "is_a", "вещество", document="Лёд",
+                **kwargs)
+        edges = self.store.get_candidate_edges(limit=100)
+        self.assertEqual([e["status"] for e in edges], ["quarantine"])
+
+
+class FramePolicyTest(unittest.TestCase):
+    """Решение Виктора 4.7: рамка ниже порога не пишет даже в карантин."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="amanda_frames_")
+        self.policy = os.path.join(self.tmp, "frames_policy.json")
+        from lang.ru import frames_policy
+        self.fp = frames_policy
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _write(self, enabled, disabled=()):
+        with open(self.policy, "w", encoding="utf-8") as f:
+            json.dump({"schema_version": 1, "enabled": list(enabled),
+                       "disabled": list(disabled)}, f)
+
+    def test_missing_policy_disables_nothing(self):
+        missing = os.path.join(self.tmp, "none.json")
+        self.assertTrue(self.fp.is_enabled("anything", missing))
+
+    def test_enabled_frame_passes(self):
+        self._write(["has_part"], ["link_verb"])
+        self.assertTrue(self.fp.is_enabled("has_part", self.policy))
+        self.assertFalse(self.fp.is_enabled("link_verb", self.policy))
+
+    def test_disabled_frame_writes_nothing(self):
+        """Политика применяется в _mirror_edge: отключённая рамка — ни записи."""
+        self._write(["has_part"], ["link_verb"])
+        old = self.fp.POLICY
+        try:
+            self.fp.POLICY = self.policy
+            self.fp._cache["mtime"] = None
+            self.fp._cache["policy"] = None
+            writer = _make_writer(self.tmp)
+            writer.cur_pattern = "link_verb"
+            writer.cur_sentence = "Ветер изменяет форму русла."
+            writer._mirror_edge(1, 2, "causes", 200, "must")
+            edges = writer.store.get_candidate_edges(limit=10)
+            self.assertEqual(edges, [])
+        finally:
+            self.fp.POLICY = old
+            self.fp._cache["mtime"] = None
+            self.fp._cache["policy"] = None
+
+
+class MinimalSyntaxTest(unittest.TestCase):
+    """Решение Виктора 4.7: синтаксис для узкого набора рамок (has_part)."""
+
+    def setUp(self):
+        self.t = TextTeacher.__new__(TextTeacher)
+
+    def test_consists_of_genitive_group(self):
+        got = self.t._analyze_link_verb(
+            "Вода состоит из кислорода и водорода.")
+        self.assertIsNotNone(got)
+        subj, obj, rel, _direction = got
+        self.assertEqual(rel, "HAS_PART")
+        self.assertEqual(subj, "вода")
+        self.assertIn("кислород", obj)
+
+    def test_contains_full_group(self):
+        got = self.t._analyze_link_verb("Вечная мерзлота состоит из горных пород.")
+        self.assertIsNotNone(got)
+        subj, obj, rel, _ = got
+        self.assertEqual(rel, "HAS_PART")
+        self.assertEqual(subj, "мерзлота")     # голова, а не «вечный»
+        self.assertIn("порода", obj)
+
+    def test_contains_quantifier_genitive(self):
+        got = self.t._analyze_link_verb(
+            "Айсберги могут содержать до 10% пузырьков воздуха.")
+        self.assertIsNotNone(got)
+        subj, obj, rel, _ = got
+        self.assertEqual(rel, "HAS_PART")
+        self.assertEqual(subj, "айсберг")
+        self.assertIn("пузырёк", obj)
+
+    def test_causes_nominative_subject(self):
+        """«X вызывает Y»: подлежащее — именительный СВОЕЙ клаузы."""
+        got = self.t._analyze_link_verb("Дождь вызывает эрозию почвы.")
+        self.assertIsNotNone(got)
+        subj, obj, rel, _ = got
+        self.assertEqual(rel, "CAUSES")
+        self.assertEqual(subj, "дождь")
+        self.assertEqual(obj, "эрозия")     # голова, а не «почва»
+
+    def test_ellipsis_subject_kept_by_coord_conj(self):
+        """При сочинительном союзе подлежащее берётся из связанной клаузы.
+
+        «Плацебо не заменяет лекарство, но усиливает действие»: усиливает
+        ПЛАЦЕБО. Брать «лекарство» (дополнение прошлой клаузы) — ошибка
+        «слово рядом», а не грамматика.
+        """
+        got = self.t._analyze_link_verb(
+            "Плацебо не заменяет настоящее лекарство, но усиливает "
+            "действие терапии.")
+        self.assertIsNotNone(got)
+        subj, obj, rel, _ = got
+        self.assertEqual(rel, "INCREASES")
+        self.assertEqual(subj, "плацебо")
+        self.assertEqual(obj, "действие")
+
+    def test_possessive_pronoun_does_not_block_subject(self):
+        """Притяжательное «их» не местоимение-подлежащее."""
+        got = self.t._analyze_link_verb("Их тела состоят из клеток.")
+        self.assertIsNotNone(got)
+        subj, obj, rel, _ = got
+        self.assertEqual(rel, "HAS_PART")
+        self.assertEqual(subj, "тело")
+        self.assertEqual(obj, "клетка")
+
+    def test_subject_before_gerund_turn_survives(self):
+        """Деепричастный оборот не отнимает подлежащее главного глагола."""
+        got = self.t._analyze_link_verb(
+            "Память, дорисовывая детали, вызывает растерянность.")
+        self.assertIsNotNone(got)
+        self.assertEqual((got[0], got[2]), ("память", "CAUSES"))
+        got2 = self.t._analyze_link_verb(
+            "Идеализируя прошлое, память вызывает растерянность.")
+        self.assertIsNotNone(got2)
+        self.assertEqual(got2[0], "память")
+
+    def test_subject_from_own_clause_only(self):
+        """Подлежащее не берётся из соседней клаузы."""
+        from teachers import syntax_uvod
+        t = self.t
+        toks = t._tokens_with_morph(
+            "Дождь идёт, потому что ветер содержит влагу.", keep_punct=True)
+        index = [k for k, x in enumerate(toks) if x["lemma"] == "содержать"][0]
+        subj = syntax_uvod.subject_of(toks, index)
+        self.assertEqual(subj, index - 1)   # «ветер», а не «дождь»
+
+
+class FramePrecisionToolTest(unittest.TestCase):
+    """Инструмент точности по рамкам: дубли строк не дают второго голоса."""
+
+    def test_duplicates_count_once(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+        from tools import frame_precision as FP
+        tmp = tempfile.mkdtemp(prefix="amanda_fp_")
+        try:
+            path = os.path.join(tmp, "t.csv")
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write("child,rel,parent,frame,verdict\n")
+                f.write("вода,is_a,вещество,has_part,\u2713\n")
+                f.write("вода,is_a,вещество,has_part,\u2713\n")
+                f.write("ветер,causes,волна,link_verb,\u2717\n")
+            rows = FP.load_unique([path])
+            frames = FP.by_frame(rows)
+            self.assertEqual(frames["has_part"]["yes"], 1)   # дубль не дал голоса
+            self.assertEqual(frames["link_verb"]["no"], 1)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()
