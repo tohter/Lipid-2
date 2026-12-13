@@ -89,6 +89,32 @@ def _parse_cached(word: str):
         return []
 
 
+def _lemma_by(word: str, reading) -> str:
+    """Нормальная форма слова ИЗ ВЫБРАННОГО разбора.
+
+    `_lemma` берёт первый разбор, а он на омонимии бывает чужим
+    («пар» → «пара»). Здесь нормальная форма берётся у того самого чтения,
+    которое прошло согласование.
+    """
+    if not word:
+        return ""
+    if isinstance(reading, dict):
+        # уже словарь-разбор: осталось найти нормальную форму у pymorphy
+        want_case = reading.get("case")
+        want_pos = reading.get("pos")
+        for p in _parse(word.lower()):
+            if str(p.tag.POS or "") != (want_pos or ""):
+                continue
+            if want_case and str(p.tag.case or "") != want_case:
+                continue
+            return p.normal_form.lower()
+        return ""
+    try:
+        return reading.normal_form.lower()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 _WORD_RE = re.compile(r"[а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)?")
 
 # усилители и вводные — не сущности
@@ -176,12 +202,18 @@ def _tense_of(word: str):
         return None
 
 
-def _lemma(word: str) -> str:
+def _lemma(word: str, prev_word: str = "") -> str:
     """Словарная форма слова через pymorphy3 (если доступен).
 
     Многословная строка («высокую температуру») — лемматизирует каждое слово
     и собирает обратно; число/падеж прилагательных не выравниваем (для
     идентификации сущности важна основа, а не согласование).
+
+    `prev_word` — слово СЛЕВА (определение). Когда оно есть, разбор
+    выбирается по согласованию с ним, а не по весу словаря: у «пар» первый
+    разбор — родительный от «пара» (вес 0,92), и без контекста pymorphy
+    отдаёт именно его. С «водяной» (masc, nomn) согласуется только «пар».  
+    Знаний тут нет — только грамматическое согласование.
     """
     global _MORPH, _MORPH_TRIED
     raw = (word or "").strip()
@@ -197,14 +229,79 @@ def _lemma(word: str) -> str:
     if _MORPH is None:
         return raw.lower()
     parts = raw.lower().split()
+    # Многословие («высокую температуру»): согласуем последнее слово с
+    # предыдущим в САМОЙ строке — «водяного пара» даёт «пар», а не «пара».
     out = []
-    for w in parts:
+    for i, w in enumerate(parts):
+        prev = parts[i - 1] if i else (prev_word or "").strip().lower()
         try:
-            p = _parse(w)
-            out.append(p[0].normal_form.lower() if p else w)
+            out.append(_best_lemma(w, prev) if prev else
+                       _pick_lemma(w))
         except Exception:
             out.append(w)
     return " ".join(out)
+
+
+def _nominative(word: str):
+    """Нормальная форма слова в ИМЕНИТЕЛЬНОМ падеже (или None).
+
+    Нужна там, где по форме падеж неотличим, а позиция говорит, что слово —
+    подлежащее: «Пар содержится в воздухе» → «пар», а не «пара».
+    Если в именительном форме нет — возвращаем None (не гадаем).
+    """
+    if not word:
+        return None
+    try:
+        ps = _parse(word.lower())
+    except Exception:  # noqa: BLE001
+        return None
+    for p in ps:
+        if str(p.tag.POS or "") not in ("NOUN", "PROPN", "NPRO"):
+            continue
+        if str(p.tag.case or "") != "nomn":
+            continue
+        return p.normal_form.lower()
+    return None
+
+
+def _pick_lemma(w: str) -> str:
+    """Лемма по первому разбору (поведение без контекста) — старое."""
+    p = _parse(w)
+    return p[0].normal_form.lower() if p else w
+
+
+def _best_lemma(w: str, prev: str) -> str:
+    """Лемма с учётом определения слева: выбираем СОГЛАСОВАННЫЙ разбор.
+
+    Если слева не прилагательное или ни один разбор не согласуется —
+    откат на первое чтение (поведение не меняется).
+    """
+    head = _parse(w)
+    if not head:
+        return w
+    mod = _parse(prev)
+    adj_cases = [(str(q.tag.gender) if q.tag.gender else None,
+                  str(q.tag.number) if q.tag.number else None,
+                  str(q.tag.case) if q.tag.case else None)
+                 for q in mod if str(q.tag.POS or "") in
+                 ("ADJF", "ADJS", "PRTF", "PRTS", "COMP")]
+    if not adj_cases:
+        return head[0].normal_form.lower()
+    for h in head:
+        if str(h.tag.POS or "") not in ("NOUN", "PROPN", "NPRO"):
+            continue
+        hg = str(h.tag.gender) if h.tag.gender else None
+        hn = str(h.tag.number) if h.tag.number else None
+        hc = str(h.tag.case) if h.tag.case else None
+        for mg, mn, mc in adj_cases:
+            if hn and mn and hn != mn:
+                continue
+            if hn == "sing" and mn == "sing" and hg and mg and hg != mg:
+                continue
+            if hc and mc and hc != mc:
+                continue
+            return h.normal_form.lower()
+    return head[0].normal_form.lower()
 
 
 def _is_adjective(word: str) -> bool:
@@ -720,6 +817,45 @@ class TextTeacher:
                                                           "GRND", "PRTF",
                                                           "PRTS") else None,
                        "tense": _tense_of(w) if pos in ("VERB", "INFN") else None})
+        # Согласование имён: если перед существительным стоит определение,
+        # выбираем у существительного разбор, согласованный с ним, а не
+        # первый по весу словаря. Иначе «водяной пар» даёт лемму «пара»
+        # (первый разбор «пар» — родительный от «пара», вес 0,92).
+        # Грамматика, не списки слов; результат меняется только там, где
+        # первый разбор противоречил согласованию.
+        for i in range(1, len(out)):
+            head_tok, mod_tok = out[i], out[i - 1]
+            if head_tok.get("pos") not in ("NOUN", "PROPN", "NPRO"):
+                continue
+            if not self.is_modifier(mod_tok):
+                continue
+            chosen = self._choose_reading(head_tok, mod_tok)
+            if not chosen:
+                continue
+            head_tok["case"] = chosen.get("case")
+            head_tok["gender"] = chosen.get("gender")
+            head_tok["number"] = chosen.get("number")
+            lemma = _lemma_by(head_tok.get("raw") or "", chosen)
+            if lemma:
+                head_tok["lemma"] = lemma
+        # Согласование с ГЛАГОЛОМ: слово перед финитным глаголом в начале
+        # клаузы — подлежащее, значит именительный падеж. Без этого «Пар
+        # содержится в воздухе» даёт «пара» (первый разбор «пар» — gent
+        # от «пара», вес 0,92), и в базу попадает мусорное понятие.
+        # Правило грамматическое (позиция), не список слов.
+        for i, tok in enumerate(out):
+            if tok.get("pos") not in ("NOUN", "PROPN", "NPRO"):
+                continue
+            nxt = out[i + 1] if i + 1 < len(out) else None
+            if not nxt or nxt.get("pos") not in ("VERB", "INFN"):
+                continue
+            # слева — граница клаузы (начало/запятая/предлог): слово главное
+            prev = out[i - 1] if i else None
+            if prev is not None and prev.get("pos") not in ("PUNCT", "CONJ"):
+                continue
+            fix = _nominative(tok.get("raw") or "")
+            if fix:
+                tok["lemma"], tok["case"] = fix, "nomn"
         return out
 
     # ── именная группа на уровне ФОРМЫ (решения Виктора, пп. 2–4) ──
@@ -741,6 +877,41 @@ class TextTeacher:
             return [{"pos": tok.get("pos"), "gender": tok.get("gender"),
                      "number": tok.get("number"), "case": tok.get("case")}]
         return []
+
+    @classmethod
+    def _choose_reading(cls, head_tok, mod_tok):
+        """Выбрать разбор головы по согласованию с определением СЛЕВА.
+
+        Зачем: pymorphy ошибается на омонимии, и первый разбор бывает чужим.
+        «водяной пар» → первым у «пар» стоит родительный от «пара» (вес 0,92),
+        а верный именительный «пар» — вторым (0,03). Из-за этого связь
+        получалась `пара LOCATED_IN воздух` вместо `пар`.
+
+        Согласование с определением решает без списков слов: «водяной»
+        (masc, nomn) отсекает «пара» (femn, gent) и оставляет «пар».
+
+        Возвращает разбор-словарь или None, если согласованного нет.
+        """
+        if not head_tok or not mod_tok:
+            return None
+        head_rs = cls._readings(head_tok)
+        mod_rs = cls._readings(mod_tok)
+        if not head_rs or not mod_rs:
+            return None
+        for h in head_rs:
+            if h.get("pos") not in ("NOUN", "PROPN", "NPRO"):
+                continue
+            for m in mod_rs:
+                if m.get("pos") not in cls._ADJ_POS:
+                    continue
+                if not cls._pair_agrees(h, m):
+                    continue
+                # падеж тоже: определение и голова стоят в одном падеже
+                hc, mc = h.get("case"), m.get("case")
+                if hc and mc and hc != mc:
+                    continue
+                return h
+        return None
 
     @classmethod
     def _pair_agrees(cls, head_r, mod_r) -> bool:
@@ -1215,7 +1386,13 @@ class TextTeacher:
         Отдельный тип LOCATED_IN, НЕ REQUIRES: REQUIRES — необходимость
         («для X нужны A»), LOCATED_IN — локатив. Направление содержимое -> место."""
         self.writer.cur_pattern = "locative"
-        place, content = _lemma(place), _lemma(content)
+        # Леммы приходят УЖЕ готовыми из токенов, где разбор выбран по
+        # согласованию с определением («водяной пар» → «пар»). Повторный
+        # вызов _lemma() без контекста откатил бы его назад в «пара»
+        # (первый разбор «пар» — родительный от «пара»), поэтому здесь
+        # слова только чистим, но не пере-лемматизируем (№5).
+        place = (place or "").strip().lower()
+        content = (content or "").strip().lower()
         self.writer.add_entity(place, {"kind": "entity"}, parent=None)
         self.writer.add_entity(content, {"kind": "entity"}, parent=None)
         self._link_located_in(content, place)
@@ -1565,11 +1742,23 @@ class TextTeacher:
             return []
         groups = []
         cur = None
+        prev_raw = ""
         for t in tokens:
-            lw = _lemma(t)
+            # Токен может прийти и словарём (из _tokens_with_morph — там
+            # лемма уже выбрана по согласованию и позиции), и сырой строкой
+            # (старые вызовы). В обоих случаях берём лемму и ПОС.
+            if isinstance(t, dict):
+                lw = t.get("lemma") or t.get("raw") or ""
+                pos = t.get("pos") or ""
+                prev_raw = lw
+            else:
+                # «водяной пар» → «пар», а не «пара»: лемма выбирается по
+                # согласованию с определением слева
+                lw = _lemma(t, prev_raw)
+                prev_raw = t
+                pos = self._pos(lw)
             if lw in _SERVICE or lw in _INTENSIFIERS:
                 continue
-            pos = self._pos(lw)
             if pos in ("VERB", "INFN", "GRND", "PRTF", "PRTS", "COMP",
                        "LATIV"):
                 continue
@@ -1583,7 +1772,8 @@ class TextTeacher:
             if cur and _is_adjective(_lemma(cur[-1])) \
                     and cur[-1] not in self._DEMONSTRATIVE:
                 # устойчивый термин «прилаг + сущ» (RuWordNet знает его как synset)
-                phrase = " ".join(_lemma(w) for w in cur + [lw]).strip()
+                phrase = " ".join(str(w).strip()
+                                  for w in cur + [lw]).strip()
                 if self._is_stable_term(phrase):
                     groups.append(cur + [lw])
                     cur = None
@@ -1604,7 +1794,10 @@ class TextTeacher:
             # слово-существительное группы (последнее в г+сущ термame).
             if any(_is_proper_name(w) for w in g):
                 continue
-            joined = " ".join(_lemma(w) for w in g).strip()
+            # g уже содержит ГОТОВЫЕ леммы (они выбраны выше с учётом
+            # согласования). Повторный _lemma() без контекста откатил бы
+            # «пар» обратно в «пара» — поэтому слова берём как есть.
+            joined = " ".join(str(w).strip() for w in g if str(w).strip())
             if joined:
                 out.append(joined)
         return out
@@ -1623,9 +1816,13 @@ class TextTeacher:
         и без глаголов — глаголы остаются синапсами, без карточек-описаний)."""
         concepts = []
         for sent in self.sentences(text):
-            ws = _WORD_RE.findall(sent)
-            for ph in self._noun_phrase(ws):
-                # одиночные глаголы в карточки-понятия не берём
+            # Берём СЛОВА С МОРФОЛОГИЕЙ, а не сырые: _tokens_with_morph
+            # уже выбрал разбор по согласованию и позиции («Пар
+            # содержится...» → «пар», а не «пара»). На сырых словах это
+            # правило не работает: _lemma("Пар") = «пара» (первый разбор
+            # «пар» — родительный от «пара»).
+            toks = self._tokens_with_morph(sent)
+            for ph in self._noun_phrase(toks):
                 if not ph.strip():
                     continue
                 concepts.append(ph)
