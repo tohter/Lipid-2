@@ -1,29 +1,14 @@
-# стендовые трассы (генерируются trace_stand.py)
-trace/
-# временные бинарники компилятора
-*.amnda
-# кэш pytest (фаза 2, класс G)
-.pytest_cache/
-# рабочая база SQLite (импортируется из JSON, не коммитится)
+# данные вне git (восстанавливаются скриптами)
 *.db
 *.db-wal
 *.db-shm
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
-__pycache__/
-# дамп Википедии (6 ГБ) — живёт на /mnt/nvme/wikidump, в git не попадает
 Wiki
 Wiki/
-# корпус из дампа (фаза 3) — воспроизводится tools/wiki_corpus.py, в git не нужен
 data/corpus/
-# журнал прогресса пилота (фаза 4) — генерируется tools/run_pilot.py, возобновление прогона
-data/pilot_done.jsonl
-data/pilot_climate_done.jsonl
-# журналы прогонов фазы 4.6 (генерируются, для возобновления)
-data/pilot_climate_reserve_done.jsonl
-data/pilot_climate_dev2_done.jsonl
-data/pilot_reserve2_done.jsonl
-
-# золотой снимок: эталон before.json (K); after.json генерируется в tempfile (задание 5)
-tests/golden/after.json
+__pycache__/
+.pytest_cache/
+trace/
+*.amnda
