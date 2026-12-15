@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""ПЕРВЫЙ ПРОГОН ПО RWN: добыть связи для понятий текста в БАЗУ.
+
+Зачем. Учитель (`TextTeacher`) сам находит понятия и связи ИЗ ТЕКСТА. Но
+текст короткий — в нём самом нет «светофора» и нет «красный -> светофор».
+Эти связи лежат в источниках смысла (RuWordNet, Википедия). Здесь —
+механика их добычи: берём понятия, которые учитель уже создал, и
+спрашиваем у источника, что он знает про каждое из них. Никаких предметных
+слов в коде: на входе — любые понятия.
+
+Правила, которым следует этот инструмент:
+  * связь пишется ТОЛЬКО с цитатой-источником (`source`, `quote` в синапсе);
+  * слабое/спорное не выдаём за сильное: у синапса есть weight и modality;
+  * источник может сказать «нет связи» — тогда ничего не пишем
+    (лучше пропустить, чем соврать);
+  * всё пишется в staging-черновик, база меняется только слиянием.
+
+Что добываем (все виды — из самого графа RuWordNet, без выдумки):
+  1. РОДИТЕЛЬ (`IS_A`): гипероним синсета -> parent карточки + синапс IS_A.
+  2. РОДСТВО (`RELATED`): related в обе стороны.
+  3. ДОМЕН (`DOMAIN`): синсет -> его домен (напр. автомобиль -> АВТОМОБИЛЬНЫЙ ТРАНСПОРТ)
+     -> это синапс DOMAIN. Общий домен двух понятий становится их RELATED.
+  4. ЦЕПОЧКА ДО N ШАГОВ: путь между понятиями (link_table.path) -> RELATED
+     с цитатой-путём, weight по длине.
+
+Запуск:
+  python tools/mine_links.py --text /tmp/probe_text.txt [--depth 1] [--dry]
+
+--dry — печатать добытое, ничего не записывать.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from typing import Dict, List, Optional
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_ROOT = os.path.dirname(_HERE)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+
+os.environ.setdefault("AMANDA_OFFLINE", "1")
+
+from tools import link_table as lt  # noqa: E402  (он же кэширует _ID2SYN)
+
+
+# ── что говорит RWN про ОДНО понятие ───────────────────────────────────
+
+def rwn_facts(concept: str, limit_related: int = 25) -> Dict:
+    """Всё, что RuWordNet прямо говорит о понятии (все синсеты слова).
+
+    Возвращает:
+      id/title синсетов;
+      hypernyms — родители (все, по всем синсетам);
+      related   — related в обе стороны;
+      domains   — в каких доменах живёт;
+      definition — первое непустое толкование;
+      synonyms  — имена всех синсетов (формы, которыми понятие называли).
+    """
+    syns = lt.synsets_of(concept)
+    out: Dict = {"concept": concept, "synsets": [], "hypernyms": [],
+                 "related": [], "domains": [], "definition": "",
+                 "synonyms": []}
+    seen_h, seen_r, seen_d = set(), set(), set()
+    for sid, (how, syn) in syns.items():
+        out["synsets"].append({"id": sid, "title": syn.title, "how": how})
+        if not out["definition"] and (syn.definition or "").strip():
+            out["definition"] = syn.definition.strip()
+        for h in syn.hypernyms or []:
+            if h.title not in seen_h:
+                seen_h.add(h.title)
+                out["hypernyms"].append(h.title)
+        for r in list(syn.related or []) + list(syn.related_reverse or []):
+            if r.title not in seen_r and len(out["related"]) < limit_related:
+                seen_r.add(r.title)
+                out["related"].append(r.title)
+        for d in syn.domains or []:
+            if d.title not in seen_d:
+                seen_d.add(d.title)
+                out["domains"].append(d.title)
+        for s in syn.senses or []:
+            name = getattr(s, "name", None)
+            if name and name not in out["synonyms"]:
+                out["synonyms"].append(name)
+    return out
+
+
+# ── что говорит RWN про ПАРУ понятий ───────────────────────────────────
+
+def rwn_pair(a: str, b: str, depth: int = 2) -> Optional[Dict]:
+    """Кратчайший путь между понятиями по синсетам RuWordNet (≤depth шагов).
+
+    Возвращает {steps:[{step,title}], length, quote} или None.
+    """
+    p = lt.path(a, b, maxdepth=depth)
+    if not p:
+        return None
+    return {"steps": [{"step": k, "title": t} for k, t in p],
+            "length": len(p),
+            "quote": " ─ ".join("%s[%s]" % (t, k) for k, t in p)}
+
+
+# ── запись добытого ────────────────────────────────────────────────────
+
+def _rel_weight(length: int) -> int:
+    """Чем длиннее путь, тем слабее связь (255 — прямой сосед)."""
+    return max(40, 255 - 60 * max(0, length - 1))
+
+
+def _single_word(term: str) -> bool:
+    """Одно слово (без пробелов и запятых) — только такие соседи
+    становятся отдельными карточками: фраза-заголовок синсета ("ПАРКОВКА
+    АВТОТРАНСПОРТА") — это описание смысла, а не новое слово базы."""
+    t = (term or "").strip()
+    return bool(t) and not any(ch in t for ch in " ,;:()")
+
+
+def _id_of(writer, lemma: str) -> int:
+    """id сущности в черновике/базе по лемме (0 — нет)."""
+    if writer is None:
+        return 0
+    meta = writer._entity_cache.get(lemma)
+    if isinstance(meta, dict) and meta.get("id"):
+        return int(meta["id"])
+    canon, ex = writer.find_existing(lemma)
+    if isinstance(ex, dict) and ex.get("id"):
+        return int(ex["id"])
+    return 0
+
+
+def _syn(writer, a: str, b: str, rel: str, weight: int,
+         quote: str = "", source: str = "rwn") -> bool:
+    """Записать синапс a -[rel]-> b с цитатой-источником."""
+    if writer is None:
+        return False
+    sa, sb = _id_of(writer, a), _id_of(writer, b)
+    if not sa or not sb or sa == sb:
+        return False
+    writer.add_synapse(sa, sb, rel, weight)
+    # цитата — на ребро в черновике (проверяемость: любой вывод — фактом)
+    for s in writer.draft.get("synapses", []):
+        if (int(s.get("source")) == sa and int(s.get("target")) == sb
+                and s.get("rel") == rel):
+            if quote and not s.get("quote"):
+                s["quote"] = quote[:240]
+            if source and not s.get("source_type"):
+                s["source_type"] = source
+            break
+    return True
+
+
+def mine(concepts: List[str], writer=None, depth: int = 2,
+         dry: bool = False, max_related: int = 12) -> Dict:
+    """Добыть связи для concepts и записать их в writer (если он дан)."""
+    stats = {"concepts": len(concepts), "parents": 0, "related": 0,
+             "domains": 0, "paths": 0, "synonyms": 0, "shared_domain": 0}
+    facts = {c: rwn_facts(c) for c in concepts}
+
+    def _add(lemma, fields, parent=None):
+        if dry or writer is None:
+            return None
+        return writer.add_entity(lemma, fields, parent=parent)
+
+    # 1. Карточки: description / synonyms / гипероним-родитель
+    for c, f in facts.items():
+        fields = {"kind": "entity"}
+        if f["definition"]:
+            fields["description"] = f["definition"][:220]
+        syn = [s for s in f["synonyms"]
+               if s.lower() != c.lower() and len(s) <= 40]
+        if syn:
+            fields["synonyms"] = syn[:8]
+            stats["synonyms"] += 1
+        parent = f["hypernyms"][0] if f["hypernyms"] else ""
+        _add(c, fields, parent=parent or None)
+        if parent:
+            stats["parents"] += 1
+            if not dry:
+                _add(parent, {"kind": "class"})
+                if _syn(writer, c, parent, "IS_A", 255,
+                        quote="hypernym: %s -> %s" % (c, parent)):
+                    pass
+
+    # 2. RELATED: соседи синсетов. Карточкой становится только ОДНО слово
+    #    ("светофор", "водить"), а не фраза-заголовок синсета.
+    for c, f in facts.items():
+        for r in f["related"][:max_related]:
+            rl = r.lower()
+            if not _single_word(rl):
+                continue
+            if not dry and writer is not None and not _id_of(writer, rl):
+                _add(rl, {"kind": "entity"})
+            if _syn(writer, c, rl, "RELATED", 150,
+                    quote="related(%s) = %s" % (c, r)):
+                stats["related"] += 1
+
+    # 3. DOMAIN: понятие -> его домен (общий класс-место, где оно живёт)
+    for c, f in facts.items():
+        for d in f["domains"]:
+            dl = d.lower()
+            if not dry and writer is not None and not _id_of(writer, dl):
+                _add(dl, {"kind": "class"})
+            if _syn(writer, c, dl, "DOMAIN", 200,
+                    quote="domain(%s) = %s" % (c, d)):
+                stats["domains"] += 1
+
+    # 4. Путь между парой понятий (кратчайший по синсетам) -> RELATED
+    for i, a in enumerate(concepts):
+        for b in concepts[i + 1:]:
+            if a == b:
+                continue
+            p = rwn_pair(a, b, depth=depth)
+            if p:
+                stats["paths"] += 1
+                _syn(writer, a, b, "RELATED", _rel_weight(p["length"]),
+                     quote=p["quote"])
+
+    # 5. ОБЩИЙ ДОМЕН двух понятий — тоже связь (соседство по месту)
+    for i, a in enumerate(concepts):
+        for b in concepts[i + 1:]:
+            dom = lt.via_domain(a, b)
+            if dom:
+                stats["shared_domain"] += 1
+                _syn(writer, a, b, "RELATED", 120,
+                     quote="общий домен: %s" % dom)
+    return {"stats": stats, "facts": facts}
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    ap = argparse.ArgumentParser(description="RWN: добыть связи для понятий")
+    ap.add_argument("concepts", nargs="*", default=None,
+                    help="понятия (по умолчанию — из --text)")
+    ap.add_argument("--text", default=None, help="файл с текстом")
+    ap.add_argument("--depth", type=int, default=2)
+    ap.add_argument("--dry", action="store_true")
+    ap.add_argument("--json", action="store_true")
+    args = ap.parse_args(argv)
+
+    concepts = list(args.concepts or [])
+    if not concepts and args.text:
+        text = open(args.text, encoding="utf-8").read()
+        from teachers.train_text import TextTeacher
+        tt = TextTeacher.__new__(TextTeacher)
+        concepts = tt._extract_concepts(text)
+    if not concepts:
+        print("нет понятий", file=sys.stderr)
+        return 2
+
+    res = mine(concepts, dry=True, depth=args.depth)
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
+    for c, f in res["facts"].items():
+        print("==", c)
+        if f["definition"]:
+            print("   опр.:", f["definition"][:150])
+        if f["hypernyms"]:
+            print("   родитель:", f["hypernyms"][:3])
+        if f["domains"]:
+            print("   домен:", f["domains"][:3])
+        if f["related"]:
+            print("   related:", f["related"][:8])
+        if f["synonyms"]:
+            print("   синонимы:", f["synonyms"][:6])
+    print("\nИТОГО:", json.dumps(res["stats"], ensure_ascii=False))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

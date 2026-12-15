@@ -508,6 +508,11 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
             mod = syn.get("modality")
             if mod and mod != "must":
                 new_syn["modality"] = mod
+            # ПРОИСХОЖДЕНИЕ ребра (цитата-источник) — не теряем при слиянии:
+            # любой вывод должен быть проверяем фактом (источник/цитата).
+            for prov in ("quote", "source_type"):
+                if syn.get(prov):
+                    new_syn[prov] = syn[prov]
             base["synapses"].append(new_syn)
             stats["synapses_added"] += 1
         else:
@@ -523,6 +528,10 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
                         if old != new and new == "must":
                             s.pop("modality", None)
                             stats["modality_promoted"] = stats.get("modality_promoted", 0) + 1
+                        # цитату-источник дописываем, если её не было
+                        for prov in ("quote", "source_type"):
+                            if syn.get(prov) and not s.get(prov):
+                                s[prov] = syn[prov]
                         break
             stats["synapses_skipped"] += 1
 

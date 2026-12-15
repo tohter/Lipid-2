@@ -238,6 +238,7 @@ class Store:
                 weight INTEGER DEFAULT 255,
                 layer TEXT,
                 modality TEXT,
+                data JSON DEFAULT '{}',
                 UNIQUE(draft_id, src, dst, rel)
             );
 
@@ -261,6 +262,7 @@ class Store:
         self._ensure_column("synapse", "rel_name", "TEXT")
         self._ensure_column("synapse", "modality", "TEXT")
         self._ensure_column("synapse", "data", "JSON DEFAULT '{}'")
+        self._ensure_column("draft_synapse", "data", "JSON DEFAULT '{}'")
         self._ensure_column("trigger", "data", "JSON DEFAULT '{}'")
         self._ensure_column("publicity", "data", "JSON DEFAULT '[]'")
         conn.execute(
@@ -840,6 +842,11 @@ class Store:
                 syn["layer"] = row["layer"]
             if row["modality"] and row["modality"] != "must":
                 syn["modality"] = row["modality"]
+            extra = _json_value(row["data"], {})
+            if isinstance(extra, dict):
+                for key, value in extra.items():
+                    if key not in syn and value not in (None, "", [], {}):
+                        syn[key] = value
             synapses.append(syn)
         return {"entities": entities, "synapses": synapses}
 
@@ -859,11 +866,12 @@ class Store:
             for syn in draft.get("synapses", []) or []:
                 conn.execute(
                     """INSERT OR REPLACE INTO draft_synapse
-                       (draft_id, src, dst, rel, weight, layer, modality)
-                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                       (draft_id, src, dst, rel, weight, layer, modality, data)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                     (draft_id, syn.get("source"), syn.get("target"),
                      syn.get("rel"), syn.get("weight", 255),
-                     syn.get("layer"), syn.get("modality")))
+                     syn.get("layer"), syn.get("modality"),
+                     json.dumps(syn, ensure_ascii=False)))
 
     def clear_draft(self, draft_id: str):
         """Очистить черновик после успешного слияния."""

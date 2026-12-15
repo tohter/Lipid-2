@@ -2821,7 +2821,20 @@ class TextTeacher:
         # («материал», «растение» становились источниками) — синоним и точка
         # входа в базу это разные вещи, связка пишется на точное слово.
         meta = self.writer._entity_cache.get(lemma)
-        return int(meta["id"]) if isinstance(meta, dict) and "id" in meta else None
+        if isinstance(meta, dict) and "id" in meta:
+            return int(meta["id"])
+        # Исключение — СОСТАВНЫЕ имена («движение транспорта»): RWN дал это
+        # выражение синонимом «движения», и add_entity честно положил его в
+        # synonyms. Однословная омонимия — другое дело (там синоним может быть
+        # другим значением), а составное имя — это то же понятие.
+        if lemma and " " in lemma:
+            try:
+                canon, card = self.writer.find_existing(lemma)
+            except Exception:
+                return None
+            if isinstance(card, dict) and "id" in card:
+                return int(card["id"])
+        return None
 
     def _link_is_a(self, child, parent):
         if not self._arg_ok(child) or not self._arg_ok(parent):
