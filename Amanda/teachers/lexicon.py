@@ -80,10 +80,21 @@ def _synsets_of(lemma: str):
     wn = _rwn()
     if wn is None:
         return []
+    key = lemma.strip().lower()
     try:
-        senses = wn.get_senses(lemma.strip().lower())
+        senses = wn.get_senses(key)
     except Exception:
         return []
+    if not senses:
+        # Орфографическая нормализация ё->е: RuWordNet местами пишет слово без
+        # ё («перекресток», а не «перекрёсток»), и запрос по форме из текста
+        # молча пропускал бы синсет. Это орфография, а не знание о мире.
+        alt = key.replace("ё", "е")
+        if alt != key:
+            try:
+                senses = wn.get_senses(alt)
+            except Exception:
+                return []
 
     uniq = []
     for sense in senses:

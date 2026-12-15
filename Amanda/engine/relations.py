@@ -123,6 +123,9 @@ class RelationsRegistry:
         self._add(Relation(0x25, "SYNONYM", inverse="SYNONYM_INV",
                            transitive=True, sign=0,
                            description="синоним: X = Y (то же понятие)"))
+        self._add(Relation(0x26, "RELATED", inverse="RELATED_INV",
+                           transitive=False, sign=0,
+                           description="соседство: X СВЯЗАН С Y (участие, обстановка)"))
 
         # Алиасы: короткие имена внешних эталонов на те же отношения.
         self.add_alias("CAN_DO", "REL_CAN_DO")

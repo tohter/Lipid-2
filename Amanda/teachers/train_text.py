@@ -317,6 +317,34 @@ def _is_adjective(word: str) -> bool:
     return False
 
 
+def _group_name(tokens, indices) -> str:
+    """Имя именной группы: голова + родительные зависимые, без определений.
+
+    «красный сигнал светофора» -> «сигнал светофора» (прилагательное —
+    признак, а не имя участника); «горные породы» -> «порода».
+    """
+    if not indices:
+        return ""
+    head = None
+    for pos, i in enumerate(indices):
+        if tokens[i].get("pos") == "NOUN":
+            head = pos
+            break
+    if head is None:
+        return ""
+    head_i = indices[head]
+    words = [_lemma(tokens[head_i].get("lemma")
+                    or tokens[head_i].get("raw"))]
+    for i in indices[head + 1:]:
+        tk = tokens[i]
+        if tk.get("pos") == "NOUN" and tk.get("case") == "gent":
+            # родительный зависимый остаётся в своей ПАДЕЖНОЙ форме:
+            # так строятся естественные имена («пересечение дорог»,
+            # «сигнал светофора») в резюме и в RuWordNet.
+            words.append((tk.get("raw") or tk.get("lemma") or "").lower())
+    return " ".join(w for w in words if w).strip()
+
+
 def _noun_of(phrase: str) -> str:
     """Последнее существительное фразы (для subject/object из многословия).
 
@@ -759,7 +787,11 @@ class TextTeacher:
                             "case": None, "cases": None, "anim": None,
                             "proper": False})
                 continue
-            pos = self._pos(lw) or ""
+            # ПОС, падеж, время и вид берутся у ФОРМЫ (raw), а не у леммы:
+            # лемма глагола — инфинитив, и pymorphy честно отвечает INFN,
+            # хотя в тексте стоит финитный глагол («подъехал» = VERB, past).
+            # Ярлык эпизода и грамматика связок из-за леммы теряли время.
+            pos = self._pos(w) or self._pos(lw) or ""
             case = None
             cases = None
             anim = None
@@ -1623,6 +1655,162 @@ class TextTeacher:
             self._link_requires(product, ma)
         stats["entities"] += 1 + len(mats)
 
+    # Запрет/помеха — общая рамка (не предметная область): «X запрещает Y»
+    # -> X PREVENTS Y. Глаголы языка, не слова задачи.
+    _PROHIBIT_VERBS = (
+        "запрещать", "запретить", "препятствовать", "мешать",
+        "помешать", "блокировать", "останавливать", "остановить",
+    )
+
+    def _analyze_prohibition(self, sent: str):
+        """«Красный сигнал светофора запрещает движение» ->
+        ("сигнал светофора", глагол, "движение").
+
+        Субъект и объект — ЦЕЛЫЕ ИМЕННЫЕ ГРУППЫ (определения + родительный
+        зависимый), а не последнее слово: «красный сигнал светофора» — это
+        сигнал, а не светофор. Прилагательное-определение («красный») НЕ входит
+        в имя субъекта: оно признак, а не участник (для него своя карточка -
+        свойство).
+        """
+        toks = self._tokens_with_morph(sent, keep_punct=True)
+        for i, t in enumerate(toks):
+            if t["pos"] not in ("VERB", "INFN"):
+                continue
+            if t["lemma"] not in self._PROHIBIT_VERBS:
+                continue
+            _, stop = syntax_uvod.clause_bounds(toks, i)
+            obj_i = syntax_uvod.object_of(toks, i, "accs")
+            if obj_i is None:
+                continue
+            # подлежащее ищется с ОГЛЯДКОЙ на дополнение: омоним падежа
+            # («движение» — и им., и вин.) иначе сыграет роль подлежащего
+            subj_i = syntax_uvod.subject_of(toks, i, avoid=obj_i)
+            if subj_i is None:
+                continue
+            if subj_i == obj_i or subj_i > i or obj_i <= i:
+                continue
+            sp = syntax_uvod.noun_group(toks, subj_i, stop=stop)
+            op = syntax_uvod.noun_group(toks, obj_i, stop=stop)
+            # имя группы БЕЗ определений: голова + родительные зависимые
+            s_phrase = _group_name(toks, sp)
+            o_phrase = _group_name(toks, op)
+            if s_phrase and o_phrase:
+                return s_phrase, t["lemma"], o_phrase
+        return None
+
+    def _analyze_substantive_object(self, sent: str):
+        """«X остановился на красный» -> (субъект, действие, предлог, объект).
+
+        Субстантивированное прилагательное — прилагательное в роли
+        существительного после предлога («на красный», «в новое»).
+        Объект здесь не NOUN, и обычные рамки его теряют, а между тем это
+        полноценный участник: прилагательное — имя признака, а не только
+        определение. Правило чисто грамматическое:
+          1. Глагол-сказуемое в своей клаузе (то же правило, что везде).
+          2. Справа от него предлог + слово, у которого есть разбор ADJF,
+             согласованный по падежу с предлогом (у «на красный» — винительный,
+             но pymorphy даёт и им. — берём именно падежную форму предлога).
+          3. Никаких списков слов: подходит любое прилагательное.
+        Субъект — подлежащее клаузы (общее правило `subject_of`).
+        """
+        toks = self._tokens_with_morph(sent, keep_punct=True)
+        for i, t in enumerate(toks):
+            if t["pos"] not in ("VERB", "INFN", "GRND", "PRTF", "PRTS"):
+                continue
+            _, stop = syntax_uvod.clause_bounds(toks, i)
+            for j in range(i + 1, min(stop, len(toks))):
+                if toks[j]["pos"] == "PUNCT":
+                    break
+                if toks[j]["pos"] != "PREP":
+                    continue
+                prep = toks[j]["lemma"]
+                if j + 1 >= len(toks) or toks[j + 1]["pos"] == "PUNCT":
+                    continue
+                nxt = toks[j + 1]
+                # предлог допускает НЕСКОЛЬКО падежей («на» — и предложный, и
+                # винительный); прилагательное должно иметь ХОТЯ БЫ ОДИН из них
+                allowed = syntax_uvod.PREP_CASES.get(prep)
+                if not allowed:
+                    continue
+                if not any(self._adj_has_case(nxt, need) for need in allowed):
+                    continue
+                subj_i = syntax_uvod.subject_of(toks, i)
+                if subj_i is None or subj_i >= i:
+                    continue
+                subj = toks[subj_i]["lemma"]
+                return subj, t["lemma"], prep, nxt["lemma"]
+        return None
+
+    def _teach_substantive_object(self, subj, verb, prep, obj, stats):
+        """«автомобиль остановился на красный»: автомобиль REL_CAN_DO остановиться,
+        остановиться OBJECT_OF красный, автомобиль -[RELated]-> красный.
+
+        Связь субъект—объект пишется только тогда, когда оба уже есть в
+        карточках: учитель не выдумывает имён, он соединяет известное.
+        """
+        self.writer.cur_pattern = "substantive_object"
+        subj, verb, obj = _lemma(subj), _lemma(verb), _lemma(obj)
+        if not subj or not verb or not obj:
+            return
+        if subj in _SERVICE or obj in _SERVICE or verb in _SERVICE:
+            return
+        if not self._arg_ok(subj) or not self._arg_ok(verb,
+                                                      allow_infinitive=True):
+            return
+        self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
+        self.writer.add_entity(verb, {"kind": "action"}, parent=None)
+        self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
+        self._add_can_do(subj, verb)
+        self._link_object_of(verb, obj, substantive=True)
+        c, v, o = self._id_of(subj), self._id_of(verb), self._id_of(obj)
+        if c and v and o and c != o:
+            self.writer.add_synapse(c, o, "RELATED", 160)
+            stats["substantive_object"] = \
+                stats.get("substantive_object", 0) + 1
+            stats["entities"] += 3
+
+    def _teach_prohibition(self, subj, verb, obj, stats):
+        """«красный сигнал светофора запрещает движение»:
+        сигнал светофора -[PREVENTS]-> движение; сигнал светофора CAN_DO
+        запрещать, запрещать OBJECT_OF движение.
+        """
+        self.writer.cur_pattern = "prohibition"
+        # имёна групп уже собраны _group_name: ГОЛОВА в лемме,
+        # родительный зависимый — в своей падежной форме («сигнал светофора»);
+        # _lemma по всему выражению сломал бы её обратно на лемму
+        subj = (subj or "").strip().lower()
+        verb = _lemma(verb)
+        obj = (obj or "").strip().lower()
+        if not subj or not verb or not obj:
+            return
+        if subj in _SERVICE or obj in _SERVICE or verb in _SERVICE:
+            return
+        self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
+        self.writer.add_entity(verb, {"kind": "action"}, parent=None)
+        self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
+        self._add_can_do(subj, verb)
+        self._link_object_of(verb, obj)
+        c, v, o = self._id_of(subj), self._id_of(verb), self._id_of(obj)
+        if c and v and o and c != o:
+            self.writer.add_synapse(c, o, "PREVENTS", 200)
+            stats["prohibition"] = stats.get("prohibition", 0) + 1
+            stats["entities"] += 3
+
+    @classmethod
+    def _adj_has_case(cls, tok, need: str) -> bool:
+        """Есть ли у прилагательного разбор в падеже `need`.
+
+        Именительный у краткой/полной формы часто первый по весу («красный»
+        — это и им., и вин.), а предлог однозначно задаёт падеж: у «на» +
+        «красный» винительный мереем по НАЛИЧИЮ разбора, а не по первому.
+        """
+        for r in cls._readings(tok):
+            if r.get("pos") not in ("ADJF", "ADJS"):
+                continue
+            if r.get("case") == need:
+                return True
+        return False
+
     def _analyze_enum_subject(self, sent: str):
         """Составное подлежащее + связка: «A, B и C [создают/усиливают] D»
         -> A REL D, B REL D, C REL D. Рел из link_verbs или _BIND_VERBS.
@@ -2024,6 +2212,7 @@ class TextTeacher:
                  "naming": 0, "can_do": 0, "causes": 0, "synonyms_added": 0,
                  "use_to_make": 0, "bind_verb": 0, "responsible": 0,
                  "link_verbs": 0, "locative": 0,
+                 "substantive_object": 0, "prohibition": 0,
                  "hearst_candidates": 0, "hearst_proper": 0,
                  "hearst_pronoun": 0, "hearst_generic": 0,
                  "parent_rejected": 0}
@@ -2318,6 +2507,15 @@ class TextTeacher:
             target, sources = ib
             stats["influenced_by"] = stats.get("influenced_by", 0) + 1
             self._teach_influenced_by(target, sources, stats)
+        # запрет/помеха: «X запрещает Y» -> X PREVENTS Y
+        pr = self._analyze_prohibition(sent)
+        if pr:
+            self._teach_prohibition(*pr, stats)
+        # субстантивированное прилагательное-дополнение: «остановился на
+        # красный» — прилагательное в роли имени (объект предлога)
+        so = self._analyze_substantive_object(sent)
+        if so:
+            self._teach_substantive_object(*so, stats)
         # «X зависит от A, B и C» -> факторы CAUSES X
         dp = self._analyze_depends_on(sent)
         if dp:
@@ -2653,14 +2851,20 @@ class TextTeacher:
         if c and v:
             self.writer.add_synapse(c, v, "REL_CAN_DO", 200)
 
-    def _link_object_of(self, verb, obj):
-        if not self._arg_ok(verb, allow_infinitive=True) \
-                or not self._arg_ok(obj):
+    def _link_object_of(self, verb, obj, substantive: bool = False):
+        """Синапс «глагол ОБЪЕКТ». `substantive=True` — объект-
+        субстантивированное прилагательное («остановился на красный»):
+        это законная голова, хотя `_arg_ok` обычно требует NOUN.
+        Исключение узкое — только для этой рамки.
+        """
+        if not self._arg_ok(verb, allow_infinitive=True):
+            return
+        if not substantive and not self._arg_ok(obj):
             return
         if _lemma(verb) in _SERVICE or _lemma(obj) in _SERVICE:
             return
         v, o = self._id_of(verb), self._id_of(obj)
-        if v and o:
+        if v and o and v != o:
             self.writer.add_synapse(v, o, "OBJECT_OF", 255)
 
     # Общие головные слова, которые без родительного зависимого усечены
