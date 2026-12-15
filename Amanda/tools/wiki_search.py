@@ -123,12 +123,16 @@ def search(words: List[str], limit: int = 20,
             " WHERE l.lemma IN (" + q_marks + ")"
             " GROUP BY l.title"
             " HAVING COUNT(DISTINCT l.lemma) = " + str(len(ws))
-            + " ORDER BY w DESC LIMIT ?")
-        rows = conn.execute(sql, (*ws, limit * 4)).fetchall()
+            + " ORDER BY w DESC")
+        # Кандидатов берём с запасом: вес у всех слов 1.0, поэтому
+        # сотни статей имеют один счёт, а статья-ответ может оказаться
+        # за пределами LIMIT. Ранжирование по заголовку — в Python.
+        rows = conn.execute(sql, ws).fetchall()
         out = []
-        for title, n, w in rows:
+        for title, n, w in rows[:4000]:
             low = (title or "").lower()
-            hit = sum(1 for x in ws if x in low)
+            title_lemmas = {_lemma(t) for t in words_of(low)}
+            hit = sum(1 for x in ws if x in low or x in title_lemmas)
             out.append({
                 "title": title,
                 "in_title": hit,
@@ -142,13 +146,32 @@ def search(words: List[str], limit: int = 20,
 
 
 def title_exact(word: str, path: Optional[str] = None) -> Optional[Dict]:
-    """Статья с таким точно заголовком (или начинающимся так)."""
+    """Статья с таким точно заголовком (без учёта регистра).
+
+    SQLite `lower()` понимает только латиницу, поэтому сравнение — в Python:
+    кандидаты берутся по леммам заголовка из индекса `lemma` (то есть
+    «правила дорожного движения» -> «правило», «дорожный», «движение»).
+    """
     conn = _connect(path)
     try:
         row = conn.execute(
             "SELECT title, lead, categories, lead_tokens"
-            "  FROM article WHERE lower(title) = ?",
-            (_norm(word),)).fetchone()
+            "  FROM article WHERE title = ?", (word.strip(),)).fetchone()
+        if row is None:
+            want = _norm(word)
+            lemmas = sorted({_lemma(w) for w in words_of(want)})
+            if not lemmas:
+                return None
+            marks = ",".join("?" for _ in lemmas)
+            # lower() в SQLite понижает только латиницу, поэтому сравнение — в Python
+            cand = conn.execute(
+                "SELECT DISTINCT title FROM lemma WHERE lemma IN (" + marks
+                + ")", lemmas).fetchall()
+            titles = [t[0] for t in cand if _norm(t[0] or "") == want]
+            if titles:
+                row = conn.execute(
+                    "SELECT title, lead, categories, lead_tokens"
+                    "  FROM article WHERE title = ?", (titles[0],)).fetchone()
         if row:
             return {"title": row[0], "lead": row[1],
                     "categories": json.loads(row[2] or "[]"),
