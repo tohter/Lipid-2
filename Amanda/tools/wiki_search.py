@@ -60,16 +60,22 @@ def _norm(word: str) -> str:
 
 
 _MORPH = None
+_LEMMA_CACHE: Dict[str, str] = {}
 
 
 def _lemma(word: str) -> str:
     """Словоформа -> лемма (индекс хранит ЛЕММЫ: «правила» там нет,
-    есть «правило»). _MORPH лениво, чтобы импорт tools не тянул pymorphy."""
+    есть «правило»). _MORPH лениво, чтобы импорт tools не тянул pymorphy.
+    Кэш в процессе: ранжирование по заголовку зовёт это тысячи раз."""
     global _MORPH
+    if word in _LEMMA_CACHE:
+        return _LEMMA_CACHE[word]
     if _MORPH is None:
         from pymorphy3 import MorphAnalyzer
         _MORPH = MorphAnalyzer()
-    return _MORPH.parse(word)[0].normal_form.lower()
+    out = _MORPH.parse(word)[0].normal_form.lower()
+    _LEMMA_CACHE[word] = out
+    return out
 
 
 def words_of(text: str) -> List[str]:
