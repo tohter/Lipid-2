@@ -160,7 +160,10 @@ def understand(text: str, base: Dict) -> List[dict]:
             or base.get("public_keywords")
             or _PUBLIC_PREFIXES
         )
-        audience_id = int(any(k in sent.lower() for k in public_keywords))
+        # Публичность — по ЛЕММАМ, а не подстрокой: в тексте «на всю улицу»,
+        # а ключ в данных «улица»; подстрока «улица» в «улицу» не входит.
+        sent_lemmas = {t["lemma"] for t in toks}
+        audience_id = int(any(k in sent_lemmas for k in public_keywords))
 
         # ── для каждого глагола: субъект = ближайшее сущ. (им.) перед ним ────
         # предмет доверия (по всему предложению): слово с key_box
