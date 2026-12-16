@@ -105,3 +105,37 @@ def test_id_of_follows_synonym_for_multyword_names():
     assert tt._id_of("движение транспорта") == 6113
     assert tt._id_of("движение планет") is None   # чужое составное — не то
     assert tt._id_of("транспорт") is None         # однословная омонимия — нельзя
+
+
+# ── местоименное прилагательное не понятие (граммема Apro) ──────────────
+
+@pytest.mark.parametrize("word", ["любой", "другой", "каждый", "такой"])
+def test_pronoun_adjective_is_not_a_concept(teacher, word):
+    """«любой»/«другой» — указание, а не признак; в аргументы не пускаем.
+
+    Отсюда раньше росли `движение REL_CAN_DO запретить`,
+    `запретить OBJECT_OF любой`, `поворот RELATED другой`.
+    """
+    assert teacher._arg_ok(word, stats={}) is False
+
+
+@pytest.mark.parametrize("word", ["красный сигнал", "военный персонал"])
+def test_qualitative_adjective_is_not_filtered_as_pronoun(teacher, word):
+    """«красный»/«военный» (ADJF без Apro) в именной группе — законны.
+
+    Их отсекает не фильтр местоимений: причина отказа (если есть) другая.
+    """
+    stats = {}
+    assert teacher._arg_ok(word, stats=stats) is True
+
+
+def test_substantive_object_skips_pronoun_adjective(teacher):
+    """«в любом направлении» — не «остановился на красный»."""
+    assert teacher._analyze_substantive_object(
+        "Движение без остановки запрещено в любом направлении.") is None
+
+
+def test_substantive_object_still_works(teacher):
+    assert teacher._analyze_substantive_object(
+        "Автомобиль остановился на красный.") == (
+        "автомобиль", "остановиться", "на", "красный")

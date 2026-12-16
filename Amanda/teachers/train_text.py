@@ -833,7 +833,11 @@ class TextTeacher:
                                  # Anum — счётное прилагательное («один»,
                                  # «второй»): числительное по граммеме,
                                  # а не по списку слов
-                                 "anum": "Anum" in q.tag.grammemes}
+                                 "anum": "Anum" in q.tag.grammemes,
+                                 # Apro — местоименное прилагательное
+                                 # («любой», «другой», «каждый»):
+                                 # не понятие, решается граммемой
+                                 "apro": "Apro" in q.tag.grammemes}
                                 for q in parses]
                     # все падежные разборы формы: нужны, чтобы отличить
                     # омонимию им./вин. («в ядро») от предложного («в ядре»)
@@ -1727,6 +1731,12 @@ class TextTeacher:
                 if j + 1 >= len(toks) or toks[j + 1]["pos"] == "PUNCT":
                     continue
                 nxt = toks[j + 1]
+                # местоименное прилагательное («любой», «другой», «каждый»)
+                # — не признак, а указание: «в любом направлении» ничего
+                # не называет. Правило грамматическое (граммема Apro),
+                # без списков слов.
+                if self._adj_is_pronoun(nxt):
+                    continue
                 # предлог допускает НЕСКОЛЬКО падежей («на» — и предложный, и
                 # винительный); прилагательное должно иметь ХОТЯ БЫ ОДИН из них
                 allowed = syntax_uvod.PREP_CASES.get(prep)
@@ -1810,6 +1820,15 @@ class TextTeacher:
             if r.get("case") == need:
                 return True
         return False
+
+    def _adj_is_pronoun(cls, tok) -> bool:
+        """Местоименное прилагательное (граммема Apro: «любой», «другой»).
+
+        Такое слово — указание, а не признак («в любом направлении»
+        ничего не называет). Решается граммемой, не списком слов:
+        «красный», «военный» — ADJF без Apro и остаются понятиями.
+        """
+        return any(r.get("apro") for r in cls._readings(tok))
 
     def _analyze_enum_subject(self, sent: str):
         """Составное подлежащее + связка: «A, B и C [создают/усиливают] D»
@@ -2785,6 +2804,16 @@ class TextTeacher:
             readings = self._readings(t)
             if t.get("pos") == "NUMR" or any(r.get("anum") for r in readings):
                 return self._reject_arg(stats, "filtered_numeral")
+
+        # 3а) местоименное прилагательное (граммема Apro: «любой», «другой»,
+        #     «каждый», «такой») — тоже НЕ понятие. Слово «любой» без
+        #     существительного ни на что не указывает: из него рождались
+        #     «движение REL_CAN_DO запретить», «запретить OBJECT_OF любой».
+        #     Решается по граммеме, а не списком слов: «красный», «военный»
+        #     — ADJF без Apro и остаются понятиями.
+        for t in tokens:
+            if any(r.get("apro") for r in self._readings(t)):
+                return self._reject_arg(stats, "filtered_pronoun_adjective")
 
         # 4) голова группы: слово, которое не может быть определением
         idx = self.head_index(tokens)
