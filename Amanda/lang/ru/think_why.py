@@ -52,11 +52,12 @@ class Graph:
         self.inc: Dict[int, List[Dict]] = {}
         for syn in self.base.get("synapses") or []:
             src, dst = syn.get("source"), syn.get("target")
-            if src is None or dst is None:
-                continue
+            rel = (syn.get("rel") or "").upper()
+            if src is None or dst is None or not rel:
+                continue            # ребро без концов или без типа — не ребро
             src, dst = int(src), int(dst)
             rec = {"source": src, "target": dst,
-                   "rel": (syn.get("rel") or "").upper(),
+                   "rel": rel,
                    "weight": syn.get("weight", 128),
                    "quote": syn.get("quote") or "",
                    "source_type": syn.get("source_type") or ""}
