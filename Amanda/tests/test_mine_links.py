@@ -138,3 +138,27 @@ def test_incident_list_lives_in_data_not_code():
               encoding="utf-8") as f:
         cfg = json.load(f)
     assert cfg.get("incident_by_category"), "списка категорий-случаев нет"
+
+
+# ── полисемия: у многозначного слова соседи — сборная солянка ────────────
+
+def test_polysemous_word_gives_no_related():
+    """«станция» (30 синсетов: вокзал, космическая, электрическая, биологическая)
+    -> соседи из РАЗНЫХ значений (бензин, биология, животное). Не пишем:
+    такую связь не отличить от верной.
+    """
+    from tools import mine_links as ml
+
+    assert ml._too_polysemous("станция") is True
+    assert ml._too_polysemous("светофор") is False
+
+
+def test_polysemous_mining_is_dry_run_clean():
+    """Прогон добычи вхолостую: у полисемного слова нет ни related, ни domain."""
+    from tools import mine_links as ml
+
+    res = ml.mine(["станция"], writer=None, dry=True, depth=1)
+    st = res["stats"]
+    assert st.get("related_skipped", 0) >= 1
+    assert st.get("domains_skipped", 0) >= 1
+    assert st["domains"] == 0

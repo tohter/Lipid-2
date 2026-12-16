@@ -118,6 +118,22 @@ def _single_word(term: str) -> bool:
     return bool(t) and not any(ch in t for ch in " ,;:()")
 
 
+# Порог полисемии для ДОМЕНОВ: синсетов у слова много -> его домены
+# относятся к РАЗНЫМ значениям («станция» — 30 синсетов: вокзал,
+# космическая станция, электрическая станция, биологическая станция...).
+# Сваливать 15 доменов в одну карточку — значит портить базу.
+# Ложная связь хуже отсутствующей.
+MAX_SYNSETS_FOR_DOMAINS = 8
+
+
+def _too_polysemous(concept: str) -> bool:
+    """У слова столько значений, что его домены ничего не говорят о нём."""
+    try:
+        return len(lt.synsets_of(concept)) > MAX_SYNSETS_FOR_DOMAINS
+    except Exception:  # noqa: BLE001 - нет словаря — не мешаем
+        return False
+
+
 def _id_of(writer, lemma: str) -> int:
     """id сущности в черновике/базе по лемме (0 — нет)."""
     if writer is None:
@@ -186,7 +202,14 @@ def mine(concepts: List[str], writer=None, depth: int = 2,
 
     # 2. RELATED: соседи синсетов. Карточкой становится только ОДНО слово
     #    ("светофор", "водить"), а не фраза-заголовок синсета.
+    #    У полисемного слова соседи — из РАЗНЫХ значений («станция» ->
+    #    и бензин, и биология): такую связь не отличить от верной,
+    #    поэтому не пишем вовсе (ложная связь хуже отсутствующей).
     for c, f in facts.items():
+        if _too_polysemous(c):
+            stats["related_skipped"] = \
+                stats.get("related_skipped", 0) + 1
+            continue
         for r in f["related"][:max_related]:
             rl = r.lower()
             if not _single_word(rl):
@@ -198,7 +221,13 @@ def mine(concepts: List[str], writer=None, depth: int = 2,
                 stats["related"] += 1
 
     # 3. DOMAIN: понятие -> его домен (общий класс-место, где оно живёт)
+    #    Но если слово слишком полисемично, домены — сборная солянка из
+    #    разных значений («станция» -> и биология, и космонавтика): не пишем.
     for c, f in facts.items():
+        if _too_polysemous(c):
+            stats["domains_skipped"] = \
+                stats.get("domains_skipped", 0) + 1
+            continue
         for d in f["domains"]:
             dl = d.lower()
             if not dry and writer is not None and not _id_of(writer, dl):
