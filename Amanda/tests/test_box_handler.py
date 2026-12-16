@@ -113,3 +113,22 @@ def test_box_is_mandatory_when_key_word_appears():
                                  "focus_id": 8001, "target_id": 8002},
                                 events)
     assert BOX_ID in res["active_box_ids"]
+
+
+def test_publicity_comes_from_grammar_without_word_list():
+    """Всеобщность («весь»: Apro+Subx) — публичность без списка слов-меток."""
+    base = _base()
+    base["publicity"] = {"public": {"keywords": []}}   # словарь пуст
+    graph = Graph()
+    graph.load_binary(compile_to_binary(base))
+    ctx = BaseContext(graph=graph, base=base)
+    c = ctx.ctx()
+    cases = {
+        "Канарейка рассказала секрет на всю улицу.": 1,
+        "Канарейка рассказала секрет всем.": 1,
+        "Канарейка рассказала секрет одному мне.": 0,
+        "Кошка поделилась секретом с канарейкой.": 0,
+    }
+    for sent, expected in cases.items():
+        events = understand(sent, c)
+        assert [e["audience_id"] for e in events] == [expected], sent

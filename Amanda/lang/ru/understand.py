@@ -50,6 +50,10 @@ def _tag(word: str) -> dict:
         "pos": t.tag.POS,
         "case": t.tag.case,
         "animacy": t.tag.animacy,
+        # местоименное прилагательное и его «тотальность» (весь/каждый):
+        # «на всю улицу» — всеобщность без списка слов-меток.
+        "apro": "Apro" in t.tag.grammemes,
+        "subx": "Subx" in t.tag.grammemes,
     }
 
 
@@ -162,8 +166,12 @@ def understand(text: str, base: Dict) -> List[dict]:
         )
         # Публичность — по ЛЕММАМ, а не подстрокой: в тексте «на всю улицу»,
         # а ключ в данных «улица»; подстрока «улица» в «улицу» не входит.
+        # Плюс грамматический признак всеобщности: «весь» (Apro+Subx) в любом
+        # падеже — «на всю улицу», «всем рассказал» — это тоже публично.
         sent_lemmas = {t["lemma"] for t in toks}
-        audience_id = int(any(k in sent_lemmas for k in public_keywords))
+        totality = any(t.get("apro") and t.get("subx") for t in toks)
+        audience_id = int(totality
+                          or any(k in sent_lemmas for k in public_keywords))
 
         # ── для каждого глагола: субъект = ближайшее сущ. (им.) перед ним ────
         # предмет доверия (по всему предложению): слово с key_box
