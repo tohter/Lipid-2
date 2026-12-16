@@ -45,6 +45,45 @@ def _empty_base() -> Dict:
 _LAST_QUOTES: List[str] = []
 
 
+def _sentence_ok(sentence: str, teacher) -> bool:
+    """Можно ли учить учителя на этом предложении?
+
+    ФИЛЬТР 1 — ЯРЛЫК (engine.labels): единичный случай и прямая речь
+    (`kind == "episode"`) знанием не становятся, даже если напечатаны в
+    энциклопедии. Именно из такого предложения ("на красный сигнал
+    светофора остановился транспорт с военным персоналом Генерального
+    штаба Турции") в базу лезли `остановиться OBJECT_OF военный`
+    и `сигнал REL_CAN_DO остановиться`.
+
+    Список эпизодных видов берётся из конфига маршрутизатора
+    (`routing.episode_kinds`), а не из кода: решение "что такое эпизод"
+    уже записано в данных.
+
+    Возвращает True, если предложение можно разбирать на связи.
+    """
+    if not (sentence or "").strip():
+        return False
+    try:
+        from engine import router as route_module
+        rules = route_module.load_config().get("routing") or {}
+        episode_kinds = set(rules.get("episode_kinds") or ["episode"])
+        drop_kinds = set(rules.get("drop_kinds") or [])
+        from engine import labels as label_module
+        from teachers import train_text as tt_module
+        tokens = teacher._tokens_with_morph(sentence)
+        lb = label_module.label_sentence(tokens, sentence,
+                                         tt_module._MORPH)
+    except Exception:  # noqa: BLE001 - фильтр вспомогателен: не портим обучение
+        return True
+    if (lb.kind or "") in episode_kinds:
+        return False            # единичный случай/реплика — не знание
+    if (lb.kind or "") in drop_kinds:
+        return False            # объём: лишнее не пишем
+    if getattr(lb, "speech", False):
+        return False            # прямая речь персонажа — тоже эпизод
+    return True
+
+
 def _attach_quotes(teacher, quotes: List[str]) -> int:
     """Приписать связям без цитаты предложение-источник."""
     draft = teacher.writer.draft
@@ -184,6 +223,18 @@ def build(text: str, out_path: str, depth: int = 1,
                     extra_quotes.append(s["text"])
             log("3. Википедия: статей %d (+по имени %d), предложений с парой %d" %
                 (sum(len(i["articles"]) for i in facts), len(tfacts), n_sent))
+            # ФИЛЬТР 1 (ЯРЛЫК): единичный случай/реплика — не знание.
+            # Сам ярлык уже есть (engine.labels), но учитель его только
+            # «зеркалит» в карантин, а в черновик пишет всё равно. Здесь
+            # мы решаем ДО обучения: на эпизодных предложениях не учимся
+            # вообще, и в цитаты-свидетели они тоже не идут.
+            n_before = len(quotes)
+            quotes = [q for q in dict.fromkeys(quotes)
+                      if _sentence_ok(q, teacher)]
+            extra_quotes = [q for q in dict.fromkeys(extra_quotes)
+                            if _sentence_ok(q, teacher)]
+            log("   фильтр ярлыка: оставлено %d из %d предложений" %
+                (len(quotes), n_before))
             # предложения читает ТОТ ЖЕ учитель: его анализаторы дают
             # типизированные связи (PREVENTS и т.д.) с цитатой
             if train_sentences and quotes:
