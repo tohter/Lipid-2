@@ -1830,6 +1830,163 @@ class TextTeacher:
         """
         return any(r.get("apro") for r in cls._readings(tok))
 
+    # ── ИМЕНА СМЫСЛОВ RuWordNet («ТЕРЯТЬ ДОВЕРИЕ», «ОКАЗАТЬ ДОВЕРИЕ») ──
+    # RuWordNet называет смысл глагола фразой «инфинитив + объект».
+    # Имя смысла — такой же языковой текст, значит его разбирает та же
+    # морфология: «ТЕРЯТЬ ДОВЕРИЕ» = терять(INFN) + доверие(accs).
+    # Отсюда действие и объект его воздействия без списков слов:
+    #   ДОВЕРЯТЬ, ИСПЫТЫВАТЬ ДОВЕРИЕ -> доверять INCREASES доверие
+    #   НЕДОВЕРИЕ («отсутствие доверия») -> терять DECREASES доверие
+    # Знак (+/-) — из карточки синсета, а не из списка глаголов:
+    #   если определение синсета говорит «отсутствие/нарушение» или его
+    #   имя начинается с «не-» — это потеря (DECREASES), иначе обретение
+    #   (INCREASES).
+    _LOSS_MARKERS = ("отсутствие", "нарушение", "нарушить", "нарушать",
+                     "лишение", "лишён", "ущерб", "вред", "раскрыт",
+                     "сделать явным", "обнаруж", "выдать", "предатель",
+                     "измен")
+
+    @staticmethod
+    def _sense_name_pair(name: str):
+        """Имя смысла «ИНФИНИТИВ + СУЩЕСТВИТЕЛЬНОЕ» -> (действие, объект).
+
+        Чисто грамматически: первое слово — глагол-действие, второе —
+        существительное в винительном падеже (объект воздействия).
+        «ТЕРЯТЬ ДОВЕРИЕ» -> ("терять", "доверие").
+        Имена из нескольких слов с союзами/предлогами пропускаем: они не
+        дают чистой пары (одношаговая проверка длины).
+        """
+        words = [w.lower() for w in (name or "").split()]
+        if len(words) != 2:
+            return None
+        morph = lexicon._ensure_morph()
+        if not morph:
+            return None
+        a = morph.parse(words[0])[0]
+        b = morph.parse(words[1])[0]
+        if a.tag.POS not in ("INFN", "VERB"):
+            return None
+        if b.tag.POS != "NOUN":
+            return None
+        return a.normal_form, b.normal_form
+
+    @staticmethod
+    def _sense_is_loss(synset: dict) -> bool:
+        """Синсет — «потеря/нарушение»? Смотрим его определение.
+
+        «НЕДОВЕРИЕ» — «отсутствие доверия…»; «ИЗМЕНИТЬ (НАРУШИТЬ
+        ВЕРНОСТЬ)» — «нарушить верность». Если в определении есть слово
+        потери/нарушения — это DECREASES. Иначе — INCREASES.
+        """
+        definition = (synset.get("definition") or "").lower()
+        title = (synset.get("title") or "").lower()
+        if title.startswith("не") or " не " in title:
+            return True
+        return any(m in definition for m in TextTeacher._LOSS_MARKERS)
+
+    @staticmethod
+    def _all_sense_names():
+        """Все имена смыслов RuWordNet: [(synset_id, name), …] одним SQL.
+
+        Пакетно, потому что ORM-обход `s.senses` тянет запрос на каждый
+        синсет (59 тыс. синсетов = минуты); один SELECT — 0.3 с.
+        """
+        wn = lexicon._rwn()
+        if wn is None:
+            return []
+        try:
+            from sqlalchemy import text as sql_text
+            rows = list(wn.session.execute(
+                sql_text("select sense.synset_id, sense.name from sense")))
+        except Exception:
+            return []
+        return [(sid, (name or "")) for sid, name in rows]
+
+    @staticmethod
+    def _synset_cards(ids):
+        """Заголовок и определение синсетов одним SQL: {id: (title, def)}."""
+        wn = lexicon._rwn()
+        if wn is None or not ids:
+            return {}
+        try:
+            from sqlalchemy import text as sql_text, bindparam
+            q = sql_text("select synset.id, synset.title, synset.definition "
+                         "from synset where synset.id in :ids")
+            q = q.bindparams(bindparam("ids", expanding=True))
+            rows = list(wn.session.execute(q, {"ids": list(ids)}))
+        except Exception:
+            return {}
+        return {i: (t or "", d or "") for i, t, d in rows}
+
+    def _analyze_rwn_sense_names(self, concept: str, sense_rows=None):
+        """Синсеты RuWordNet, называющие ДЕЙСТВИЕ НАД ПОНЯТИЕМ.
+
+        Ход от ПОНЯТИЯ (существительного): ищем синсеты-действия, в
+        заголовке или имени смысла которых есть само слово. У RuWordNet
+        это прямая запись: «ТЕРЯТЬ ДОВЕРИЕ», «ОКАЗАТЬ ДОВЕРИЕ»,
+        «ДОВЕРЯТЬ, ИСПЫТЫВАТЬ ДОВЕРИЕ» — всё это имена смыслов.
+        Из имени строится связь «действие -> объект» (см. _sense_name_pair),
+        знак (+/-) — из карточки синсета (см. _sense_is_loss).
+        Слово-понятие берётся из текста, а не из списка в коде.
+        """
+        out = []
+        key = (concept or "").strip().lower()
+        if not key or " " in key:
+            return out
+        if sense_rows is None:
+            sense_rows = self._all_sense_names()
+        forms = {key, key.replace("ё", "е")}
+        morph = lexicon._ensure_morph()
+        if morph:
+            try:
+                forms |= {r.normal_form for r in morph.parse(key)[:4]}
+            except Exception:
+                pass
+        # синсеты, где слово встречается в имени смысла
+        hits = []
+        for sid, name in sense_rows:
+            if not str(sid).endswith("-V"):
+                continue
+            if not (set(re.findall(r"[а-яё]+", name.lower())) & forms):
+                continue
+            hits.append((sid, name))
+        if not hits:
+            return out
+        cards = self._synset_cards({sid for sid, _ in hits})
+        seen = set()
+        for sid, name in hits:
+            title, definition = cards.get(sid, ("", ""))
+            syn = {"id": sid, "title": title, "definition": definition}
+            rel = "DECREASES" if self._sense_is_loss(syn) else "INCREASES"
+            for nm in [name, title]:
+                pair = self._sense_name_pair(nm)
+                if not pair:
+                    continue
+                do, obj = pair
+                if obj != key:
+                    continue
+                if do == obj or (do, obj, rel) in seen:
+                    continue
+                seen.add((do, obj, rel))
+                out.append((do, obj, rel, sid))
+        return out
+
+    def _teach_rwn_sense_names(self, concept: str, stats: dict,
+                               sense_rows=None) -> None:
+        """Записать связи «действие -> объект» из имён смыслов глагола."""
+        for do, obj, rel, sid in self._analyze_rwn_sense_names(
+                concept, sense_rows=sense_rows):
+            if do in _SERVICE or obj in _SERVICE:
+                continue
+            self.writer.cur_pattern = "rwn_sense_name"
+            self.writer.add_entity(do, {"kind": "action"}, parent=None)
+            self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
+            a, b = self._id_of(do), self._id_of(obj)
+            if not a or not b or a == b:
+                continue
+            self.writer.add_synapse(a, b, rel, 180)
+            stats["rwn_sense_names"] = stats.get("rwn_sense_names", 0) + 1
+
     def _analyze_enum_subject(self, sent: str):
         """Составное подлежащее + связка: «A, B и C [создают/усиливают] D»
         -> A REL D, B REL D, C REL D. Рел из link_verbs или _BIND_VERBS.
@@ -2232,6 +2389,7 @@ class TextTeacher:
                  "use_to_make": 0, "bind_verb": 0, "responsible": 0,
                  "link_verbs": 0, "locative": 0,
                  "substantive_object": 0, "prohibition": 0,
+                 "rwn_sense_names": 0,
                  "hearst_candidates": 0, "hearst_proper": 0,
                  "hearst_pronoun": 0, "hearst_generic": 0,
                  "parent_rejected": 0}
@@ -2239,6 +2397,11 @@ class TextTeacher:
         self._cur_stats = stats
         # ПРОХОД 1: выучить новые слова (карточки с обязательным description)
         self._teach_new_words(text, stats, document_id=doc_id)
+        # ПРОХОД 1б: имена смыслов RuWordNet — «ТЕРЯТЬ ДОВЕРИЕ»,
+        # «ОКАЗАТЬ ДОВЕРИЕ» — связи «действие -> объект» (INCREASES/DECREASES)
+        sense_rows = self._all_sense_names()
+        for concept in self._extract_concepts(text):
+            self._teach_rwn_sense_names(concept, stats, sense_rows=sense_rows)
         # ПРОХОД 2: определить связи между понятиями
         for sent in self.sentences(text):
             # кандидаты «вид — класс» (Хёрст) — в карантин, не в базу
