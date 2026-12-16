@@ -1987,6 +1987,118 @@ class TextTeacher:
             self.writer.add_synapse(a, b, rel, 180)
             stats["rwn_sense_names"] = stats.get("rwn_sense_names", 0) + 1
 
+    # ── ЯЩИК ОТНОШЕНИЯ (собирается учителем из RuWordNet + реестра) ──
+    # Понятие-отношение узнаётся по языку: гипероним «ОТНОШЕНИЯ» (класс
+    # RuWordNet) или определение «отношение к …». Отношение — всегда между
+    # двумя, значит область ящика: [owner, other, about].
+    _RELATION_HYPER = "ОТНОШЕНИ"
+
+    @staticmethod
+    def _relation_of_concept(concept: str):
+        """Как называется отношение в реестре для этого понятия?
+
+        Мост «понятие -> result_relation» — по описанию отношения в
+        `engine.relations.REGISTRY` (у REL_TRUST оно — «доверие»).
+        Не вышло — None, ящик не строим: лучше пропустить, чем соврать.
+        """
+        from engine.relations import REGISTRY
+        key = (concept or "").strip().lower()
+        if not key:
+            return None
+        morph = lexicon._ensure_morph()
+        roots = {key}
+        if morph:
+            try:
+                roots |= {r.normal_form for r in morph.parse(key)[:4]}
+            except Exception:
+                pass
+        for rel in REGISTRY.all_relations():
+            desc = (getattr(rel, "description", "") or "").strip().lower()
+            if not desc or ":" in desc:
+                continue  # служебные описания «иерархия: X ЯВЛЯЕТСЯ Y»
+            if desc in roots:
+                return rel.name
+        return None
+
+    def _analyze_relation_box(self, concept: str):
+        """Стоит ли этому понятию быть ЯЩИКОМ-отношением?
+
+        Берём синсеты-существительные; смотрим:
+          * гипероним содержит «ОТНОШЕНИ» (МЕЖЛИЧНОСТНЫЕ ОТНОШЕНИЯ) — класс;
+          * либо определение само говорит «отношение».
+        Возвращает (result_relation, description) или None.
+        """
+        key = (concept or "").strip().lower()
+        if not key or " " in key:
+            return None
+        rel = self._relation_of_concept(key)
+        if not rel:
+            return None
+        try:
+            synsets = lexicon._synsets_of(key)
+        except Exception:
+            return None
+        for s in synsets:
+            if not str(s.get("id", "")).endswith("-N"):
+                continue
+            hypers = " ".join(s.get("hypernyms") or []).lower()
+            definition = (s.get("definition") or "").lower()
+            if self._RELATION_HYPER in hypers or "отношение" in definition:
+                return rel, (s.get("definition") or "")
+        return None
+
+    def _teach_relation_box(self, concept: str, stats: dict,
+                             sense_rows=None) -> None:
+        """Учитель сам строит карточку ящика-отношения.
+
+        Что берётся из языка (RuWordNet), а не из списка в коде:
+          * понятие-отношение («доверие»: гипероним МЕЖЛИЧНОСТНЫЕ ОТНОШЕНИЯ);
+          * название result_relation — из описания отношения в реестре;
+          * правила incr/decr — из уже выученных связей INCREASES/DECREASES,
+            ведущих в это понятие (имена смыслов: ОКАЗАТЬ ДОВЕРИЕ/ТЕРЯТЬ ДОВЕРИЕ).
+        Что берётся из семантики ящика-отношения (одно для всех таких ящиков):
+          * область [owner, other, about] и привязка к вопросу.
+        """
+        got = self._analyze_relation_box(concept)
+        if not got:
+            return
+        rel_name, description = got
+        # правила: кто повышает / понижает это отношение
+        links = self._analyze_rwn_sense_names(concept, sense_rows=sense_rows)
+        if not links:
+            return
+        rules = []
+        for action, _obj, rel, _sid in links:
+            action_id = self._id_of(action)
+            if not action_id:
+                continue
+            command = "incr" if rel == "INCREASES" else "decr"
+            rules.append({"id": self.writer._alloc_id(), "command": command,
+                          "weight": 60 if command == "incr" else 255,
+                          "match": {"action_id": action_id}})
+        if not rules:
+            return
+        self.writer.cur_pattern = "relation_box"
+        self.writer.add_entity(concept, {"kind": "entity", "description": description},
+                               parent=None)
+        card = self.writer.add_entity(concept, {
+            "kind": "box", "box": True, "initial": 0,
+            "minimum": 0, "maximum": 255,
+            "scope_fields": ["owner", "other", "about"],
+            "scope_bindings": {"owner": "question.focus_id",
+                               "other": "question.target_id",
+                               "about": "event.about"},
+            "source_field": "owner", "target_field": "other",
+            "about_field": "about",
+            "result_relation": rel_name,
+            "scope_inherit_about": True,
+            # ящик-отношение включается, когда вопрос спрашивает про
+            # отношения между двумя (флаг «relations» ставит analyze_question)
+            "activation_flags": ["relations"],
+            "synapses": rules,
+        }, parent=None)
+        stats["relation_box"] = stats.get("relation_box", 0) + 1
+
     def _analyze_enum_subject(self, sent: str):
         """Составное подлежащее + связка: «A, B и C [создают/усиливают] D»
         -> A REL D, B REL D, C REL D. Рел из link_verbs или _BIND_VERBS.
@@ -2389,7 +2501,7 @@ class TextTeacher:
                  "use_to_make": 0, "bind_verb": 0, "responsible": 0,
                  "link_verbs": 0, "locative": 0,
                  "substantive_object": 0, "prohibition": 0,
-                 "rwn_sense_names": 0,
+                 "rwn_sense_names": 0, "relation_box": 0,
                  "hearst_candidates": 0, "hearst_proper": 0,
                  "hearst_pronoun": 0, "hearst_generic": 0,
                  "parent_rejected": 0}
@@ -2402,6 +2514,9 @@ class TextTeacher:
         sense_rows = self._all_sense_names()
         for concept in self._extract_concepts(text):
             self._teach_rwn_sense_names(concept, stats, sense_rows=sense_rows)
+        # ПРОХОД 1в: понятие-отношение становится ЯЩИКОМ (сборка из RWN)
+        for concept in self._extract_concepts(text):
+            self._teach_relation_box(concept, stats, sense_rows=sense_rows)
         # ПРОХОД 2: определить связи между понятиями
         for sent in self.sentences(text):
             # кандидаты «вид — класс» (Хёрст) — в карантин, не в базу

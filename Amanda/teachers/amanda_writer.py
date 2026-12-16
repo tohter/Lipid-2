@@ -66,10 +66,15 @@ KINDS = {"entity", "class", "action", "attribute", "adverb",
          "emotion", "knowledge", "rules", "box"}
 
 # Поля сущности, которые Amanda умеет понимать (всё необязательное).
+# Поля ящика (initial/minimum/maximum/…) читает BoxHandler — значит они
+# часть словаря карточки, а не мусор.
 KNOWN_FIELDS = {"id", "kind", "description", "synonyms", "parent", "can_do",
                 "properties", "relate", "attribute_of", "variants", "animated",
                 "key_box", "synapses", "box", "scope_fields", "scope_bindings",
-                "result_relation", "parent_confidence", "parent_source"}
+                "result_relation", "parent_confidence", "parent_source",
+                "initial", "minimum", "maximum", "activation_flags",
+                "scope_inherit_about", "source_field", "target_field",
+                "about_field"}
 
 
 def _load_json(path: str) -> Dict:
@@ -405,6 +410,11 @@ class AmandaWriter:
         """Честное слияние: дополняем, не затираем. Свойства предка не дублируем."""
         for k, v in new.items():
             if k in ("id", "_source"):
+                continue
+            # уточнение вида: понятие было entity — учитель узнал, что это
+            # ящик (box). Это уточнение в сторону более точного знания.
+            if k == "kind" and v == "box" and new.get("box"):
+                existing[k] = v
                 continue
             if isinstance(v, list):
                 cur = existing.setdefault(k, [])
