@@ -105,3 +105,36 @@ def test_empty_sentence_is_not_trained(teacher):
     from tools.build_base import _sentence_ok
     assert _sentence_ok("", teacher) is False
     assert _sentence_ok("   ", teacher) is False
+
+
+# ── ФИЛЬТР 3: статья-случай не источник правила ────────────────────────
+
+def test_incident_articles_are_rejected():
+    """«Теракт в Анкаре» — рассказ об одном событии, а не о правиле.
+
+    Такую статью не отличить по совстречаемости слов, зато категории
+    Вики говорят прямо: «Террористические акты 2016 года».
+    """
+    from tools.build_base import _article_is_incident
+
+    assert _article_is_incident("Теракт в Анкаре (февраль 2016)") is True
+    assert _article_is_incident("Убийство Тупака Шакура") is True
+
+
+def test_topic_articles_are_kept():
+    """А статьи о правилах и понятиях — источник знания."""
+    from tools.build_base import _article_is_incident
+
+    assert _article_is_incident("Светофор") is False
+    assert _article_is_incident("Правый поворот на красный свет") is False
+
+
+def test_incident_list_lives_in_data_not_code():
+    """Список категорий-случаев — в data/wiki_config.json, а не в коде."""
+    import json
+    from tools.build_base import _ROOT
+
+    with open(os.path.join(_ROOT, "data", "wiki_config.json"),
+              encoding="utf-8") as f:
+        cfg = json.load(f)
+    assert cfg.get("incident_by_category"), "списка категорий-случаев нет"

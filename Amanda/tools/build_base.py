@@ -45,6 +45,42 @@ def _empty_base() -> Dict:
 _LAST_QUOTES: List[str] = []
 
 
+def _article_is_incident(title: str) -> bool:
+    """Статья о СЛУЧАЕ, а не о теме? (ФИЛЬТР 3 — КАТЕГОРИИ)
+
+    «Теракт в Анкаре (февраль 2016)», «Убийство Тупака Шакура» — рассказ
+    об одном событии. По совстречаемости слов их не отличить от правила,
+    а категории Вики говорят прямо: «Террористические акты 2016 года»,
+    «Убийства, совершённые в 1996 году».
+
+    Список начал категорий — в данных (`data/wiki_config.json`,
+    `incident_by_category`), не в коде: решение «что такое случай»
+    принадлежит хозяину.
+
+    Нет категорий / нет файла — считаем, что статья годна (лучше
+    пропустить фильтр, чем потерять знание).
+    """
+    try:
+        from tools import wiki_search as ws
+        with open(os.path.join(_ROOT, "data", "wiki_config.json"),
+                  encoding="utf-8") as f:
+            cfg = json.load(f)
+        prefixes = [str(p).lower()
+                    for p in (cfg.get("incident_by_category") or [])]
+        if not prefixes:
+            return False
+        row = ws.article_row(title) or {}
+        cats = row.get("categories") or []
+    except Exception:  # noqa: BLE001 - фильтр вспомогательный
+        return False
+    for name in cats:
+        low = str(name).lower()
+        for prefix in prefixes:
+            if low.startswith(prefix):
+                return True
+    return False
+
+
 def _sentence_ok(sentence: str, teacher) -> bool:
     """Можно ли учить учителя на этом предложении?
 
@@ -197,9 +233,14 @@ def build(text: str, out_path: str, depth: int = 1,
             facts = mw.mine_pairs(pairs, limit=wiki_limit,
                                   local=not wiki_online)
             n_sent = 0
+            n_incident = 0
             quotes = []
             for item in facts:
                 for art in item["articles"]:
+                    # ФИЛЬТР 3 (КАТЕГОРИИ): статья-случай не источник правила.
+                    if _article_is_incident(art["title"]):
+                        n_incident += 1
+                        continue
                     for s in art["sentences"]:
                         if s["hit"] >= 2:      # оба слова в одном предложении
                             n_sent += 1
@@ -213,6 +254,11 @@ def build(text: str, out_path: str, depth: int = 1,
             tfacts = mw.mine_titles(now_concepts, local=not wiki_online)
             extra_quotes = []
             for it in tfacts:
+                # ФИЛЬТР 3: статья-случай не даёт знания (у «Светофора»
+                # категории «Организация дорожного движения» — пройдёт).
+                if _article_is_incident(it["title"]):
+                    n_incident += 1
+                    continue
                 # из тела статьи берём несколько самых «плотных» предложений
                 for s in it["sentences"][:4]:
                     n_sent += 1
@@ -223,6 +269,7 @@ def build(text: str, out_path: str, depth: int = 1,
                     extra_quotes.append(s["text"])
             log("3. Википедия: статей %d (+по имени %d), предложений с парой %d" %
                 (sum(len(i["articles"]) for i in facts), len(tfacts), n_sent))
+            log("   фильтр категорий: отсеяно статей-случаев %d" % n_incident)
             # ФИЛЬТР 1 (ЯРЛЫК): единичный случай/реплика — не знание.
             # Сам ярлык уже есть (engine.labels), но учитель его только
             # «зеркалит» в карантин, а в черновик пишет всё равно. Здесь
