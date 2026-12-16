@@ -156,3 +156,66 @@ def test_box_stays_silent_without_the_relation_flag(drafted):
     base, _ = drafted
     res = _run_box(base, ["оказать"], flags=())
     assert res["state_changes"] == []
+
+
+# ── ключевое слово ящика (key_box) через общий смысл RuWordNet ───────────
+
+SECRET_TEXT = ("Доверие — это положительное отношение к объекту или субъекту, "
+               "основанное на уверенности в его надёжности. "
+               "Секрет — это тайна.")
+
+
+@pytest.fixture(scope="module")
+def drafted_with_secret():
+    from teachers.amanda_writer import AmandaWriter
+    from teachers.train_text import TextTeacher
+
+    tmp = tempfile.mkdtemp()
+    base_path = os.path.join(tmp, "base.json")
+    draft_path = os.path.join(tmp, "draft.json")
+    empty = json.dumps({"entities": {}, "synapses": []})
+    with open(base_path, "w", encoding="utf-8") as f:
+        f.write(empty)
+    with open(draft_path, "w", encoding="utf-8") as f:
+        f.write(empty)
+    writer = AmandaWriter(base_path=base_path, draft_path=draft_path)
+    TextTeacher(writer=writer).train(SECRET_TEXT)
+    return writer.draft
+
+
+def test_secret_becomes_the_key_word_of_trust(drafted_with_secret):
+    """У «секрета» и «доверия» общий смысл RWN -> секрет ключ ящика."""
+    base = drafted_with_secret
+    assert base["entities"]["секрет"].get("key_box") == "доверие"
+
+
+def test_key_word_activates_the_box_by_edge(drafted_with_secret):
+    """key_box пишется вместе с ребром слово -[ACTIVATES]-> ящик."""
+    base = drafted_with_secret
+    ids = {w: e["id"] for w, e in base["entities"].items()}
+    acts = [(s["source"], s["target"]) for s in base["synapses"]
+            if s.get("rel") == "ACTIVATES"]
+    assert (ids["секрет"], ids["доверие"]) in acts
+
+
+def test_box_turns_on_by_key_word_alone(drafted_with_secret):
+    """Событие с предметом-ключом включает ящик без флага вопроса."""
+    from engine.box_handler import BoxHandler
+    from engine.compiler import compile_to_binary
+    from engine.graph import Graph
+
+    base = drafted_with_secret
+    ids = {w: e["id"] for w, e in base["entities"].items()}
+    card = base["entities"]["доверие"]
+    action_id = next(r["match"]["action_id"] for r in card["synapses"]
+                     if r["match"]["action_id"] == ids.get("оказать"))
+    graph = Graph()
+    graph.load_binary(compile_to_binary(base))
+    handler = BoxHandler(graph)
+    event = {"action": action_id, "subject": 8001, "object": 8002,
+             "recipient": 8002, "about": ids["секрет"], "audience_id": 0}
+    res = handler.analyze_story(
+        {"flags": [], "trace": [], "focus_id": 8001, "target_id": 8002},
+        [event])
+    assert res["active_box_ids"] == [card["id"]]
+    assert res["state_changes"][0]["after"] == 60

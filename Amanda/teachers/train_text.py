@@ -2099,6 +2099,76 @@ class TextTeacher:
         }, parent=None)
         stats["relation_box"] = stats.get("relation_box", 0) + 1
 
+    # ── КЛЮЧЕВОЕ СЛОВО ЯЩИКА (key_box) — через общий смысл RuWordNet ──
+    # Секрет и доверие связаны не напрямую, а общим смыслом: у обоих
+    # в related есть «ПОСВЯТИТЬ В ТАЙНУ». Если у слова и у ящика-отношения
+    # есть общий RWN-сосед — это слово ключевое для ящика (а не список в коде).
+    @staticmethod
+    def _rwn_related_map() -> dict:
+        """{synset_id: set(related synset_ids)} одним SQL."""
+        wn = lexicon._rwn()
+        if wn is None:
+            return {}
+        try:
+            from sqlalchemy import text as sql_text
+            rows = list(wn.session.execute(
+                sql_text("select left_id, right_id from related_relation")))
+        except Exception:
+            return {}
+        out = {}
+        for a, b in rows:
+            # related в RuWordNet — связь без направления
+            out.setdefault(a, set()).add(b)
+            out.setdefault(b, set()).add(a)
+        return out
+
+    def _teach_key_box(self, concept: str, box_words: dict, stats: dict,
+                       related_map=None, synsets_cache=None) -> None:
+        """Если у слова есть общий смысл с ящиком-отношением — оно его ключ.
+
+        `box_words` — {имя ящика: [synset_id его понятия]}. Общий сосед в
+        RuWordNet — языковая улика (не список слов): например, у «доверия»
+        и «секрета» общий смысл «ПОСВЯТИТЬ В ТАЙНУ».
+        """
+        if not box_words or not concept or " " in concept:
+            return
+        if related_map is None:
+            related_map = self._rwn_related_map()
+        if not related_map:
+            return
+        own = synsets_cache.get(concept) if synsets_cache is not None else None
+        if own is None:
+            try:
+                own = [s["id"] for s in lexicon._synsets_of(concept)]
+            except Exception:
+                own = []
+        if not own:
+            return
+        # соседи слова
+        mine = set()
+        for sid in own:
+            mine |= related_map.get(sid, set())
+        if not mine:
+            return
+        for box_name, box_ids in box_words.items():
+            if box_name == concept:
+                continue
+            theirs = set()
+            for sid in box_ids:
+                theirs |= related_map.get(sid, set())
+            common = mine & theirs
+            if not common:
+                continue
+            # улика: общий смысл -> слово становится ключом ящика
+            self.writer.cur_pattern = "key_box"
+            self.writer.add_entity(concept, {"key_box": box_name}, parent=None)
+            # и ребро-активатор: слово в тексте -> ящик обязан включиться
+            a, b = self._id_of(concept), self._id_of(box_name)
+            if a and b:
+                self.writer.add_synapse(a, b, "ACTIVATES", 200)
+            stats["key_box"] = stats.get("key_box", 0) + 1
+            return
+
     def _analyze_enum_subject(self, sent: str):
         """Составное подлежащее + связка: «A, B и C [создают/усиливают] D»
         -> A REL D, B REL D, C REL D. Рел из link_verbs или _BIND_VERBS.
@@ -2501,7 +2571,7 @@ class TextTeacher:
                  "use_to_make": 0, "bind_verb": 0, "responsible": 0,
                  "link_verbs": 0, "locative": 0,
                  "substantive_object": 0, "prohibition": 0,
-                 "rwn_sense_names": 0, "relation_box": 0,
+                 "rwn_sense_names": 0, "relation_box": 0, "key_box": 0,
                  "hearst_candidates": 0, "hearst_proper": 0,
                  "hearst_pronoun": 0, "hearst_generic": 0,
                  "parent_rejected": 0}
@@ -2515,8 +2585,23 @@ class TextTeacher:
         for concept in self._extract_concepts(text):
             self._teach_rwn_sense_names(concept, stats, sense_rows=sense_rows)
         # ПРОХОД 1в: понятие-отношение становится ЯЩИКОМ (сборка из RWN)
-        for concept in self._extract_concepts(text):
+        concepts = self._extract_concepts(text)
+        for concept in concepts:
             self._teach_relation_box(concept, stats, sense_rows=sense_rows)
+        # ПРОХОД 1г: у кого есть общий смысл RWN с ящиком — тому key_box
+        box_words = {}
+        for concept in concepts:
+            meta = self.writer._entity_cache.get(concept) or {}
+            if not isinstance(meta, dict) or not meta.get("box"):
+                continue
+            try:
+                box_words[concept] = [s["id"] for s in lexicon._synsets_of(concept)]
+            except Exception:
+                pass
+        if box_words:
+            related_map = self._rwn_related_map()
+            for concept in concepts:
+                self._teach_key_box(concept, box_words, stats, related_map)
         # ПРОХОД 2: определить связи между понятиями
         for sent in self.sentences(text):
             # кандидаты «вид — класс» (Хёрст) — в карантин, не в базу

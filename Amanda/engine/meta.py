@@ -81,7 +81,7 @@ class BaseContext:
             if ao:
                 self.attribute_of[eid] = int(self.base["entities"][ao]["id"])
         for lem, meta in self.base["entities"].items():
-            if not isinstance(meta, dict) or meta.get("kind") != "rules":
+            if not isinstance(meta, dict) or not meta.get("box"):
                 continue
             bid = int(meta["id"])
             self.boxes_by_name[lem] = bid
