@@ -2166,8 +2166,50 @@ class TextTeacher:
             a, b = self._id_of(concept), self._id_of(box_name)
             if a and b:
                 self.writer.add_synapse(a, b, "ACTIVATES", 200)
+            # ДЕЙСТВИЯ НАД КЛЮЧОМ — тоже правила ящика: если действие
+            # уменьшает/увеличивает ключевое слово (РАСКРЫТЬ СЕКРЕТ,
+            # ДОВЕРИТЬ ТАЙНУ), оно меняет и само отношение.
+            self._teach_key_actions(concept, box_name, stats)
             stats["key_box"] = stats.get("key_box", 0) + 1
             return
+
+    def _teach_key_actions(self, key: str, box_name: str, stats: dict) -> None:
+        """Связи «действие -> ключ» становятся правилами ящика этого ключа."""
+        box_id = self._id_of(box_name)
+        card = self.writer._entity_cache.get(box_name) or {}
+        if not box_id or not isinstance(card, dict):
+            return
+        rules = list(card.get("synapses") or [])
+        have = {(int(r.get("match", {}).get("action_id", 0)),
+                 r.get("command")) for r in rules}
+        added = 0
+        sense_rows = self._all_sense_names()
+        for do, obj, rel, sid in self._analyze_rwn_sense_names(
+                key, sense_rows=sense_rows):
+            if obj != key or do in _SERVICE:
+                continue
+            # без определения синсета рост не отличить от омонима
+            # (СЕКРЕЦИЯ = «выделяется секрет» — это секрет железы)
+            if rel == "INCREASES":
+                _title, definition = self._synset_cards({sid}).get(sid, ("", ""))
+                if not (definition or "").strip():
+                    continue
+            action_id = self._id_of(do)
+            if not action_id:
+                continue
+            command = "incr" if rel == "INCREASES" else "decr"
+            if (action_id, command) in have:
+                continue
+            have.add((action_id, command))
+            rules.append({"id": self.writer._alloc_id(),
+                          "command": command,
+                          "weight": 60 if command == "incr" else 255,
+                          "match": {"action_id": action_id}})
+            added += 1
+        if added:
+            self.writer.cur_pattern = "key_box_rule"
+            self.writer.add_entity(box_name, {"synapses": rules}, parent=None)
+            stats["key_box_rules"] = stats.get("key_box_rules", 0) + added
 
     def _analyze_enum_subject(self, sent: str):
         """Составное подлежащее + связка: «A, B и C [создают/усиливают] D»
@@ -2571,7 +2613,7 @@ class TextTeacher:
                  "use_to_make": 0, "bind_verb": 0, "responsible": 0,
                  "link_verbs": 0, "locative": 0,
                  "substantive_object": 0, "prohibition": 0,
-                 "rwn_sense_names": 0, "relation_box": 0, "key_box": 0,
+                 "rwn_sense_names": 0, "relation_box": 0, "key_box": 0, "key_box_rules": 0,
                  "hearst_candidates": 0, "hearst_proper": 0,
                  "hearst_pronoun": 0, "hearst_generic": 0,
                  "parent_rejected": 0}

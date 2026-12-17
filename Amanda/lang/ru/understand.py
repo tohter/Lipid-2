@@ -54,6 +54,8 @@ def _tag(word: str) -> dict:
         # «на всю улицу» — всеобщность без списка слов-меток.
         "apro": "Apro" in t.tag.grammemes,
         "subx": "Subx" in t.tag.grammemes,
+        # частица отрицания (не/ни) — грамматика, а не список предметных слов
+        "prcl": "PRCL" in t.tag.grammemes,
     }
 
 
@@ -214,7 +216,8 @@ def understand(text: str, base: Dict) -> List[dict]:
                 continue            # глагол вне базы — пропускаем
             vlem = canon
             vi = toks.index(v)
-            negated = vi > 0 and toks[vi - 1]["lemma"] in negation_markers
+            negated = vi > 0 and (toks[vi - 1]["lemma"] in negation_markers
+                                  or toks[vi - 1].get("prcl"))
 
             # субъект: ВСЕ им. сущ. в им.падеже ПЕРЕД глаголом
             # (поддержка координации «и»: «кошка и канарейка жили» -> оба)

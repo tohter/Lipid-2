@@ -219,3 +219,23 @@ def test_box_turns_on_by_key_word_alone(drafted_with_secret):
         [event])
     assert res["active_box_ids"] == [card["id"]]
     assert res["state_changes"][0]["after"] == 60
+
+
+def test_key_actions_become_box_rules(drafted_with_secret):
+    """Действия над ключом («РАСКРЫТЬ СЕКРЕТ») — правила его ящика."""
+    base = drafted_with_secret
+    ids = {w: e["id"] for w, e in base["entities"].items()}
+    card = base["entities"]["доверие"]
+    decr = {r["match"]["action_id"] for r in card["synapses"]
+            if r.get("command") == "decr"}
+    assert ids.get("раскрыть") in decr
+    assert ids.get("выдать") in decr
+
+
+def test_key_actions_do_not_bring_homonym_noise(drafted_with_secret):
+    """Омоним «СЕКРЕЦИЯ» (выделяется секрет) в правила не попадает."""
+    base = drafted_with_secret
+    names = {e["id"]: w for w, e in base["entities"].items()}
+    for rule in base["entities"]["доверие"]["synapses"]:
+        action = names.get(rule["match"].get("action_id"))
+        assert action != "выделяться"
