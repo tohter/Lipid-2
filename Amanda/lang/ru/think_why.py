@@ -60,7 +60,8 @@ class Graph:
                    "rel": rel,
                    "weight": syn.get("weight", 128),
                    "quote": syn.get("quote") or "",
-                   "source_type": syn.get("source_type") or ""}
+                   "source_type": syn.get("source_type") or "",
+                   "condition": syn.get("condition") or ""}
             self.out.setdefault(src, []).append(rec)
             self.inc.setdefault(dst, []).append(rec)
 
@@ -180,6 +181,89 @@ def _event_actions(g: Graph, subject: int) -> List[Tuple[int, str]]:
     return [(e["target"], e["quote"]) for e in g.edges(subject, CAN_DO, "out")]
 
 
+def _why_change(question: str, g: Graph) -> Optional[Dict]:
+    """«Почему <величина> растёт/падает?» — по ребрам INCREASES/DECREASES.
+
+    Глагол изменения (расти/падать/...) — из языкового ресурса
+    lang.ru.frames.CHANGE_VERBS. Подлежащее вопроса — понятие, величина.
+    Ответ: кто/что у величины в причине — ребро `agent INCREASES/DECREASES
+    величина` (и условие из ребра, если оно записано).
+    """
+    from lang.ru.frames import change_sign
+    sentences = [s.strip() for s in re.split(r"[.!?…]+", question or "")
+                 if s.strip()]
+    if not sentences:
+        return None
+    q_sent = sentences[-1]
+    toks = _tokens(q_sent)
+    verb = None
+    for t in toks:
+        if t["pos"] in _VERB_POS and change_sign(t["lemma"]) is not None:
+            verb = t
+            break
+    if verb is None:
+        return None
+    sign = change_sign(verb["lemma"])
+    # величина — именная группа ПЕРЕД глаголом изменения: голова в
+    # именительном + зависимые (родительный: «количество ошибок»,
+    # «точность движений»)
+    words = []
+    for t in toks:
+        if t is verb:
+            break
+        if t["pos"] in _VERB_POS:
+            continue
+        if t["case"] in ("nomn", "gent", "datv", "ablt", "loct"):
+            words.append(t)
+    cand = None
+    # имя величины: сравнение по леммам (в базе имя может быть «точность
+    # движение», а в вопросе «точность движений» — тот же набор лемм)
+    for name, eid in g.id_of.items():
+        parts = name.split()
+        if not parts or len(parts) > len(words):
+            continue
+        for i in range(len(words) - len(parts) + 1):
+            if all(parts[j] == words[i + j]["lemma"]
+                   for j in range(len(parts))):
+                if cand is None or len(parts) > len(cand[0].split()):
+                    cand = (name, eid)
+                break
+    if cand is None:
+        # одно слово-подлежащее
+        for t in words:
+            eid = g.id_of.get(t["lemma"])
+            if eid:
+                cand = (t["lemma"], eid)
+                break
+    if cand is None:
+        return None
+    name, eid = cand
+    rel = "INCREASES" if sign > 0 else "DECREASES"
+    chains = []
+    for e in g.edges(eid, rel, "inc"):
+        agent = g.name(e["source"])
+        if not agent:
+            continue
+        chains.append({
+            "subject": name, "action": verb["lemma"],
+            "attribute": "", "forbidder": agent, "forbidden": name,
+            "agent": agent, "condition": e.get("condition") or "",
+            "quotes": [q for q in (e["quote"],) if q],
+        })
+    if not chains:
+        return None
+    # знание учителя (с цитатой) важнее вывода из имён смыслов без цитаты
+    chains.sort(key=lambda c: (0 if c["quotes"] else 1, c["condition"] == ""))
+    best = chains[0]
+    ans = "%s %s %s" % (best["agent"],
+                         "увеличивает" if sign > 0 else "уменьшает", name)
+    if best["condition"]:
+        ans += " (при условии: %s)" % best["condition"]
+    return {"found": True, "answer": ans,
+            "chain": best, "chains": chains,
+            "quotes": best["quotes"]}
+
+
 def think_why(question: str, base: Dict) -> Dict:
     """Найти причину события вопроса по графу базы.
 
@@ -188,6 +272,9 @@ def think_why(question: str, base: Dict) -> Dict:
       «красный светофор запрещает движение»
     """
     g = Graph(base)
+    ch = _why_change(question, g)
+    if ch:
+        return ch
     ask = _resolve_pronoun(question, g, _find_ask(question, g))
     if not ask:
         return {"found": False, "answer": "", "chain": [], "quotes": []}

@@ -143,3 +143,31 @@ def test_urgency_turns_into_waste(draft):
     got = {(byid.get(int(s["source"])), byid.get(int(s["target"])))
            for s in draft["synapses"] if s.get("rel") == "CAUSES"}
     assert ("спешка", "трата") in got
+
+
+# ── думалка: «Почему <величина> растёт/падает?» ──────────────────────────
+
+def test_why_change_is_answered_from_the_mined_edges(tmp_path):
+    """Вопрос «почему» отвечается по рёбрам INCREASES/DECREASES учителя."""
+    import json
+
+    from lang.ru.think_why import think_why
+    from teachers.amanda_writer import AmandaWriter
+    from teachers.train_text import TextTeacher
+
+    bp, dp = tmp_path / "b.json", tmp_path / "d.json"
+    for p in (bp, dp):
+        p.write_text(json.dumps({"entities": {}, "synapses": []}),
+                     encoding="utf-8")
+    w = AmandaWriter(base_path=str(bp), draft_path=str(dp))
+    TextTeacher(writer=w).train(PARA)
+    w.save()
+    base = json.loads(dp.read_text(encoding="utf-8"))
+
+    r = think_why("Почему количество ошибок растёт?", base)
+    assert r["found"] and "ускориться" in r["answer"]
+    assert "количество" in r["answer"]
+
+    r2 = think_why("Почему точность движений падает?", base)
+    assert r2["found"] and "ускориться" in r2["answer"]
+    assert "точность" in r2["answer"]
