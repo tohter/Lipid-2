@@ -75,6 +75,19 @@ def split_sentences(text: str) -> List[str]:
     return [p.strip() for p in parts if p.strip()]
 
 
+def _nearest_verb(verbs, toks, pos):
+    """Индекс токена ближайшего глагола к позиции pos (для публичности)."""
+    best = None
+    best_d = None
+    for v in verbs:
+        d = abs(toks.index(v) - pos)
+        if best_d is None or d < best_d:
+            best_d = d
+            best = toks.index(v)
+    return best if best is not None else -1
+
+
+
 def understand(text: str, base: Dict) -> List[dict]:
     """Русский текст -> список событий (в числах через базу)."""
     eid = base.get("eid", {})          # лемма -> id
@@ -174,6 +187,23 @@ def understand(text: str, base: Dict) -> List[dict]:
         totality = any(t.get("apro") and t.get("subx") for t in toks)
         audience_id = int(totality
                           or any(k in sent_lemmas for k in public_keywords))
+        # публичность относится к БЛИЖАЙШЕМУ глаголу, а не ко всему
+        # предложению: «кошка видит, как канарейка … на всю улицу
+        # рассказывает» — публичен один глагол (рассказывает), а не «видит».
+        public_positions = [i for i, t in enumerate(toks)
+                            if (t.get("apro") and t.get("subx"))
+                            or t["lemma"] in public_keywords]
+        verb_audience = {}
+        for v in verbs:
+            vi0 = toks.index(v)
+            if audience_id and public_positions:
+                nearest = min(public_positions, key=lambda i: abs(i - vi0))
+                # публичность — только БЛИЖАЙШЕМУ глаголу предложения
+                verb_audience[id(v)] = 1 if vi0 == _nearest_verb(
+                    verbs, toks, nearest) else 0
+            else:
+                verb_audience[id(v)] = audience_id
+
 
         # ── для каждого глагола: субъект = ближайшее сущ. (им.) перед ним ────
         # предмет доверия (по всему предложению): слово с key_box
@@ -210,6 +240,7 @@ def understand(text: str, base: Dict) -> List[dict]:
         for v in verbs:
             vlem = v["lemma"]
             canon = _canon(vlem)
+            audience_id = verb_audience.get(id(v), 0)
             by_audience = base.get("audience_canon", {}).get(canon, {})
             canon = by_audience.get(str(audience_id), canon)
             if canon not in eid:
