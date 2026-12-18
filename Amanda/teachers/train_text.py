@@ -1666,6 +1666,140 @@ class TextTeacher:
         "помешать", "блокировать", "останавливать", "остановить",
     )
 
+    # ── ИЗМЕНЕНИЕ СВОЙСТВА И ЕГО УСЛОВИЕ (языковые рамки) ─────────────
+    # «точность движений падает», «количество ошибок растёт» — подлежащее
+    # само меняет величину. Глаголы изменения (падать/расти/снижаться/...)
+    # лежат в языковом ресурсе lang/ru/link_verbs.CHANGE_VERBS со знаком.
+    # Знание о мире — связь «что меняется», её пишет учитель цитатой.
+
+    def _analyze_change(self, sent: str):
+        """«<сущ> падает/растёт» -> [(имя_понятия, знак, глагол_лемма)].
+
+        Субъект изменения — именная группа в именительном перед глаголом
+        (та же логика, что у запрета: _group_name без определений).
+        Возвращает список: в одной клаузе бывает два изменения
+        («точность падает, а количество растёт»).
+        """
+        toks = self._tokens_with_morph(sent, keep_punct=True)
+        out = []
+        for i, t in enumerate(toks):
+            if t.get("pos") not in ("VERB", "INFN"):
+                continue
+            sign = link_verbs.change_sign(t.get("lemma"))
+            if sign is None:
+                continue
+            _, stop = syntax_uvod.clause_bounds(toks, i)
+            subj_i = syntax_uvod.subject_of(toks, i)
+            if subj_i is None or subj_i > i:
+                continue
+            ng = syntax_uvod.noun_group(toks, subj_i, stop=stop)
+            name = _group_name(toks, ng)
+            if not name:
+                continue
+            # имя понятия — в леммах (иначе «точность движений» и
+            # «точность движение» станут двумя разными сущностями)
+            out.append((_lemma(name), sign, t["lemma"]))
+        return out
+
+    def _condition_span(self, sent: str):
+        """Придаточное условия/времени и главная часть: (cond_toks, main_toks).
+
+        Языковая рамка: «когда/если <A>, <B>» — A условие, B следствие.
+        Возвращает (список токенов A, список токенов B) или None.
+        """
+        toks = self._tokens_with_morph(sent, keep_punct=True)
+        starts = ("когда", "если", "пока", "стоило")
+        ci = None
+        for i, t in enumerate(toks):
+            if (t.get("lemma") or t.get("raw") or "").lower() in starts:
+                ci = i
+                break
+        if ci is None:
+            return None
+        # граница придаточного — запятая после союза (ближайшая)
+        comma = None
+        for j in range(ci + 1, len(toks)):
+            if (toks[j].get("pos") == "PUNCT"
+                    and (toks[j].get("raw") or "").strip()
+                    in (",", "—", ";")):
+                comma = j
+                break
+        if comma is None or comma <= ci + 1 or comma >= len(toks) - 1:
+            return None
+        return toks[ci + 1:comma], toks[comma + 1:]
+
+    def _condition_agents(self, cond_toks):
+        """Действия-источники из придаточного условия: леммы глаголов.
+
+        «когда новичок сталкивается с неудачей и пытается ускориться» ->
+        [«сталкиваться», «пытаться», «ускориться»] — каждый глагол условия
+        может оказаться толчком к изменению в главной части.
+        """
+        out = []
+        for t in cond_toks:
+            if t.get("pos") not in ("VERB", "INFN"):
+                continue
+            lem = t.get("lemma") or ""
+            if not lem or lem in _SERVICE or lem in out:
+                continue
+            if link_verbs.change_sign(lem) is not None:
+                continue                    # сам глагол изменения — не толчок
+            out.append(lem)
+        return out
+
+    def _condition_text(self, cond_toks) -> str:
+        """Словарь условия — короткая подпись («повторяющаяся неудача»)."""
+        words = []
+        for t in cond_toks:
+            w = (t.get("lemma") or t.get("raw") or "").strip()
+            if not w or (t.get("pos") or "") in ("PUNCT", "CONJ", "PREP"):
+                continue
+            if t.get("pos") == "VERB":
+                continue
+            words.append(w.lower())
+        return " ".join(words)[:120]
+
+    def _teach_change(self, name, sign, verb, stats) -> None:
+        """Пишем знание «падает/растёт ЧТО»: понятие + его изменение.
+
+        Знак не выдумываем: ребро изменения — это синапс
+        `изменение -> понятие`? Нет: у нас нет узла-«изменения», поэтому
+        сам факт пишется как свойство понятия `trend` (+1/-1) с цитатой,
+        а связь с причиной — отдельными синапсами INCREASES/DECREASES
+        (см. _teach_condition_link).
+        """
+        self.writer.cur_pattern = "change_direction"
+        if not name or not verb:
+            return
+        self.writer.add_entity(name, {"kind": "entity"}, parent=None)
+        card = self.writer.add_entity(
+            name, {"kind": "entity", "trend": int(sign)})
+        stats["change_direction"] = stats.get("change_direction", 0) + 1
+
+    def _teach_condition_link(self, agent, name, sign, condition, stats):
+        """«когда <условие>, <понятие> падает/растёт» -> agent INCREASES/
+        DECREASES name (+ условие в цитате и в поле condition).
+
+        Знак: если понятие ВЫРОСЛО (sign +1) — действие агента его
+        УВЕЛИЧИВАЕТ (INCREASES); если УПАЛО (sign -1) — DECREASES.
+        """
+        self.writer.cur_pattern = "condition_change"
+        if not agent or not name:
+            return
+        agent, name = _lemma(agent), _lemma(name)
+        if not agent or not name or agent == name:
+            return
+        if agent in _SERVICE or name in _SERVICE:
+            return
+        rel = "INCREASES" if sign > 0 else "DECREASES"
+        self._action_card(agent)
+        self.writer.add_entity(name, {"kind": "entity"}, parent=None)
+        a, b = self._id_of(agent), self._id_of(name)
+        if not a or not b or a == b:
+            return
+        self.writer.add_synapse(a, b, rel, 200, condition=condition or "")
+        stats["condition_change"] = stats.get("condition_change", 0) + 1
+
     def _analyze_prohibition(self, sent: str):
         """«Красный сигнал светофора запрещает движение» ->
         ("сигнал светофора", глагол, "движение").
@@ -2965,6 +3099,23 @@ class TextTeacher:
         pr = self._analyze_prohibition(sent)
         if pr:
             self._teach_prohibition(*pr, stats)
+        # ИЗМЕНЕНИЕ СВОЙСТВА: «точность падает, количество ошибок растёт».
+        # Факт изменения — в карточку понятия (trend); связь с толчком —
+        # из придаточного условия «когда ... ускориться».
+        ch = self._analyze_change(sent)
+        if ch:
+            cond = self._condition_span(sent)
+            # ТОЛЧОК — ближайшее к следствию действие условия (последний
+            # глагол придаточного): «…и пытается ускориться» -> ускориться.
+            # Остальные глаголы — обстоятельство (повторяющаяся неудача).
+            all_agents = self._condition_agents(cond[0]) if cond else []
+            agents = all_agents[-1:] if all_agents else []
+            cond_text = self._condition_text(cond[0]) if cond else ""
+            for name, sign, verb in ch:
+                self._teach_change(name, sign, verb, stats)
+                for agent in agents:
+                    self._teach_condition_link(agent, name, sign,
+                                               cond_text, stats)
         # субстантивированное прилагательное-дополнение: «остановился на
         # красный» — прилагательное в роли имени (объект предлога)
         so = self._analyze_substantive_object(sent)

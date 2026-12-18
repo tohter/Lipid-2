@@ -288,7 +288,8 @@ class AmandaWriter:
         return card
 
     def add_synapse(self, source: int, target: int, rel: str,
-                    weight: int = 255, modality: str = "must") -> None:
+                    weight: int = 255, modality: str = "must",
+                    condition: str = "") -> None:
         """Добавляет связь в staging-черновик (IS_A, REL_CAN_DO, CAUSES...). Дедуп.
 
         modality — степень уверенности ребра: must/may/probably_not/not
@@ -325,6 +326,16 @@ class AmandaWriter:
         syn = {"source": source, "target": target, "rel": rel, "weight": weight}
         if modality and modality != "must":
             syn["modality"] = modality
+        # ПРОИСХОЖДЕНИЕ: предложение-источник едет с ребром (каждый вывод
+        # проверяем цитатой, иначе ребро нельзя отличить от догадки).
+        quote = (getattr(self, "cur_sentence", "") or "").strip()
+        if quote:
+            syn["quote"] = quote[:400]
+        src_type = getattr(self, "cur_source_type", None)
+        if src_type:
+            syn["source_type"] = src_type
+        if condition:
+            syn["condition"] = condition[:200]
         self.draft["synapses"].append(syn)
 
     def _mirror_edge(self, source: int, target: int, rel: str,
@@ -523,7 +534,7 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
                 new_syn["modality"] = mod
             # ПРОИСХОЖДЕНИЕ ребра (цитата-источник) — не теряем при слиянии:
             # любой вывод должен быть проверяем фактом (источник/цитата).
-            for prov in ("quote", "source_type"):
+            for prov in ("quote", "source_type", "condition"):
                 if syn.get(prov):
                     new_syn[prov] = syn[prov]
             base["synapses"].append(new_syn)
@@ -542,7 +553,7 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
                             s.pop("modality", None)
                             stats["modality_promoted"] = stats.get("modality_promoted", 0) + 1
                         # цитату-источник дописываем, если её не было
-                        for prov in ("quote", "source_type"):
+                        for prov in ("quote", "source_type", "condition"):
                             if syn.get(prov) and not s.get(prov):
                                 s[prov] = syn[prov]
                         break
