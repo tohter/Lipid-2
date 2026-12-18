@@ -132,3 +132,14 @@ def test_trend_is_written_to_the_concept_card(draft):
     """Знак изменения — в карточку понятия (trend), а не выдумывается заново."""
     assert (draft["entities"]["точность движение"].get("trend")) == -1
     assert (draft["entities"]["количество ошибка"].get("trend")) == +1
+
+
+# ── следствие: «X оборачивается Y» (творительный) → CAUSES ──────────────
+
+def test_urgency_turns_into_waste(draft):
+    """«Спешка ... оборачивается лишней тратой материала и времени»."""
+    byid = {int(c["id"]): n for n, c in draft["entities"].items()
+            if isinstance(c, dict) and c.get("id")}
+    got = {(byid.get(int(s["source"])), byid.get(int(s["target"])))
+           for s in draft["synapses"] if s.get("rel") == "CAUSES"}
+    assert ("спешка", "трата") in got

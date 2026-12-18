@@ -122,6 +122,19 @@ class FramesTable:
                 description=f"«{verb} к/чему» → CAUSES"
             ))
         
+        # «X оборачивается Y» (творительный) → CAUSES X Y: речь о следствии
+        # («спешка оборачивается тратой»). Тот же смысл, что «приводит к».
+        for verb in ("оборачиваться", "обернуться", "оборачивает",
+                     "выливаться", "превращаться"):
+            self._add(Frame(
+                pattern=verb,
+                rel="CAUSES",
+                obj_case="ablt",
+                direction="src->dst",
+                frame_type=FrameType.CAUSAL,
+                description=f"«{verb} чем» → CAUSES"
+            ))
+
         # ── ВОЗДЕЙСТВИЕ/ВЛИЯНИЕ (направленное) ───────────────────────
         increase_verbs = ["усиливать", "повышать", "увеличивать"]
         for verb in increase_verbs:
