@@ -74,7 +74,10 @@ KNOWN_FIELDS = {"id", "kind", "description", "synonyms", "parent", "can_do",
                 "result_relation", "parent_confidence", "parent_source",
                 "initial", "minimum", "maximum", "activation_flags",
                 "scope_inherit_about", "source_field", "target_field",
-                "about_field"}
+                "about_field", "semantic", "audience_canon", "bare_public",
+                "rules", "watches", "roles", "observer_semantic", "on_command",
+                "concepts", "expectation", "emotion", "variables", "scales",
+                "manifestation_rel"}
 
 
 def _load_json(path: str) -> Dict:

@@ -405,8 +405,16 @@ def _pack(syn: Dict, lemma: str) -> Dict:
         if h and h not in self_names:
             hypernym = h
             break
-    return {"description": description, "synonyms": synonyms,
-            "hypernym": hypernym}
+    out = {"description": description, "synonyms": synonyms,
+           "hypernym": hypernym}
+    # ЯЗЫКОВАЯ ПОМЕТКА ВОСПРИЯТИЯ: RuWordNet сам называет такие действия
+    # «ВИДЕТЬ, ВОСПРИНИМАТЬ ЗРЕНИЕМ», «СЛЫШАТЬ, ВОСПРИНИМАТЬ НА СЛУХ» —
+    # слово «воспринимать» в заголовке/смыслах синсета. Из неё —
+    # semantic="perception" (его читает ящик знания как наблюдателя).
+    text_head = " ".join([syn.get("title", "")] + list(syn["senses"])).lower()
+    if "восприним" in text_head:
+        out["semantic"] = "perception"
+    return out
 
 
 # ── Строгий выбор РОДИТЕЛЯ (фаза 5 задания 2) ────────────────────────
@@ -660,6 +668,21 @@ def wiktionary_chain(lemma: str, max_depth: int = 4,
         chain.append(genus)
         cur = genus
     return chain
+
+
+def perception_mark(lemma: str) -> str:
+    """Языковая помета восприятия по ВСЕМ синсетам слова.
+
+    RuWordNet называет такие действия «ВИДЕТЬ, ВОСПРИНИМАТЬ ЗРЕНИЕМ»,
+    «СЛЫШАТЬ, ВОСПРИНИМАТЬ НА СЛУХ» — слово «воспринимать» в заголовке
+    или смыслах синсета. Есть хотя бы у одного синсета — слово может
+    быть наблюдателем (ящик знания читает semantic="perception").
+    """
+    for syn in _synsets_of(lemma):
+        head = " ".join([syn.get("title", "")] + list(syn.get("senses") or []))
+        if "восприним" in head.lower():
+            return "perception"
+    return ""
 
 
 def ruwordnet_pick(lemma: str, context: Optional[set] = None,

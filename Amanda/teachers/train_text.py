@@ -1768,7 +1768,7 @@ class TextTeacher:
                                                       allow_infinitive=True):
             return
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
-        self.writer.add_entity(verb, {"kind": "action"}, parent=None)
+        self._action_card(verb)
         self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
         self._add_can_do(subj, verb)
         self._link_object_of(verb, obj, substantive=True)
@@ -1796,7 +1796,7 @@ class TextTeacher:
         if subj in _SERVICE or obj in _SERVICE or verb in _SERVICE:
             return
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
-        self.writer.add_entity(verb, {"kind": "action"}, parent=None)
+        self._action_card(verb)
         self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
         self._add_can_do(subj, verb)
         self._link_object_of(verb, obj)
@@ -1979,7 +1979,7 @@ class TextTeacher:
             if do in _SERVICE or obj in _SERVICE:
                 continue
             self.writer.cur_pattern = "rwn_sense_name"
-            self.writer.add_entity(do, {"kind": "action"}, parent=None)
+            self._action_card(do)
             self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
             a, b = self._id_of(do), self._id_of(obj)
             if not a or not b or a == b:
@@ -2505,10 +2505,15 @@ class TextTeacher:
         """
         context = self._text_context(text)
         ctx_map = {}
+        anim_map = {}
         for sent in self.sentences(text):
             for c in self._extract_concepts(sent):
                 if c not in ctx_map:
                     ctx_map[c] = sent
+            for tok in self._tokens_with_morph(sent):
+                if tok.get("anim") == "anim" and tok.get("lemma") \
+                        and tok["lemma"] not in anim_map:
+                    anim_map[tok["lemma"]] = True
         sctx_cache = {}
 
         def sentence_context(concept: str) -> set:
@@ -2546,6 +2551,14 @@ class TextTeacher:
                 fields["description"] = desc[:220]
             if synonyms:
                 fields["synonyms"] = synonyms
+            # одушевлённость — из морфологии текста (кто живой, тот живой)
+            head = concept.split()[0] if concept else ""
+            if anim_map.get(concept) or anim_map.get(head):
+                fields["animated"] = True
+            if (rw or {}).get("semantic"):
+                fields["semantic"] = rw["semantic"]
+            elif lexicon.perception_mark(concept):
+                fields["semantic"] = "perception"
 
             existing_parent = meta.get("parent") if isinstance(meta, dict) else ""
             parent = ""
@@ -2614,6 +2627,7 @@ class TextTeacher:
                  "link_verbs": 0, "locative": 0,
                  "substantive_object": 0, "prohibition": 0,
                  "rwn_sense_names": 0, "relation_box": 0, "key_box": 0, "key_box_rules": 0,
+                 "action_cards": 0,
                  "hearst_candidates": 0, "hearst_proper": 0,
                  "hearst_pronoun": 0, "hearst_generic": 0,
                  "parent_rejected": 0}
@@ -2621,6 +2635,9 @@ class TextTeacher:
         self._cur_stats = stats
         # ПРОХОД 1: выучить новые слова (карточки с обязательным description)
         self._teach_new_words(text, stats, document_id=doc_id)
+        # ПРОХОД 1а: глаголам текста — карточки действий (понималка читает
+        # действие по id; без карточки событие теряет действие)
+        self._teach_verb_cards(text, stats)
         # ПРОХОД 1б: имена смыслов RuWordNet — «ТЕРЯТЬ ДОВЕРИЕ»,
         # «ОКАЗАТЬ ДОВЕРИЕ» — связи «действие -> объект» (INCREASES/DECREASES)
         sense_rows = self._all_sense_names()
@@ -3035,12 +3052,52 @@ class TextTeacher:
             self._link_is_a(name, accepted)
         stats["entities"] += 1
 
+    def _action_card(self, verb: str) -> None:
+        """Карточка действия; языковая помета восприятия из RuWordNet."""
+        fields = {"kind": "action"}
+        if verb and lexicon.perception_mark(verb):
+            fields["semantic"] = "perception"
+        self.writer.add_entity(verb, fields, parent=None)
+
+    def _teach_verb_cards(self, text: str, stats: dict) -> None:
+        """ПРОХОД 1а: карточка на каждый глагол текста, если её ещё нет.
+
+        Понималка читает действие по id карточки: глагол без карточки —
+        событие без действия. Поэтому глаголу текста нужна карточка
+        (kind=action) с определением из RuWordNet (если есть).
+        """
+        seen = set()
+        for sent in self.sentences(text):
+            for tok in self._tokens_with_morph(sent):
+                if tok.get("pos") not in ("VERB", "INFN", "GRND", "PRTF",
+                                          "PRTS"):
+                    continue
+                verb = tok.get("lemma") or ""
+                if not verb or verb in seen or verb in _SERVICE:
+                    continue
+                seen.add(verb)
+                meta = self.writer._entity_cache.get(verb)
+                if isinstance(meta, dict) and meta.get("id"):
+                    continue
+                rw = lexicon.ruwordnet_pick(
+                    verb, self._text_context(text), use_wikt=False) or {}
+                fields = {"kind": "action"}
+                desc = rw.get("description") or ""
+                if desc:
+                    fields["description"] = desc[:220]
+                if rw.get("synonyms"):
+                    fields["synonyms"] = rw["synonyms"]
+                if lexicon.perception_mark(verb):
+                    fields["semantic"] = "perception"
+                self.writer.add_entity(verb, fields, parent=None)
+                stats["action_cards"] = stats.get("action_cards", 0) + 1
+
     def _teach_can_do(self, subj, verb, obj, stats):
         """«вода способна гасить огонь»: вода can_do гасить, гасить OBJECT_OF огонь."""
         self.writer.cur_pattern = "can_do"
         subj, verb, obj = _lemma(subj), _lemma(verb), _lemma(obj)
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
-        self.writer.add_entity(verb, {"kind": "action"}, parent=None)
+        self._action_card(verb)
         self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
         self._add_can_do(subj, verb)
         self._link_object_of(verb, obj)
@@ -3084,7 +3141,7 @@ class TextTeacher:
         obj = _lemma(obj) if obj else ""
         subj = _lemma(subj)
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
-        self.writer.add_entity(action, {"kind": "action"}, parent=None)
+        self._action_card(action)
         self._add_can_do(subj, action)
         if obj:
             self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
@@ -3109,7 +3166,7 @@ class TextTeacher:
         if self._is_ambiguous_homonym(subj) or self._is_ambiguous_homonym(obj):
             return
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
-        self.writer.add_entity(verb, {"kind": "action"}, parent=None)
+        self._action_card(verb)
         self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
         self._add_can_do(subj, verb)
         self._link_object_of(verb, obj)

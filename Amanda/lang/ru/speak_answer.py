@@ -40,6 +40,18 @@ def _infl(lemma: str, grams, failback: Optional[str] = None) -> str:
     может идти не тот POS)."""
     if not lemma:
         return ""
+    if " " in lemma.strip():
+        # многословная лемма («нарушение доверия») — склоняем по словам,
+        # первое слово несёт падеж, остальные — по согласованию
+        words = lemma.split()
+        first = _infl(words[0], grams)
+        rest = []
+        for w in words[1:]:
+            try:
+                rest.append(_infl(w, grams))
+            except Exception:
+                rest.append(w)
+        return " ".join([first] + rest)
     full = {_GRAM.get(g, g) for g in grams}
     for p in _M.parse(lemma):
         form = p.inflect(full)
@@ -281,7 +293,8 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
             elif kind == "emotion":
                 femo = f.get("emotion", "") or ""
                 fbad = f.get("bad")
-                clause = f"{fwho} {femo}" + (f" (сила {fbad})" if fbad else "")
+                clause = (f"у {_noun_gent(fwho)} {femo}" if fwho else femo)
+                clause += f" (сила {fbad})" if fbad else ""
                 side_parts.append(clause)
             elif kind == "can_do":
                 fact = f.get("action", "") or ""
