@@ -23,6 +23,12 @@ from pymorphy3 import MorphAnalyzer
 _MORPH = MorphAnalyzer()
 
 # ролевые предлоги (зеркально говорилке/понималке материнского проекта)
+try:
+    from teachers.train_text import PREPOSITIONS as _PREPOSITIONS
+except Exception:                                    # pragma: no cover
+    _PREPOSITIONS = {"в", "на", "с", "у", "к", "о", "по", "из", "от", "до",
+                     "за", "под", "над", "при", "про", "через", "между"}
+
 _COMP_PREP = "с"        # «с канарейкой» — соучастник (твор.)
 
 # ключевые слова аудитории (private/public) — из базы, но префиксы здесь
@@ -310,6 +316,10 @@ def understand(text: str, base: Dict) -> List[dict]:
             for k in range(vi + 1, len(toks)):
                 if (toks[k]["pos"] in _NOUN_POS
                         and toks[k]["case"] == "accs"):
+                    # предложный падеж: «на всю улицу», «в детали» — это
+                    # обстоятельство, а не прямой объект (не «видит улицу»)
+                    if k > 0 and toks[k - 1]["lemma"] in _PREPOSITIONS:
+                        continue
                     obj = toks[k]["lemma"]
                     break
 
