@@ -122,7 +122,7 @@ def test_urgency_raises_errors_and_lowers_precision(draft):
 def test_knowledge_edge_carries_condition_and_quote(draft):
     for a, rel, b, cond, quote in _edges(draft):
         if a == "ускориться" and b == "точность движение":
-            assert "неудача" in cond
+            assert "неудач" in cond
             assert "точность" in quote      # цитата-источник едет с ребром
             return
     raise AssertionError("ребра нет")

@@ -1750,15 +1750,17 @@ class TextTeacher:
         return out
 
     def _condition_text(self, cond_toks) -> str:
-        """Словарь условия — короткая подпись («повторяющаяся неудача»)."""
+        """Подпись условия в исходной форме («повторяющаяся неудача»):
+        определения и существительные придаточного, без глаголов/служебных."""
         words = []
         for t in cond_toks:
-            w = (t.get("lemma") or t.get("raw") or "").strip()
-            if not w or (t.get("pos") or "") in ("PUNCT", "CONJ", "PREP"):
+            pos = t.get("pos") or ""
+            if pos in ("PUNCT", "CONJ", "PREP", "VERB", "INFN", "GRND",
+                       "PRTS", "NPRO"):
                 continue
-            if t.get("pos") == "VERB":
-                continue
-            words.append(w.lower())
+            w = (t.get("raw") or t.get("lemma") or "").strip()
+            if w:
+                words.append(w.lower())
         return " ".join(words)[:120]
 
     def _teach_change(self, name, sign, verb, stats) -> None:

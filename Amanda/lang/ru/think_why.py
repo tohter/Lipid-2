@@ -255,11 +255,15 @@ def _why_change(question: str, g: Graph) -> Optional[Dict]:
     # знание учителя (с цитатой) важнее вывода из имён смыслов без цитаты
     chains.sort(key=lambda c: (0 if c["quotes"] else 1, c["condition"] == ""))
     best = chains[0]
-    ans = "%s %s %s" % (best["agent"],
-                         "увеличивает" if sign > 0 else "уменьшает", name)
+    # имя величины в форме вопроса (словоформы уже есть в самом вопросе:
+    # «количество ошибок», а не лемма «количество ошибка»)
+    surface = " ".join(t["word"] for t in words) or name
+    verb = "растёт" if sign > 0 else "падает"
+    ans = "%s: %s %s" % (surface, best["agent"], verb)
     if best["condition"]:
         ans += " (при условии: %s)" % best["condition"]
-    return {"found": True, "answer": ans,
+    return {"found": True, "answer": ans, "kind": "change",
+            "sign": sign, "change_name": name,
             "chain": best, "chains": chains,
             "quotes": best["quotes"]}
 
