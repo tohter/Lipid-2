@@ -97,11 +97,20 @@ def test_activation_flag_is_relations(drafted):
 
 
 def test_no_box_without_a_relation(drafted):
-    """Обычное понятие (не отношение) ящиком не становится."""
+    """Обычное понятие (не отношение) ящиком не становится.
+
+    Ящиков ровно два вида: ящик-ОТНОШЕНИЕ, построенный учителем из
+    гиперонима («доверие»), и ящики ОБЩЕГО ШАБЛОНА модели психики
+    (kind emotion / knowledge — данные knowledge_template.json, они
+    добавляются только под уже найденный ящик отношения). Ни одно
+    обычное понятие из текста ящиком не стало.
+    """
     base, _ = drafted
     for word, card in base["entities"].items():
         if word == "доверие":
             continue
+        if card.get("kind") in ("emotion", "knowledge"):
+            continue          # ящики общего шаблона модели
         assert not card.get("box"), word
 
 

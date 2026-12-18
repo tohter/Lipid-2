@@ -101,3 +101,17 @@ def test_knowledge_chain_falls_before_the_action():
     assert any(c.get("command") == "decr" for c in box_changes), changes
     var_changes = [c for c in changes if c.get("kind") == "variable"]
     assert any(int(c.get("after", 0)) > 0 for c in var_changes), var_changes
+
+
+def test_manual_notes_are_data_not_code():
+    """Ручные правки — ДАННЫЕ: файл manual_notes.json и загрузчик-читатель."""
+    from teachers.manual_notes import load_notes, NOTES_PATH
+    assert os.path.exists(NOTES_PATH), "нет data/manual_notes.json"
+    notes = load_notes()
+    assert notes.get("publicity_canon"), "нет публичности слова рассказать"
+    for item in notes["publicity_canon"]:
+        assert item.get("word") and isinstance(item.get("canon"), dict)
+    # в коде загрузчика нет предметных слов — он только читает JSON
+    src = open(os.path.join(ROOT, "teachers", "manual_notes.py"),
+               encoding="utf-8").read()
+    assert "канарейка" not in src and "сожрать" not in src

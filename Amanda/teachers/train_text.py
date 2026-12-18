@@ -2686,6 +2686,19 @@ class TextTeacher:
                 if len(units) > 1 and unit is not sent:
                     unit = self._resolve_clause_anaphor(unit, sent)
                 self._pass2(unit, stats)
+        # Общий шаблон модели знания/эмоции (данные: knowledge_template.json)
+        # и единичные ручные правки (данные: manual_notes.json). Шаблон
+        # добавляется, только если учитель построил ящик отношения.
+        try:
+            from engine.knowledge_model import attach_model
+            attach_model(self.writer)
+        except Exception:
+            pass
+        try:
+            from teachers.manual_notes import apply_manual_notes
+            apply_manual_notes(self.writer)
+        except Exception:
+            pass
         self.writer.save()
         return stats
 
