@@ -18,7 +18,7 @@ from ui.gui_actions import ActionsMixin
 from ui.gui_tabs import TabsMixin
 from ui.gui_theme import BG, Clip
 from ui.presenter import (AnswerBridge, JobController, Journal,
-                          TrainingEngine, discover_stories)
+                          TrainingEngine)
 
 try:
     from tkinterdnd2 import TkinterDnD
@@ -43,11 +43,6 @@ class AmandaGUI(TabsMixin, ActionsMixin):
         self._pending_status = None
         self._status_hold_until = 0.0
         self.last_sim_result = None
-        self.last_story_result = None
-        self.story_text = ""
-        self.story_title = ""
-        self.story_history_text = ""
-        self.stories = discover_stories()
         self._graph = None
         self._ctx_obj = None
         self.tab = None
@@ -58,16 +53,12 @@ class AmandaGUI(TabsMixin, ActionsMixin):
             on_state=lambda busy: self._ui_q.put(("busy", busy)),
             on_done=lambda: self._ui_q.put(("kb", None)))
         self.bridge = AnswerBridge(
-            on_question=lambda question: self._ui_q.put(
-                ("question", question)))
-        self.trainer = trainer or TrainingEngine(
-            self.journal, ask_handler=self.bridge.handler)
+            on_question=lambda question: None)
+        self.trainer = trainer or TrainingEngine(self.journal)
         self.trainer.journal = self.journal
 
         self.var_wiki = tk.BooleanVar(value=True)
-        self.var_ask = tk.BooleanVar(value=False)
         self.wiki_enabled = True
-        self.ask_enabled = False
 
         self._pump_id = None
         self._build_ui()
@@ -82,8 +73,6 @@ class AmandaGUI(TabsMixin, ActionsMixin):
         self.panels = {}
         self._build_learn_tab(body)
         self._build_sim_tab(body)
-        self._build_story_tab(body)
-        self._build_sleep_tab(body)
         self._build_bottom()
         self._show_tab("learn")
         self._refresh_kb()

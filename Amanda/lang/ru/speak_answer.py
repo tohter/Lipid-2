@@ -303,6 +303,14 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
             result += " (" + ", ".join(side_parts) + ")"
         return result + "."
 
+    # ── ПОЧЕМУ по графу (think_why): готовая фраза из имён базы ──
+    if struct.get("type") == "why":
+        text = (struct.get("text") or "").strip()
+        if text:
+            return text[0].upper() + text[1:] + (
+                "" if text.endswith((".", "!", "?")) else ".")
+        return "Движок не вывел ответа."
+
     # ── ПРАВИЛО ящика (rules) ──
     if struct.get("type") == "rules":
         about = struct.get("about", "") or ""

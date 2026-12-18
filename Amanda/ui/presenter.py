@@ -12,7 +12,6 @@ import re
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass
 from typing import Callable, Deque, Dict, List, Optional, Tuple
 
 from lang.ru import gui_text
@@ -298,52 +297,6 @@ class TrainingEngine:
         return stats
 
 
-@dataclass(frozen=True)
-class StoryFile:
-    path: str
-    title: str
-
-    def label(self) -> str:
-        return self.title
-
-
-def discover_stories(extra_dirs: Optional[List[str]] = None,
-                     root: Optional[str] = None) -> List[StoryFile]:
-    """Рассказы ищутся на диске, список имён не зашит в окно."""
-    if root is None:
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    dirs = [os.path.join(root, "experiments")]
-    env = os.environ.get("AMANDA_STORY_DIRS", "")
-    dirs.extend(p for p in env.split(os.pathsep) if p)
-    dirs.extend(extra_dirs or [])
-    stories = []
-    seen = set()
-    for directory in dirs:
-        if not os.path.isdir(directory):
-            continue
-        for current, subdirs, files in os.walk(directory):
-            subdirs[:] = sorted(d for d in subdirs if not d.startswith("."))
-            for filename in sorted(files):
-                if not filename.lower().endswith((".txt", ".md", ".text")):
-                    continue
-                path = os.path.abspath(os.path.join(current, filename))
-                if path in seen:
-                    continue
-                seen.add(path)
-                rel = os.path.relpath(path, directory)
-                stories.append(StoryFile(path=path, title=rel))
-    stories.sort(key=lambda item: (item.title.lower(), item.path))
-    return stories
-
-
-def read_story(path: str) -> str:
-    with open(path, "r", encoding="utf-8") as handle:
-        text = handle.read().strip()
-    if not text:
-        raise ValueError("empty story")
-    return text
-
-
 def first_dropped_path(data: str) -> Optional[str]:
     """Первый путь из события tkdnd: `{путь с пробелами} /другой/путь`."""
     for braced, bare in re.findall(r"\{([^{}]+)\}|(\S+)", data or ""):
@@ -351,13 +304,3 @@ def first_dropped_path(data: str) -> Optional[str]:
         if candidate:
             return candidate
     return None
-
-
-def story_question(story: str, question: str) -> str:
-    """Вопрос добавляется отдельной строкой; существующий `?` не дублируется."""
-    story, question = story.strip(), question.strip()
-    if not question:
-        return story
-    if "?" in story:
-        return story + "\n" + question
-    return story + "\n" + question

@@ -139,6 +139,11 @@ def ask(text: str) -> dict:
     """
     history, questions = split_hist_question(text)
     ctx, handler, graph = _build_engine()
+    store = open_store_for_base(DATA)
+    try:
+        full_base = store.export_to_json()
+    finally:
+        store.close()
     qtext = questions[0] if questions else (text if "?" in text else "")
     entities = graph.meta.get("entities", {})
     question_ir = question_to_ir(qtext, entities) if qtext else {"clauses": []}
@@ -158,7 +163,7 @@ def ask(text: str) -> dict:
         thought = handler.analyze_story(question, events)
 
     status, answer = _honest_answer(qtext, events, ctx, thought, graph,
-                                    question_ir)
+                                    question_ir, base=full_base)
     # структурный ответ движка -> русский текст только в говорилке
     if isinstance(answer, dict):
         from lang.ru.speak_answer import speak_answer
@@ -702,7 +707,8 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
 
 def _honest_answer(qtext: str, events: list, ctx: BaseContext,
                    thought: dict, graph: Graph,
-                   question_ir: Optional[dict] = None) -> tuple:
+                   question_ir: Optional[dict] = None,
+                   base: Optional[dict] = None) -> tuple:
     """Строит честный ответ из thought, без сюжета в коде.
 
     Объяснение только если движок вывел причинную цепочку от изменения
@@ -764,6 +770,11 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
         rules_ans = _rules_answer(qtext, events, ctx, graph, who_id, verb_lem)
         if rules_ans:
             return "explained", rules_ans
+        # «почему» по графу базы: PREVENTS + OBJECT_OF + RELATED
+        # (см. lang/ru/think_why.py). Только по рёбрам, с цитатами.
+        why = _think_why_answer(qtext, base)
+        if why:
+            return "explained", why
         return "no_event", {"reason": "no_participants"}
 
     happened = bool(verb_lem and any(
@@ -777,6 +788,22 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
     # _composite_answer вернёт честный no_reason.
     return _composite_answer(qtext, events, ctx, thought, graph,
                              who, what, verb_lem)
+
+
+def _think_why_answer(qtext: str, base: Optional[dict]) -> Optional[dict]:
+    """Ответ «почему» из графа: think_why по рёбрам базы.
+
+    Возвращает struct {type: why, text, chain, quotes} или None.
+    Никаких предметных слов: только имена базы.
+    """
+    if "?" not in (qtext or "") or not base:
+        return None
+    from lang.ru.think_why import think_why
+    res = think_why(qtext, base)
+    if not res.get("found"):
+        return None
+    return {"type": "why", "text": res.get("answer", ""),
+            "chain": res.get("chain", {}), "quotes": res.get("quotes", [])}
 
 
 def _rules_answer(qtext: str, events: list, ctx: BaseContext, graph: Graph,

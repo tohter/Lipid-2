@@ -30,9 +30,7 @@ class TabsMixin:
         bar.pack(fill="x", padx=8, pady=(6, 0))
         self.tab_btns = {}
         for key, title in (("learn", gui_text.TAB_LEARN),
-                           ("sim", gui_text.TAB_SIM),
-                           ("story", gui_text.TAB_STORY),
-                           ("sleep", gui_text.TAB_SLEEP)):
+                           ("sim", gui_text.TAB_SIM)):
             button = tk.Button(
                 bar, text=title, relief="flat", bd=0, bg=BG_TAB_OFF, fg=FG,
                 cursor="hand2", activebackground=BG_TAB_ON,
@@ -57,11 +55,8 @@ class TabsMixin:
                          fg="#ffffff" if name == key else FG)
         for child in self.entry_host.winfo_children():
             child.pack_forget()
-        if key == "sleep":
-            return
         entry, button = {
             "sim": (self.sim_entry, self.sim_btn),
-            "story": (self.story_entry, self.story_btn),
         }.get(key, (self.learn_entry, self.learn_btn))
         button.pack(side="right", padx=(6, 0))
         if key == "learn":
@@ -74,15 +69,13 @@ class TabsMixin:
         self.panels["learn"] = panel
         top = tk.Frame(panel, bg=BG)
         top.pack(fill="x", pady=(6, 4))
-        for var, text, attr in (
-                (self.var_wiki, gui_text.LEARN_CHANNEL_WIKI, "wiki_enabled"),
-                (self.var_ask, gui_text.LEARN_CHANNEL_ASK, "ask_enabled")):
-            check = tk.Checkbutton(
-                top, text=text, variable=var, bg=BG, fg=FG,
-                selectcolor=BG_PANEL, activebackground=BG, activeforeground=FG,
-                highlightthickness=0, bd=0, font=("DejaVu Sans", 9), anchor="w",
-                command=lambda a=attr, v=var: self._sync_flag(a, v))
-            check.pack(side="left", padx=(0, 14))
+        check = tk.Checkbutton(
+            top, text=gui_text.LEARN_CHANNEL_WIKI, variable=self.var_wiki,
+            bg=BG, fg=FG, selectcolor=BG_PANEL, activebackground=BG,
+            activeforeground=FG, highlightthickness=0, bd=0,
+            font=("DejaVu Sans", 9), anchor="w",
+            command=lambda: self._sync_flag("wiki_enabled", self.var_wiki))
+        check.pack(side="left", padx=(0, 14))
         tk.Label(top, text=gui_text.LEARN_CHANNEL_NOTE, bg=BG, fg=FG_DIM,
                  font=("DejaVu Sans", 8)).pack(side="left")
         self.log = scrolledtext.ScrolledText(
@@ -119,107 +112,7 @@ class TabsMixin:
         self.chat.pack(fill="both", expand=True)
         self._style_text(self.chat)
 
-    def _build_story_tab(self, parent):
-        panel = tk.Frame(parent, bg=BG)
-        self.panels["story"] = panel
-        bar = tk.Frame(panel, bg=BG)
-        bar.pack(fill="x", pady=(6, 2))
-        tk.Label(bar, text=gui_text.STORY_LABEL, bg=BG, fg=FG_DIM,
-                 font=("DejaVu Sans", 9)).pack(side="left")
-        self.story_combo = ttk.Combobox(bar, state="readonly", width=52)
-        self.story_combo.pack(side="left", padx=6)
-        self.story_combo.bind("<<ComboboxSelected>>",
-                              lambda e: self._story_selected())
-        self.story_refresh_btn = tk.Button(
-            bar, text=gui_text.STORY_REFRESH, command=self.refresh_stories,
-            bg=BG_PANEL, fg=FG, relief="flat", bd=0, cursor="hand2",
-            font=("DejaVu Sans", 9), padx=10, pady=3)
-        self.story_refresh_btn.pack(side="left")
-        self.story_load_btn = tk.Button(
-            bar, text=gui_text.STORY_LOAD, command=self.load_story,
-            bg=BG_TAB_ON, fg=FG, relief="flat", bd=0, cursor="hand2",
-            font=("DejaVu Sans", 9, "bold"), padx=12, pady=3)
-        self.story_load_btn.pack(side="left", padx=6)
-        self.story_trace_btn = tk.Button(
-            bar, text=gui_text.STORY_TRACE, command=self.show_story_trace,
-            bg=BG_TAB_OFF, fg=FG, relief="flat", bd=0, cursor="hand2",
-            font=("DejaVu Sans", 9), padx=12, pady=3, state="disabled")
-        self.story_trace_btn.pack(side="left")
-        tk.Label(panel, text=gui_text.STORY_NOTE, bg=BG, fg=FG_DIM,
-                 font=("DejaVu Sans", 9), anchor="w", justify="left",
-                 wraplength=900).pack(fill="x", pady=(2, 4))
-        self.story_state = tk.Label(
-            panel, text=gui_text.STORY_NOT_LOADED, bg=BG, fg=FG_DIM,
-            font=("DejaVu Sans", 8), anchor="w")
-        self.story_state.pack(fill="x")
-        self.story_chat = scrolledtext.ScrolledText(
-            panel, wrap="word", bg=BG_INPUT, fg=KIND_COLORS["status"],
-            font=("DejaVu Sans Mono", 9), insertbackground=FG,
-            selectbackground=ACCENT, selectforeground="#ffffff",
-            relief="flat", padx=8, pady=6)
-        make_readonly(self.story_chat)
-        self.story_chat.pack(fill="both", expand=True, pady=(4, 0))
-        self._style_text(self.story_chat)
-
-    def _build_sleep_tab(self, parent):
-        panel = tk.Frame(parent, bg=BG)
-        self.panels["sleep"] = panel
-        tk.Label(panel, text=gui_text.SLEEP_NOTE, bg=BG_PANEL, fg=FG_DIM,
-                 font=("DejaVu Sans", 9), anchor="w", justify="left",
-                 wraplength=900, padx=10, pady=8).pack(fill="x", pady=(8, 6))
-        buttons = tk.Frame(panel, bg=BG)
-        buttons.pack(fill="x", pady=4)
-        self.sleep_dry_btn = tk.Button(
-            buttons, text=gui_text.SLEEP_DRY_BUTTON,
-            command=lambda: self.do_merge(dry_run=True),
-            bg=BG_TAB_OFF, fg=FG, relief="flat", bd=0, cursor="hand2",
-            font=("DejaVu Sans", 9), padx=12, pady=6)
-        self.sleep_dry_btn.pack(side="left")
-        self.sleep_merge_btn = tk.Button(
-            buttons, text=gui_text.SLEEP_MERGE_BUTTON,
-            command=lambda: self.do_merge(dry_run=False),
-            bg=ACCENT, fg="#ffffff", relief="flat", bd=0, cursor="hand2",
-            font=("DejaVu Sans", 9, "bold"), padx=12, pady=6)
-        self.sleep_merge_btn.pack(side="left", padx=6)
-        self.sleep_state = tk.Label(
-            panel, text="", bg=BG, fg=FG_DIM, font=("DejaVu Sans", 8),
-            anchor="w")
-        self.sleep_state.pack(fill="x", pady=4)
-        self.sleep_log = scrolledtext.ScrolledText(
-            panel, wrap="word", bg=BG_INPUT, fg=KIND_COLORS["status"],
-            font=("DejaVu Sans Mono", 9), insertbackground=FG,
-            selectbackground=ACCENT, selectforeground="#ffffff",
-            relief="flat", padx=8, pady=6)
-        make_readonly(self.sleep_log)
-        self.sleep_log.pack(fill="both", expand=True)
-        self._style_text(self.sleep_log)
-
     def _build_bottom(self):
-        self.askbar = tk.Frame(self.root, bg="#151515", padx=8, pady=5)
-        self.ask_lbl = tk.Label(
-            self.askbar, text="", bg="#151515", fg=KIND_COLORS["ask"],
-            font=("DejaVu Sans", 9, "bold"), wraplength=720, justify="left")
-        self.ask_lbl.pack(side="left", padx=(0, 6))
-        self.ask_entry = tk.Entry(
-            self.askbar, bg="#f0f0f0", fg="#111111", insertbackground="#111111",
-            relief="flat", font=("DejaVu Sans", 10))
-        self.ask_entry.pack(side="left", fill="x", expand=True)
-        self.ask_entry.bind(
-            "<Return>", lambda e: self._answer_question(from_entry=True))
-        self.ask_send_btn = tk.Button(
-            self.askbar, text=gui_text.ASK_ANSWER_BUTTON,
-            command=lambda: self._answer_question(from_entry=True),
-            bg="#2e7d32", fg="white", relief="flat", bd=0, cursor="hand2",
-            font=("DejaVu Sans", 9, "bold"), padx=12, pady=4)
-        self.ask_send_btn.pack(side="right", padx=4)
-        self.ask_skip_btn = tk.Button(
-            self.askbar, text=gui_text.ASK_DECLINE_BUTTON,
-            command=lambda: self._answer_question(
-                from_entry=False, decline=True),
-            bg="#555555", fg=FG, relief="flat", bd=0, cursor="hand2",
-            font=("DejaVu Sans", 9), padx=10, pady=4)
-        self.ask_skip_btn.pack(side="right")
-
         self.entry_host = tk.Frame(self.root, bg=BG, padx=8, pady=6)
         self.entry_host.pack(fill="x")
         self.learn_entry = self._make_input(gui_text.LEARN_HINT)
@@ -231,9 +124,6 @@ class TabsMixin:
             bd=0, cursor="hand2", font=("DejaVu Sans", 10), padx=10, pady=6)
         self.sim_entry = self._make_input(gui_text.SIM_HINT)
         self.sim_btn = self._make_button(gui_text.SIM_BUTTON, self.do_ask)
-        self.story_entry = self._make_input(gui_text.STORY_HINT)
-        self.story_btn = self._make_button(
-            gui_text.STORY_BUTTON, self.do_ask_story)
         self.statusbar = tk.Label(
             self.root, text=gui_text.STATUS_START, anchor="w", bg=BG_TAB_ON,
             fg="#dcdcaa", font=("DejaVu Sans", 9), padx=8, pady=4)
@@ -274,8 +164,6 @@ class TabsMixin:
     def _entry_return(self, event):
         if self.tab == "sim":
             self.do_ask()
-        elif self.tab == "story":
-            self.do_ask_story()
         else:
             self.do_learn()
         return "break"
