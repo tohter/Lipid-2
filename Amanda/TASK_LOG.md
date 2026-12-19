@@ -896,3 +896,71 @@ audit_hardcode 10 (базовый), check_imports OK. Светофорный «�
 
 Проверки: **119 passed, 1 skipped**; audit_hardcode 7; check_imports OK;
 светофорный «почему» и CatCanary-цепочка целы.
+
+### §23 продолжение (19.12.2026, вечер): хвосты аудита закрыты
+
+По плану пошла по хвостам, пока страж не показал цифры.
+
+| правило | было | стало |
+|---|---|---|
+| R1 движок знает слова | 9 | **0** |
+| R2 таблицы слов вне lang/ | 18 | **0** |
+| R3 дубликаты таблиц | 39 | **13** |
+| R4 жёсткие пути | 6 | **0** |
+| R5 пороги в коде | 0 | 0 |
+| R6 большие таблицы в lang/ | 4 | 4 (не в охране) |
+
+Что сделано:
+
+1. **Мост «понятие → отношение» — в данные** (`6fec8ee`).
+   Учитель искал отношение для понятия («доверие» → REL_TRUST),
+   сравнивая понятие с русским `description` в `engine/relations.py` —
+   движок знал русское слово. Теперь `knowledge_template.relation_concepts`
+   (имя отношения → слова), `description` — только документация.
+
+2. **Отрицания — в язык** (`68503e0`). `engine/negation.py` держал три
+   таблицы (`NEGATION_PARTICLES/AMPLIFIERS/LIMITERS`) и шесть сравнений
+   в `_classify_negation`, хотя языковой ресурс УЖЕ БЫЛ — `lang/ru/negation.py`.
+   Теперь слovа там: `+NEGATION_AMPLIFIERS`, `+NEGATION_LIMITERS`,
+   `+NEGATION_TYPES` (слово → тип), движок берёт импортом. **R1 = 0**.
+
+3. **Пути — в конфиг** (`94c140f`). `data/paths.json` + `engine/paths.py`
+   (`paths.get(name)`, env сильнее файла: `AMANDA_WIKI_DUMP`,
+   `AMANDA_WIKT_CACHE`, …; `"<tmp>/имя"` = временный каталог системы).
+   `lexicon._wikt_disk_path()`, `wiki_search`/`wiki_corpus` DUMP/DUMP_IDX,
+   `answer_probe --out` по умолчанию временный каталог. **R4 = 0**.
+
+4. **Один источник предлогов и служебных слов** (`0c24b74`).
+   `lang/ru/prepositions.py`: `PREP_CASES`, `PREP_CASE` (производное),
+   `PREPOSITIONS_ONLY`, `LOCATIVE_PREPS`, `SERVICE_WORDS`, `PREPOSITIONS`.
+   Все шесть мест (`train_text.PREPOSITIONS`, `syntax_uvod.PREP_CASE(S)`,
+   `understand._PREPOSITIONS`, `frames.LOCATIVE_PREPS`,
+   `service_words.FUNCTION_WORDS`, `lexicon._STOP`) импортируют отсюда;
+   **фолбэки-дубликаты убраны** (при сбое импорта — падаем, а не живём
+   молча на своей копии — так дубликат и выживал год).
+   `lang/ru/teacher_words.py`: 14 таблиц учителя (границы клауз,
+   модальность, связки, запрет, маркеры потери/обретения, указательные,
+   общие головы). **R3 39→13, R2 18→0.**
+
+**Остаток R3=13 — ограничение эвристики, а не хвост.** Пары вроде
+`_PRO_SUBJECTS ⊂ местоимения`, `_DEMONSTRATIVE ⊂ указательные`,
+`LINK_VERBS ≈ _BIND_VERBS`, `MODAL_MAY ≈ _MODAL_CAN`, `ROOT_PREFIXES` ≈
+предлоги: это **пересекающиеся подмножества**, а не копии. Страж ловит
+≥50 % общих слов и не отличает. Правильное лечение (не сейчас) — либо
+явно пометить в страже, либо слить с укансианием, либо писать ~
+словарём-множеством.
+
+**RE`REL_*` в `engine/relations.py` (хвост 1) — оставила, но проверила.**
+`REL_TRUST/REL_BETRAYAL/REL_FEAR/REL_AGGRESSION/REL_LOVE/REL_HUNGER` —
+это ТИПЫ СВЯЗЕЙ (числовые опкоды 0x12–0x17 в `ir.REL`), а не «модуль
+эмоций»; их читают `knowledge_model` (`WATCH_RELATION`),
+`box_handler`, `manual_notes`, `simulate`. Убирать их из реестра значило
+бы сделать реестр непоследовательным (IS_A есть, а REL_TRUST нет).
+Русское слово в них осталось только в `description` — документация,
+никем не читается (страж R1 её не считает, потому что строка по
+блокам `engine/` он проверяет сравнения с литералами). Если хотим чистый
+реестр — это отдельная задача: перенести ВСЕ `REL_*`-опкоды в данные
+(реестр = генератор из JSON), а не выдрать шесть из двадцати четырёх.
+
+**lirika.txt:** без изменений — syn 24, карантин 21 (те же 21).
+**Проверки:** 119 passed, 1 skipped; check_imports OK.
