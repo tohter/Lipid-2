@@ -336,3 +336,16 @@ BinOp страж не считает таблицей-литералом — э�
 * **Открыто:** «входит в состав» (правило направления снимает HAS_PART),
   «превращается в» без прямого объекта (правило метафоры) — по-прежнему
   без синапса (осознанно, тестами закреплено).
+
+**Хвосты §24 закрыты (19.12.2026):**
+* `_is_adverb` (POS ADVB/PRCL/CONJ) в `teachers/train_text.py`: наречие
+  перед модальным словом больше не подлежащее («кошка иногда умеет…» →
+  субъект «кошка»).
+* «процесс» убран из `_PRO_SUBJECTS` (доменное слово в таблице языка).
+* `tools/audit_hardcode.py::SERVICE_WORDS` — производное
+  (`set(prepositions.PREPOSITIONS) | инструментальные`).
+* **`data/lang_tables.json`** + новый **`lang/ru/lang_tables.py`**
+  (ленивое чтение, кэш по mtime): `CHANGE_VERBS` (51),
+  `ASPECT_PERFECTIVE` (56), `ASPECT_IMPERFECTIVE` (58) переехали из
+  кода в данные — **R6 = 0**, baseline обновлён (R6 0).
+* 154 passed, 1 skipped; R1..R6=0; overlap 3; audit_hardcode 7.

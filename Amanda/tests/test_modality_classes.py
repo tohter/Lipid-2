@@ -93,6 +93,65 @@ def test_frequency_word_does_not_recolour_ability(tmp_path):
         == (M.TENDENCY, "may")
 
 
+def test_adverb_before_modal_is_not_subject(tmp_path):
+    """«иногда» перед модальным словом — наречие, а не подлежащее.
+
+    Дефект: «Кошка иногда умеет ловить мышей» давало субъект «иногда».
+    Правило грамматическое (POS=ADVB), а не список слов.
+    """
+    from teachers.amanda_writer import AmandaWriter
+    from teachers.train_text import TextTeacher
+    w = AmandaWriter(base_path=str(tmp_path / "b.json"),
+                     draft_path=str(tmp_path / "d.json"))
+    t = TextTeacher(writer=w)
+    for sent in ("Кошка иногда умеет ловить мышей.",
+                 "Кошка всегда умеет ловить мышей."):
+        got = t._analyze_can_do(sent)
+        assert got and got[0] == "кошка" and got[1] == "ловить", (sent, got)
+    assert t._can_do_class("Кошка иногда умеет ловить мышей.") \
+        == (M.ABILITY, "must")
+
+
+# ── 5. Хвосты аудита: доменное слово и единый источник ──────────────
+
+def test_no_domain_word_in_pro_subjects():
+    """«процесс» — понятие, а не заместитель подлежащего."""
+    from lang.ru import teacher_words as T
+    assert "процесс" not in T._PRO_SUBJECTS
+    # остальные — местоимения/заглушки: настоящие
+    assert {"он", "она", "это"} <= set(T._PRO_SUBJECTS)
+
+
+def test_audit_service_words_derived_from_language():
+    """SERVICE_WORDS в tools/audit_hardcode — производное от языка.
+
+    Вторая копия списка предлогов-союзов жила в инструменте аудита;
+    теперь база взята из lang/ru/prepositions.py.
+    """
+    import importlib.util, os, sys
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    spec = importlib.util.spec_from_file_location(
+        "_audit_hardcode", os.path.join(root, "tools", "audit_hardcode.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    sys.path.insert(0, root)
+    from lang.ru.prepositions import PREPOSITIONS
+    assert set(PREPOSITIONS) <= set(mod.SERVICE_WORDS)
+
+
+def test_big_language_tables_live_in_data():
+    """R6=0: CHANGE_VERBS и пары вида — в data/lang_tables.json, не в коде."""
+    from lang.ru import lang_tables, frames, label_words
+    assert len(frames.CHANGE_VERBS) == 51
+    assert len(label_words.ASPECT_PERFECTIVE) == 56
+    assert len(label_words.ASPECT_IMPERFECTIVE) == 58
+    assert lang_tables.change_verbs() == frames.CHANGE_VERBS
+    # знак читается из данных
+    assert frames.change_sign("расти") == 1
+    assert frames.change_sign("падать") == -1
+    assert label_words.ASPECT_PERFECTIVE["создать"] == "создавать"
+
+
 def test_frames_modality_uses_semantic_classes():
     """frames.detect_modality — та же точка правды, что и modality_of."""
     for sent, _cls, mod in CASES:

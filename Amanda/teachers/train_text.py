@@ -342,6 +342,24 @@ def _group_name(tokens, indices) -> str:
     return " ".join(w for w in words if w).strip()
 
 
+def _is_adverb(word: str) -> bool:
+    """Наречие/предикатив («иногда», «всегда», «громко»).
+
+    Нужно, чтобы «иногда» перед модальным словом не становилось
+    подлежащим рамки: «Кошка иногда умеет ловить мышей» давало
+    субъект «иногда». Правило грамматическое (POS=ADVB), а не список слов.
+    """
+    if _MORPH is None:
+        return False
+    try:
+        p = _parse(word)
+        if p and str(p[0].tag.POS) in ("ADVB", "PRCL", "CONJ"):
+            return True
+    except Exception:
+        pass
+    return False
+
+
 def _noun_of(phrase: str) -> str:
     """Последнее существительное фразы (для subject/object из многословия).
 
@@ -352,7 +370,8 @@ def _noun_of(phrase: str) -> str:
     words = re.findall(r"[а-яёА-ЯЁ]+", phrase)
     for w in reversed(words):
         lw = _lemma(w)
-        if lw and not _is_adjective(lw) and lw not in _SERVICE \
+        if lw and not _is_adjective(lw) and not _is_adverb(lw) \
+                and lw not in _SERVICE \
                 and lw not in _INTENSIFIERS:
             return lw
     return _lemma(phrase)

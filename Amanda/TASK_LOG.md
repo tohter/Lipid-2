@@ -1098,3 +1098,29 @@ R6=3 вне охраны. 120 passed, 1 skipped.
 Открыто (не решено): в той же фразе «иногда» всё ещё становится
 подлежащим рамки (наречие перед модальным словом) — это дефект разбора
 рамки, не модальностей.
+
+### §24, хвосты (19.12.2026): п.1–4 закрыты
+1. **Наречие перед модальным словом — не подлежащее.**
+   «Кошка иногда умеет ловить мышей» давало субъект «иногда»
+   (`_noun_of` пропускал наречия). Добавлена `_is_adverb` по POS
+   pymorphy (ADVB/PRCL/CONJ — грамматика, не список слов).
+   Теперь: кошка — ловить — мышь; класс (ability, must).
+2. **«процесс» убран из `_PRO_SUBJECTS`** (`lang/ru/teacher_words.py`):
+   это понятие, а не заместитель подлежащего; доменному слову в таблице
+   языка не место.
+3. **`SERVICE_WORDS` в `tools/audit_hardcode.py` — производное**:
+   база `set(PREPOSITIONS)` из `lang/ru/prepositions.py` + только
+   инструментальные добавки (вопросительные слова, тех.идентификаторы).
+   Список 7 находок не изменился.
+4. **R6 3 → 0**: `CHANGE_VERBS` (51) и `ASPECT_PERFECTIVE/IMPERFECTIVE`
+   (56/58) вынесены в `data/lang_tables.json`; новый модуль-читатель
+   `lang/ru/lang_tables.py` (лениво, кэш по mtime — как frames_policy);
+   `frames.CHANGE_VERBS` и `label_words.ASPECT_*` — чтение из данных.
+   `data/structure_baseline.json`: R6 3 → 0 (R6 вне охраны).
+
+Тесты: +4 (`test_adverb_before_modal_is_not_subject`,
+`test_no_domain_word_in_pro_subjects`,
+`test_audit_service_words_derived_from_language`,
+`test_big_language_tables_live_in_data`).
+**154 passed, 1 skipped.** Стражи R1..R6 = 0; overlap 3; audit_hardcode 7;
+check_imports OK. lirika 24/21 и тест-фраза — без сдвигов.
