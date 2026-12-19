@@ -353,14 +353,42 @@ class FramesTable:
         """Получить все рамки для шаблона/глагола."""
         return self._by_pattern.get(pattern, [])
     
-    def get_frame(self, pattern: str, frame_type: FrameType = None) -> Optional[Frame]:
-        """Получить рамку по шаблону и типу."""
+    def get_frame(self, pattern: str, frame_type: FrameType = None,
+                  obj_case: str = None, prep_phrase: bool = None) -> Optional[Frame]:
+        """Получить рамку по шаблону и типу.
+
+        Аудит 19.12.2026 (неоднозначность"первая рамка"): если у леммы
+        НЕСКОЛЬКО рамок, нельзя молча брать первую («превращаться" — это и
+        «превращаться чем" -> CAUSES, и «превращаться в" -> TRANSFORMS_TO).
+        Выбор — только по доступной синтаксической информации:
+          * frame_type — явно заданный тип рамки;
+          * obj_case — падеж объекта (accs при «в", ablt при «чем");
+          * prep_phrase — есть ли предлог (для "в/на" + accs).
+        Если выбрать нельзя — None, чтобы не создать ложную связь.
+        Одна рамка — возвращается как прежде.
+        """
         frames = self._by_pattern.get(pattern, [])
-        if frame_type is None:
-            return frames[0] if frames else None
-        for f in frames:
-            if f.frame_type == frame_type:
-                return f
+        if not frames:
+            return None
+        if len(frames) == 1:
+            f = frames[0]
+            if frame_type is not None and f.frame_type != frame_type:
+                return None
+            return f
+        if frame_type is not None:
+            for f in frames:
+                if f.frame_type == frame_type:
+                    return f
+        cand = list(frames)
+        if obj_case:
+            cand = [f for f in cand if f.obj_case == obj_case] or []
+            if len(cand) == 1:
+                return cand[0]
+        if prep_phrase is True:
+            cand = [f for f in cand if f.obj_case == "accs"] or []
+            if len(cand) == 1:
+                return cand[0]
+        # несколько подходящих — не угадываем
         return None
     
     def all_patterns(self) -> List[str]:
@@ -384,25 +412,17 @@ TABLE = FramesTable()
 # engine/relations.py). Здесь — только ГРАММАТИКА: слова-маркеры,
 # которые меняют статус уже найденной связи. Никаких предметных слов.
 #
-# Классы маркеров (разные по смыслу и НЕ сваливается в одно):
-#   may          — возможность: «может», «иногда», «бывает», «способен»
-#   probably_not — обычно нет: «обычно не», «редко», «как правило не»
-#   not          — явное отрицание (отдельный класс, см. engine/negation)
-#   hedge        — не-фактивность: чужое мнение и образ. Ребро
-#                  понижается до may (или не пишется, см. учителя).
+# САМ РАЗБОР ЖИВЁТ В `lang/ru/modality.py` (аудит 19.12.2026): там
+# семь семантических классов (способность, вероятность, разрешение,
+# обязанность, частотность, склонность, ирреальность) и их отображение
+# в два бита модальности ребра. Здесь остались только имена классов
+# и обёртка для совместимости (`detect_modality`, `MODAL_MAY`).
+from lang.ru import modality as _modality  # noqa: E402
 
-MODAL_MAY = {
-    "может", "могут", "могу", "мочь", "можешь",
-    "иногда", "бывает", "бывают", "случается", "случаются",
-    "способен", "способна", "способно", "способны",
-    "возможно", "вероятно", "наверное", "порой",
-    # склонность — та же грамматика возможности, не предметное слово
-    "склонен", "склонна", "склонно", "склонны",
-}
-
-MODAL_PROBABLY_NOT = {
-    "редко", "изредка",
-}
+#: Совместимость: список слов, которые раньше означали «вероятность \nможет быть». Теперь он собирается из семантических классов.
+MODAL_MAY = set(_modality.MODAL_MAY_WORDS)
+#: Совместимость: раньше — «обычно нет». Теперь отрицательная частота\n#: вычисляется в modality.modality_of по сочетанию с «не».
+MODAL_PROBABLY_NOT = frozenset()
 
 # Служебные маркеры образа/чужого мнения: НЕ создают связь
 # обобщения; ребро из такой клаузы в базу не пишется.
@@ -458,35 +478,21 @@ def lower_words(text: str) -> List[str]:
 
 
 def detect_modality(low_or_tokens) -> str:
-    """Определить модальность клаузы по словам-маркерам.
+    """Определить модальность клаузы по семантическим классам.
 
     Принимает строку или список токенов (лемм/слов). Возвращает имя
-    модальности: must / may / probably_not / not (см. engine/relations).
+    модальности: must / may / probably_not (см. engine.relations).
     По умолчанию — must.
+
+    Сам разбор — в `lang.ru.modality.modality_of`: он различает
+    способность (must), вероятность/частотность/склонность/ирреальность
+    (may) и отрицательную частоту (probably_not).
     """
     if isinstance(low_or_tokens, str):
-        words = lower_words(low_or_tokens)
+        text = low_or_tokens
     else:
-        words = [str(w).lower() for w in (low_or_tokens or [])]
-    if not words:
-        return "must"
-    joined = " ".join(words)
-    # «обычно не» / «как правило не» / «почти всегда не» — могут быть
-    # разделены словами: «обычно музыка не вызывает…» -> probably_not
-    if (("обычно" in words or "редко" in words or "изредка" in words
-         or "почти всегда" in joined or "как правило" in joined)
-            and "не" in words):
-        return "probably_not"
-    if any(w in MODAL_PROBABLY_NOT for w in words):
-        return "probably_not"
-    # «почти всегда» — устойчивая тенденция (но не категорическое всегда)
-    if "почти всегда" in joined:
-        return "may"
-    if any(w in MODAL_MAY for w in words):
-        return "may"
-    if is_hedged(words):
-        return "may"
-    return "must"
+        text = " ".join(str(w) for w in (low_or_tokens or []))
+    return _modality.modality_of(text)
 
 
 def is_hedged(low_or_tokens) -> bool:

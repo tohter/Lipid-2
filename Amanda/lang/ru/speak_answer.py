@@ -368,6 +368,17 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
     if struct.get("type") == "capability":
         v = struct.get("verb", "") or ""
         o = struct.get("what", "") or ""
+        # модальность ребра: must — «умеет/может» (способность),
+        # may — «склонен/любит/привык» (тенденция, а не факт)
+        mod = struct.get("modality") or "must"
+        if mod == "may":
+            if struct.get("yes"):
+                if o:
+                    return f"скорее да: {who_sel} может {v} {_obj_word(o, _obj_case_for(v))}."
+                return f"скорее да: {who_sel} может {v}."
+            if o:
+                return f"скорее нет: {who_sel} не может {v} {_obj_word(o, _obj_case_for(v))}."
+            return f"скорее нет: {who_sel} не может {v}."
         if struct.get("yes"):
             if o:
                 return f"да, {who_sel} может {v} {_obj_word(o, _obj_case_for(v))}."

@@ -294,3 +294,45 @@ BinOp страж не считает таблицей-литералом — э�
 ## Виртуальная среда
 `/home/tohter/LipidQwen/.venv/`:
 `cd /home/tohter/LipidQwen/Amanda && ../.venv/bin/python ...`
+
+---
+
+## АУДИТ ЯЗЫКОВЫХ ПОНЯТИЙ + НОРМАЛИЗАЦИЯ (19.12.2026, §24)
+
+**Главное правило:** одна русская конструкция — один согласованный смысл
+у всех потребителей (`modality.py`, `frames.py`, `teacher_words.py`,
+`label_words.py`, `speak_answer.py`, `simulate.py`).
+
+* **`lang/ru/modality.py`** — единственный источник семантических классов
+  модальности (ABILITY / EPISTEMIC / PERMISSION / OBLIGATION / FREQUENCY /
+  TENDENCY / IRREALIS + AMBIGUOUS «может»). Грамматика, не списки:
+  «может + инфинитив несовершенного вида» → ABILITY;
+  «может + инфинитив совершенного» («может случиться») → вероятность;
+  «не может не» → утверждение; «обычно не» → probably_not;
+  «редко/изредка» → FREQUENCY и **may** (не отрицание!).
+  `lemmatize`/`classes_in`/`detect_class`/`modality_of`.
+* **`MODAL_PROBABLY_NOT = frozenset()`** — частота больше не делает
+  отрицательную вероятность.
+* **Модальность ребра CAN_DO явная** (`_can_do_class` → class+modality;
+  `_add_can_do` пишет `condition="class:…"`); одинаковое звание — одна
+  уверенность.
+* **`_MODAL_CAN` производная** от `modality.ABILITY_WORDS | TENDENCY_WORDS`;
+  **`IRREALIS_LEMMAS` без «мочь/смочь»**; `IRREALIS_PHRASES` и
+  `_NAUKA_REQUIRE_PREDS` производные от старших источников;
+  `_LOCATIVE_VERBS` = `frames` LOCATED_IN ∪ учительские.
+* **`get_frame()` не угадывает**: при нескольких рамках выбор по
+  `frame_type`/`obj_case`/`prep_phrase`, иначе `None`. Единственная
+  неоднозначная лемма — `превращаться` (CAUSES «чем» vs TRANSFORMS_TO
+  «в»); `_analyze_link_verb` выбирает по «в» в тексте.
+* **`lang/ru/link_verbs.py` → `archive/lang_link_verbs.py`** (мёртвый
+  дубликат с 5 ошибками: REQUIRES вместо HAS_PART, у`являться` inst vs
+  ablt). Истина — `frames.TABLE`.
+* **`speak_answer`** различает «да, X может…» (must) и «скорее да: X
+  может…» (may).
+* **Числа:** 149 passed, 1 skipped (было 120 + 29 новых в
+  `tests/test_modality_classes.py`). Стражи: R1=0 R2=0 **R3=0** R4=0 R5=0
+  R6=3; overlap 7→3 (все 3 — ложные); `audit_hardcode` 7; `check_imports` OK.
+  lirika 24 син / 21 карантин — без изменений.
+* **Открыто:** «входит в состав» (правило направления снимает HAS_PART),
+  «превращается в» без прямого объекта (правило метафоры) — по-прежнему
+  без синапса (осознанно, тестами закреплено).

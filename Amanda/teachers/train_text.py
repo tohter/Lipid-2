@@ -577,6 +577,18 @@ class TextTeacher:
     # Модальные связки склонности: «память склонна идеализировать прошлое»,
     # «привык ускоряться», «любит повторять». Общая лексика языка.
     _MODAL_CAN = _tw._MODAL_CAN
+    def _can_do_class(self, sent: str):
+        """Семантический класс способности для рамки can_do.
+
+        Аудит 19.12.2026: «склонна/любит/привык» — это TENDENCY, а не
+        доказательство способности; ребро всё равно извлекается (рамка),
+        но модальность ставится явно по классу: способность → must,
+        склонность/предположение → may.
+        """
+        from lang.ru import modality as _mod
+        cls = _mod.detect_class(sent)
+        return cls, _mod.modality_of(sent)
+
     def _analyze_can_do(self, sent: str):
         """«X способна гасить Y» / «X может погасить Y» -> (субъект, глагол, объект)."""
         # берём только первую клаузу (до двоеточия/запятой-перечисления)
@@ -1212,6 +1224,21 @@ class TextTeacher:
             obj_case = link_verbs.link_obj_case(lemma)
             direction = link_verbs.link_direction(lemma)
             rel = link_verbs.link_type(lemma)
+            # Единственная неоднозначная связка — «превращаться»:
+            # «превращаться чем» -> CAUSES (ablt) и «превращаться в» ->
+            # TRANSFORMS_TO (accs). Выбор — по предлогу в тексте,
+            # а не по порядку в таблице (аудит 19.12.2026).
+            if rel is None and link_verbs.is_link_verb(lemma):
+                has_in = any(
+                    toks[j]["lemma"] in ("в", "во") or
+                    (j + 1 < len(toks) and toks[j + 1]["lemma"] in ("в", "во"))
+                    for j in range(i + 1, min(i + 6, len(toks))))
+                fr = link_verbs.TABLE.get_frame(
+                    lemma, obj_case="accs" if has_in else None,
+                    prep_phrase=has_in)
+                if fr is not None:
+                    rel, obj_case, direction = (
+                        fr.rel, fr.obj_case, fr.direction)
             # ── УЗКИЙ НАБОР РАМОК: участники берутся СИНТАКСИСОМ ──────
             # Решение Виктора (4.7): для «состоит из», «содержит», «вызывает»,
             # «приводит к», «зависит от», «находится в», «усиливает» подлежащее
@@ -3413,13 +3440,19 @@ class TextTeacher:
                 stats["action_cards"] = stats.get("action_cards", 0) + 1
 
     def _teach_can_do(self, subj, verb, obj, stats):
-        """«вода способна гасить огонь»: вода can_do гасить, гасить OBJECT_OF огонь."""
+        """«вода способна гасить огонь»: вода can_do гасить, гасить OBJECT_OF огонь.
+
+        Модальность ребра — ЯВНО по семантическому классу: способность
+        даёт must, склонность/предположение — may (аудит 19.12.2026).
+        """
         self.writer.cur_pattern = "can_do"
+        cls, mod = self._can_do_class(
+            getattr(self.writer, "cur_sentence", "") or "")
         subj, verb, obj = _lemma(subj), _lemma(verb), _lemma(obj)
         self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
         self._action_card(verb)
         self.writer.add_entity(obj, {"kind": "entity"}, parent=None)
-        self._add_can_do(subj, verb)
+        self._add_can_do(subj, verb, modality=mod, semantic_class=cls)
         self._link_object_of(verb, obj)
         stats["entities"] += 3
 
@@ -3654,7 +3687,7 @@ class TextTeacher:
         if c and p and c != p:
             self.writer.add_synapse(c, p, "IS_A", 255)
 
-    def _add_can_do(self, subj, verb):
+    def _add_can_do(self, subj, verb, modality=None, semantic_class=None):
         # модальные/вспомогательные глаголы, предикативы, инфинитивы и
         # служебные слова — не аргументы связи (п. б).
         if not self._arg_ok(subj) or not self._arg_ok(verb,
@@ -3673,7 +3706,12 @@ class TextTeacher:
             self.writer._write_back(subj, meta)
         c, v = self._id_of(subj), self._id_of(verb)
         if c and v:
-            self.writer.add_synapse(c, v, "REL_CAN_DO", 200)
+            kw = {}
+            if modality:
+                kw["modality"] = modality
+            if semantic_class:
+                kw["condition"] = "class:%s" % semantic_class
+            self.writer.add_synapse(c, v, "REL_CAN_DO", 200, **kw)
 
     def _link_object_of(self, verb, obj, substantive: bool = False):
         """Синапс «глагол ОБЪЕКТ». `substantive=True` — объект-

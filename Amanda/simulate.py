@@ -334,8 +334,12 @@ def _definition_or_capability_answer(qtext: str, question_ir: Optional[dict],
             # «Вода может гасить огонь»: субъ — вода, действие — гасить, объ — огонь
             yes = _agent_can_act(graph, subj, action_id) and (
                 _action_hits_object(graph, action_id, obj) or not obj)
+            # Модальность ребра REL_CAN_DO: «склонна/любит/привык» — это may
+            # (тенденция), а не факт о способности (аудит 19.12.2026).
+            mod = _edge_modality(ctx, subj, action_id, "REL_CAN_DO")
             return {"type": "capability", "who": s_label, "verb": a_label,
-                    "what": o_label, "yes": bool(yes)}
+                    "what": o_label, "yes": bool(yes),
+                    "modality": mod}
     return None
 
 
