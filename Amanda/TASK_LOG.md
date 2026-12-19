@@ -921,7 +921,7 @@ audit_hardcode 10 (базовый), check_imports OK. Светофорный «�
 2. **Отрицания — в язык** (`68503e0`). `engine/negation.py` держал три
    таблицы (`NEGATION_PARTICLES/AMPLIFIERS/LIMITERS`) и шесть сравнений
    в `_classify_negation`, хотя языковой ресурс УЖЕ БЫЛ — `lang/ru/negation.py`.
-   Теперь слovа там: `+NEGATION_AMPLIFIERS`, `+NEGATION_LIMITERS`,
+   Теперь слова там: `+NEGATION_AMPLIFIERS`, `+NEGATION_LIMITERS`,
    `+NEGATION_TYPES` (слово → тип), движок берёт импортом. **R1 = 0**.
 
 3. **Пути — в конфиг** (`94c140f`). `data/paths.json` + `engine/paths.py`
@@ -947,10 +947,10 @@ audit_hardcode 10 (базовый), check_imports OK. Светофорный «�
 `LINK_VERBS ≈ _BIND_VERBS`, `MODAL_MAY ≈ _MODAL_CAN`, `ROOT_PREFIXES` ≈
 предлоги: это **пересекающиеся подмножества**, а не копии. Страж ловит
 ≥50 % общих слов и не отличает. Правильное лечение (не сейчас) — либо
-явно пометить в страже, либо слить с укансианием, либо писать ~
+явно пометить в страже, либо слить с уточнением, либо писать ~
 словарём-множеством.
 
-**RE`REL_*` в `engine/relations.py` (хвост 1) — оставила, но проверила.**
+**`REL_*` в `engine/relations.py` (хвост 1) — оставила, но проверила.**
 `REL_TRUST/REL_BETRAYAL/REL_FEAR/REL_AGGRESSION/REL_LOVE/REL_HUNGER` —
 это ТИПЫ СВЯЗЕЙ (числовые опкоды 0x12–0x17 в `ir.REL`), а не «модуль
 эмоций»; их читают `knowledge_model` (`WATCH_RELATION`),
