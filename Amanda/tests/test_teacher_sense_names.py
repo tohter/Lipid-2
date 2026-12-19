@@ -6,9 +6,18 @@ RuWordNet называет смысл глагола фразой «инфини
 
     _sense_name_pair("ТЕРЯТЬ ДОВЕРИЕ") -> ("терять", "доверие")
 
-Из имени смысла учитель пишет связь «действие -> объект», а знак (+/-)
-берётся из карточки синсета: «отсутствие доверия» / «нарушить верность»
-— потеря (DECREASES), иначе — обретение (INCREASES).
+Из имени смысла учитель пишет связь «действие -> объект».
+
+Знак (+/-) берётся ТОЛЬКО из ЯЗЫКА (находка 19.12.2026):
+  • глагол имени смысла — глагол изменения (`frames.CHANGE_VERBS`):
+    «УВЕЛИЧИТЬ ВРЕМЯ» → INCREASES, «УМЕНЬШАТЬ ВРЕМЯ» → DECREASES;
+  • маркер в определении синсета: «отсутствие доверия» / «нарушить
+    верность» → DECREASES, «увеличить продо́лжительность» → INCREASES.
+
+Если язык направления не назвал (у «ОКАЗАТЬ ДОВЕРИЕ» синсет
+«ДОВЕРИТЬСЯ» без маркера) — ребра СО ЗНАКОМ НЕТ. Раньше здесь
+стояло «иначе INCREASES», и так «ТЕРЯТЬ ВРЕМЯ» становилось
+«терять INCREASES время» — чушь (211 рёбер карантина).
 
 Никаких списков предметных слов: перечень действий получается из имён
 смыслов, которые RuWordNet уже назвал.
@@ -75,12 +84,29 @@ def test_loss_sign_from_title_negation(teacher):
 
 # ── связи из имён смыслов ───────────────────────────────────────────────
 
-def test_trust_grows_from_action_names(teacher, sense_rows):
-    """«ОКАЗАТЬ ДОВЕРИЕ», «ЗАВОЕВАТЬ ДОВЕРИЕ» -> действие INCREASES доверие."""
-    links = teacher._analyze_rwn_sense_names("доверие", sense_rows=sense_rows)
+def test_trust_grows_from_action_names(teacher):
+    """Глагол изменения в имени смысла — знак есть («УВЕЛИЧИТЬ ВРЕМЯ").
+
+    Раньше тест требовал INCREASES для «ОКАЗАТЬ ДОВЕРИЕ» — но у синсета
+    «ДОВЕРИТЬСЯ» направления в RuWordNet нет (audit 19.12.2026).
+    Знак для ящика отношения теперь берётся из данных шаблона
+    (`relation_box_actions`), см. test_teacher_relation_box.py.
+    """
+    links = teacher._analyze_rwn_sense_names("время")
     grown = {do for do, obj, rel, _ in links if rel == "INCREASES"}
-    assert "оказать" in grown
-    assert "завоевать" in grown
+    assert {"увеличить", "продлить"} <= grown
+    fallen = {do for do, obj, rel, _ in links if rel == "DECREASES"}
+    assert {"уменьшать", "сократить"} <= fallen
+
+
+def test_no_sign_without_linguistic_basis(teacher):
+    """«ТЕРЯТЬ ВРЕМЯ» — знака НЕТ: имя смысла называет пару, не знак."""
+    links = teacher._analyze_rwn_sense_names("время")
+    assert not any(do == "терять" for do, _o, _r, _s in links)
+    # и у «доверия» язык направления не называет
+    trust = teacher._analyze_rwn_sense_names("доверие")
+    assert all(rel == "DECREASES" for _d, _o, rel, _s in trust)
+    assert not any(do == "оказать" for do, _o, _r, _s in trust)
 
 
 def test_trust_falls_from_action_names(teacher, sense_rows):

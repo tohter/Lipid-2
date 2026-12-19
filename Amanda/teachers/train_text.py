@@ -32,7 +32,6 @@ import hashlib
 from functools import lru_cache
 
 from .amanda_writer import AmandaWriter
-from .teacher_wiki_amanda import AmandaWikiTeacher
 from . import lexicon
 from . import parent_gate
 from lang.ru import frames as link_verbs
@@ -366,7 +365,6 @@ class TextTeacher:
 
     def __init__(self, writer: AmandaWriter = None):
         self.writer = writer or AmandaWriter()
-        self.wiki = AmandaWikiTeacher(writer=self.writer)
         self._cur_stats = None
 
     # ── токенизация ──
@@ -2039,7 +2037,7 @@ class TextTeacher:
     _LOSS_MARKERS = ("отсутствие", "нарушение", "нарушить", "нарушать",
                      "лишение", "лишён", "ущерб", "вред", "раскрыт",
                      "сделать явным", "обнаруж", "выдать", "предатель",
-                     "измен")
+                     "измена", "изменник")
 
     @staticmethod
     def _sense_name_pair(name: str):
@@ -2071,13 +2069,59 @@ class TextTeacher:
 
         «НЕДОВЕРИЕ» — «отсутствие доверия…»; «ИЗМЕНИТЬ (НАРУШИТЬ
         ВЕРНОСТЬ)» — «нарушить верность». Если в определении есть слово
-        потери/нарушения — это DECREASES. Иначе — INCREASES.
+        потери/нарушения — это DECREASES.
         """
         definition = (synset.get("definition") or "").lower()
         title = (synset.get("title") or "").lower()
-        if title.startswith("не") or " не " in title:
+        # Отрицание в заголовке — потеря, только если заголовок — ОДНО
+        # слово-существительное («НЕДОВЕРИЕ»). Глагольная фраза
+        # «ПРОМАХНУТЬСЯ, НЕ ПОПАСТЬ В ЦЕЛЬ» — не потеря: слово «не» там
+        # часть описания движения, а не отрицание состояния.
+        head = title.split(",")[0].strip()
+        if (head.startswith("не") or title.startswith("не")) and " " not in head:
             return True
         return any(m in definition for m in TextTeacher._LOSS_MARKERS)
+
+    # Знак ОБРЕТЕНИЯ в языке синсета (ночь §22, находка 19.12.2026).
+    # Раньше знак выдумывался: нет маркера потери → значит INCREASES.
+    # Так «ТЕРЯТЬ ВРЕМЯ» становилось «терять INCREASES время» — чушь.
+    # Теперь знак берётся ТОЛЬКО из языка: маркер потери → DECREASES,
+    # маркер обретения → INCREASES, иначе знака нет вовсе (None).
+    _GAIN_MARKERS = ("увеличить", "увеличивать", "усилить", "усиливать",
+                     "повысить", "повышать", "нарастить", "прибавить",
+                     "приумножить", "обогатить", "наполнить", "насытить",
+                     "развить", "развивать", "укрепить", "укреплять",
+                     "создать", "создавать", "возникновение", "появление",
+                     "обретение", "увеличение", "возбудить", "вызвать")
+
+    @classmethod
+    def _sense_change_sign(cls, synset: dict, action: str = ""):
+        """Знак изменения из ЯЗЫКА синсета: "DECREASES"/"INCREASES"/None.
+
+        Источники знака — только язык:
+          1. ГЛАГОЛ имени смысла — глагол изменения («УМЕНЬШАТЬ ВРЕМЯ»,
+             «УВЕЛИЧИТЬ ВРЕМЯ»): словарь `frames.CHANGE_VERBS`;
+          2. определение синсета — маркер потери или обретения.
+        None — «знака в языке нет». Такое ребро НЕ получает INCREASES:
+        имя смысла даёт только пару «действие + объект» (факт языка),
+        а не направление. Направление — от рамки текста или определения.
+        """
+        from lang.ru.frames import change_sign
+        sign = change_sign(action) if action else None
+        if sign is not None:
+            return "INCREASES" if sign > 0 else "DECREASES"
+        if cls._sense_is_loss(synset):
+            return "DECREASES"
+        definition = (synset.get("definition") or "").lower()
+        title = (synset.get("title") or "").lower()
+        both = title + " " + definition
+        if any(m in both for m in cls._GAIN_MARKERS):
+            return "INCREASES"
+        # 3. Гипероним-действие само по себе НЕ основание для знака:
+        # «ВЫРВАТЬ ВРЕМЯ» — тоже действие (гипероним-глагол), но ростом
+        # времени оно не является. Поэтому знак здесь не выдумывается:
+        # None — «язык направления не назвал».
+        return None
 
     @staticmethod
     def _all_sense_names():
@@ -2099,19 +2143,28 @@ class TextTeacher:
 
     @staticmethod
     def _synset_cards(ids):
-        """Заголовок и определение синсетов одним SQL: {id: (title, def)}."""
+        """Заголовок, определение и часть речи гиперонима: {id: (title, def, hyper_pos)}.
+
+        `hyper_pos` — часть речи ГИПЕРОНИМА синсета ("V" — действие,
+        "N" — состояние). Она решает знак: действие над понятием его
+        устанавливает, состояние — только называет изменение.
+        """
         wn = lexicon._rwn()
         if wn is None or not ids:
             return {}
         try:
             from sqlalchemy import text as sql_text, bindparam
-            q = sql_text("select synset.id, synset.title, synset.definition "
-                         "from synset where synset.id in :ids")
+            q = sql_text(
+                "select synset.id, synset.title, synset.definition, "
+                "(select s2.part_of_speech from hypernym_relation h "
+                " join synset s2 on s2.id = h.hypernym_id "
+                " where h.hyponym_id = synset.id limit 1) "
+                "from synset where synset.id in :ids")
             q = q.bindparams(bindparam("ids", expanding=True))
             rows = list(wn.session.execute(q, {"ids": list(ids)}))
         except Exception:
             return {}
-        return {i: (t or "", d or "") for i, t, d in rows}
+        return {i: (t or "", d or "", (p or "")) for i, t, d, p in rows}
 
     def _analyze_rwn_sense_names(self, concept: str, sense_rows=None):
         """Синсеты RuWordNet, называющие ДЕЙСТВИЕ НАД ПОНЯТИЕМ.
@@ -2150,15 +2203,21 @@ class TextTeacher:
         cards = self._synset_cards({sid for sid, _ in hits})
         seen = set()
         for sid, name in hits:
-            title, definition = cards.get(sid, ("", ""))
-            syn = {"id": sid, "title": title, "definition": definition}
-            rel = "DECREASES" if self._sense_is_loss(syn) else "INCREASES"
+            title, definition, hyper_pos = cards.get(sid, ("", "", ""))
+            syn = {"id": sid, "title": title, "definition": definition,
+                   "hyper_pos": hyper_pos}
             for nm in [name, title]:
                 pair = self._sense_name_pair(nm)
                 if not pair:
                     continue
                 do, obj = pair
                 if obj != key:
+                    continue
+                # ЗНАК — из глагола имени смысла или из определения;
+                # None → ребра со знаком нет (пара «действие+объект» остаётся
+                # фактом языка, но направление не выдумывается).
+                rel = self._sense_change_sign(syn, action=do)
+                if rel is None:
                     continue
                 if do == obj or (do, obj, rel) in seen:
                     continue
@@ -2242,6 +2301,49 @@ class TextTeacher:
                 return rel, (s.get("definition") or "")
         return None
 
+    @staticmethod
+    def _relation_box_signs(links, concept: str):
+        """Знак действий над ОТНОШЕНИЕМ — из данных шаблона, не из выдумки.
+
+        `links` — [action, concept, rel, synset_id] из имён смыслов RuWordNet.
+        Сначала берётся языковой знак (маркер определения / глагол изменения).
+        Если RuWordNet направления не назвал (rel всё равно INCREASES-
+        по-умолчанию мы не ставим — такой связи просто нет), смотрим
+        словарь действий над отношением в `data/knowledge_template.json`.
+        """
+        import json as _json
+        path = os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "data", "knowledge_template.json")
+        try:
+            tpl = _json.load(open(path, encoding="utf-8"))
+        except Exception:
+            return list(links)
+        acts = tpl.get("relation_box_actions") or {}
+        incr = set(acts.get("incr") or ())
+        decr = set(acts.get("decr") or ())
+        out = []
+        seen = set()
+        for action, obj, rel, sid in links:
+            key = (action, obj, rel)
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append((action, obj, rel, sid))
+        have = {a for a, _o, _r, _s in out}
+        # действия из словаря, которых RuWordNet не назвал (или назвал
+        # без знака — они сюда не попали)
+        for action in incr:
+            if action in have:
+                continue
+            out.append((action, concept, "INCREASES", ""))
+            have.add(action)
+        for action in decr:
+            if action in have:
+                continue
+            out.append((action, concept, "DECREASES", ""))
+            have.add(action)
+        return out
+
     def _teach_relation_box(self, concept: str, stats: dict,
                              sense_rows=None) -> None:
         """Учитель сам строит карточку ящика-отношения.
@@ -2258,13 +2360,25 @@ class TextTeacher:
         if not got:
             return
         rel_name, description = got
-        # правила: кто повышает / понижает это отношение
+        # правила: кто повышает / понижает это отношение.
+        # Имена смыслов RuWordNet зовут ДЕЙСТВИЕ над понятием (ОКАЗАТЬ
+        # ДОВЕРИЕ / ТЕРЯТЬ ДОВЕРИЕ), но НАПРАВЛЕНИЯ RuWordNet не называет
+        # (audit 19.12.2026). Знак для ящика-отношения берётся из данных
+        # (knowledge_template.relation_box_actions — язык, курируемый
+        # человеком), если в самом языке знака нет.
         links = self._analyze_rwn_sense_names(concept, sense_rows=sense_rows)
+        links = self._relation_box_signs(links, concept)
         if not links:
             return
         rules = []
         for action, _obj, rel, _sid in links:
             action_id = self._id_of(action)
+            if not action_id:
+                # действие из словаря шаблона могло не встретиться в тексте —
+                # тогда учитель его заводит сам (как и из имён смыслов)
+                self.writer.cur_pattern = "relation_box"
+                self.writer.add_entity(action, {"kind": "entity"}, parent=None)
+                action_id = self._id_of(action)
             if not action_id:
                 continue
             command = "incr" if rel == "INCREASES" else "decr"
