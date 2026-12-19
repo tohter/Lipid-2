@@ -578,14 +578,33 @@ class TextTeacher:
     # «привык ускоряться», «любит повторять». Общая лексика языка.
     _MODAL_CAN = _tw._MODAL_CAN
     def _can_do_class(self, sent: str):
-        """Семантический класс способности для рамки can_do.
+        """Семантический класс модального слова РАМКИ can_do.
 
-        Аудит 19.12.2026: «склонна/любит/привык» — это TENDENCY, а не
+        Аудит 19.12.2026: ``склонна/любит/привык`` — это TENDENCY, а не
         доказательство способности; ребро всё равно извлекается (рамка),
         но модальность ставится явно по классу: способность → must,
-        склонность/предположение → may.
+        склонность → may.
+
+        Класс берётся по МОДАЛЬНОМУ СЛОВУ рамки (и следующему за ним
+        инфинитиву), а не по всему предложению: «иногда умеет ловить» —
+        это способность (must), а не частота (may): иначе одно слово
+        «иногда» перекрашивает знание из факта в догадку.
         """
         from lang.ru import modality as _mod
+        clause = (re.split(r"[:;,]", sent)[0] if sent else "").strip()
+        words = clause.lower().replace("ё", "е").split()
+        modals = set(self._MODAL_CAN)
+        for i, w in enumerate(words):
+            if w in modals:
+                # модальное слово + до двух слов после (инфинитив)
+                frag = " ".join(words[i:i + 3])
+                cls = _mod.detect_class(frag)
+                if cls == _mod.CAN:
+                    # «может» без вида инфинитива — смотрим на вид глагола
+                    # так, как это делает _modality_of по всему предложению
+                    cls = _mod.detect_class(sent)
+                return cls, _mod.modality_of(frag if cls != _mod.CAN
+                                              else sent)
         cls = _mod.detect_class(sent)
         return cls, _mod.modality_of(sent)
 

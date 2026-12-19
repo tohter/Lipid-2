@@ -76,6 +76,23 @@ def test_ambiguous_can_kept_when_no_context():
 
 # ── 2. Старые таблицы согласны с новым слоем ─────────────────────────
 
+def test_frequency_word_does_not_recolour_ability(tmp_path):
+    """«иногда умеет ловить» — способность (must), а не частота (may).
+
+    Дефект: класс брался по слову всего предложения и «иногда»
+    перекрашивало знание из факта в догадку.
+    """
+    from teachers.amanda_writer import AmandaWriter
+    from teachers.train_text import TextTeacher
+    w = AmandaWriter(base_path=str(tmp_path / "b.json"),
+                     draft_path=str(tmp_path / "d.json"))
+    t = TextTeacher(writer=w)
+    assert t._can_do_class("Кошка иногда умеет ловить мышей.") \
+        == (M.ABILITY, "must")
+    assert t._can_do_class("Кошка склонна спать днём.") \
+        == (M.TENDENCY, "may")
+
+
 def test_frames_modality_uses_semantic_classes():
     """frames.detect_modality — та же точка правды, что и modality_of."""
     for sent, _cls, mod in CASES:
