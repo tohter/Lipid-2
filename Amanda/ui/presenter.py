@@ -241,20 +241,11 @@ class TrainingEngine:
         candidates = unknown[: self.channel_budget]
 
         if use_wiki and candidates:
-            from teachers.teacher_wiki_amanda import AmandaWikiTeacher
-            wiki = AmandaWikiTeacher(writer=writer)
-            for word in candidates:
-                calls["wiki"] += 1
-                try:
-                    data = wiki.fetch_concept(word)
-                    if data and wiki.write_to_world(data):
-                        found["wiki"] += 1
-                    else:
-                        self.journal.add(gui_text.CHANNEL_WIKI_MISS.format(
-                            word=word), "warn")
-                except Exception as exc:
-                    self.journal.add(gui_text.CHANNEL_WIKI_ERROR.format(
-                        word=word, error=f"{type(exc).__name__}: {exc}"), "error")
+            # Канал старого Вики-учителя из Lipid-2 отключён (audit 19.12.2026):
+            # его таблицы (_TAXONOMIC_ADJECTIVES, PROBLEMATIC_QUAL) были
+            # предметным хардкодом и обходили контроль доверия.
+            self.journal.add(gui_text.CHANNEL_WIKI_DISABLED.format(
+                count=len(candidates)), "warn")
 
         if ask_user and candidates and self.ask_handler is not None:
             for word in candidates:

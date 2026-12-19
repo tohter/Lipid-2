@@ -89,6 +89,12 @@ CHANNEL_ASK_REFUSED = ("ответ не дан — канал «спрашива
                        "«{word}» исчерпан")
 CHANNEL_WIKI_MISS = "Википедия не дала определения для «{word}»"
 CHANNEL_WIKI_ERROR = "Википедия недоступна для «{word}»: {error}"
+# Канал «старый Вики-учитель» из Lipid-2 отключён: его словари
+# (_TAXONOMIC_ADJECTIVES — «пикообразный», «эффузивный»…) были предметным
+# хардкодом и писали в граф с чужим доверием (audit 19.12.2026).
+CHANNEL_WIKI_DISABLED = ("канал Википедии отключён: старый учитель был "
+                         "предметным хардкодом; {count} незнакомых слов "
+                         "не выяснялись")
 TRAIN_START = "начал обучение: {chars} симв."
 TRAIN_USER_DEFINITION = "ты определил: {word} — это {answer}"
 MERGE_START = "сливаю черновик learned.json в lipid_base.json"
