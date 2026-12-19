@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""ГРАМОТА: словарная проверка связи (знак и объект).
+
+Портал gramota.ru держит несколько словарей, и они говорят о глаголе
+то, чего не скажет статистика:
+
+  * **Большой универсальный словарь** (БУС) — «Ант.» и «Син.» прямо в
+    статье: «снизить» Ант. = повысить, увеличить; «уменьшить» Ант. =
+    увеличить. **Антоним задаёт знак**: если у глагола в антонимах
+    стоит увеличить/повысить, глагол означает «меньше» (−), и наоборот;
+  * **Большой толковый словарь русских глаголов** (Бабенко) — модель
+    управления и определения: «СОЧИНЯТЬ, что. Создавать какой-л.
+    **текст**» — словарь сам называет объект.
+
+Что это даёт карантину:
+  * ребро INCREASES/DECREASES на глагол изменения проверяется
+    антонимом: нашёлся антоним нужной стороны → знак подтверждён;
+  * ребро на глагол, у которого словарь зовёт нужный объект в
+    определении → объект подтверждён (но не знак).
+
+Соответствие с проверкой в интернете (`engine/web_check.py`) то же:
+свидетельство ставится в `checks` как `gramota`; **само по себе**
+знака не выдумывает — если словарь называет антоним, тот и есть знак.
+
+Сеть: только при `online=True`; `AMANDA_OFFLINE=1` — сразу отказ.
+"""
+from __future__ import annotations
+
+import html
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from typing import Dict, List, Optional
+
+UA = "Amanda/0.2 (meaning engine research; offline-first)"
+POISK = "https://gramota.ru/poisk"
+
+#: Пауза между запросами (портал тонкий, лучше не частить).
+DELAY = 2.5
+
+#: Если портал ответил 468 (лимит) — ждём и повторяем один раз.
+RATE_WAIT = 20
+
+#: Стороны знака в словарных антонимах: слово-антоним → какой знак
+#: превращает глагол в «больше» / «меньше».
+BIGGER = ("увеличить", "повысить", "поднять", "умножить", "усилить",
+          "расширить", "удлинить")
+SMALLER = ("уменьшить", "снизить", "понизить", "сократить", "сбавить",
+           "убавить", "ослабить", "укоротить")
+
+
+def offline() -> bool:
+    import os
+    return os.environ.get("AMANDA_OFFLINE", "").strip() in ("1", "true", "yes")
+
+
+def _strip_accents(raw: str) -> str:
+    """Убрать ударения gramota (спаны accent-no-color + U+0301)."""
+    raw = re.sub(r'<span class="accent-no-color">(.*?)</span>',
+                 lambda m: m.group(1).replace("\u0301", ""), raw)
+    raw = re.sub(r"<script.*?</script>", " ", raw, flags=re.S)
+    text = html.unescape(re.sub(r"<[^>]+>", " ", raw))
+    return re.sub(r"\s+", " ", text)
+
+
+def _get(word: str, mode: str = "slovari") -> Optional[str]:
+    if offline():
+        return None
+    url = POISK + "?" + urllib.parse.urlencode({"query": word, "mode": mode})
+    for attempt in range(2):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=25) as resp:
+                raw = resp.read().decode("utf-8", "ignore")
+            return _strip_accents(raw)
+        except urllib.error.HTTPError as err:
+            # 468 — портал ограничил темп; ждём один раз и повторяем.
+            if err.code == 468 and attempt == 0:
+                time.sleep(RATE_WAIT)
+                continue
+            return None
+        except (urllib.error.URLError, OSError):
+            return None
+    return None
+
+
+def antonyms(word: str, depth: int = 1) -> List[str]:
+    """Антонимы глагола по БУС («Ант. ...»). Пусто — слова нет.
+
+    Несовершенный вид в словаре отсылает к совершенному («снижать см.
+    снизить») — идём по отсылке один раз (depth).
+    """
+    text = _get(word, "slovari")
+    if not text:
+        return []
+    out: List[str] = []
+    for m in re.finditer(r"Ант\.\s*([^.]+)\.", text):
+        for piece in re.split(r"[,;]", m.group(1)):
+            piece = piece.strip().strip("<>").strip()
+            for w in piece.split():
+                w = w.strip(".,<>()").lower()
+                if len(w) > 2 and w not in out:
+                    out.append(w)
+    if not out and depth > 0:
+        ref = re.search(r"\bсм\.\s*([А-Яа-яЁё-]+)", text)
+        if ref:
+            return antonyms(ref.group(1).lower(), depth - 1)
+    return out
+
+
+def sign_from_antonyms(word: str) -> Optional[int]:
+    """Знак глагола по антонимам: +1 (растит), -1 (уменьшает), None.
+
+    Логика проста: у «снизить» в антонимах стоит «увеличить» — значит
+    снизить = уменьшить, знак −1. У «увеличить» в антонимах «уменьшить»
+    — знак +1. Если антонимов нет — None (не угадываем).
+    """
+    ants = antonyms(word)
+    if not ants:
+        return None
+    low = set(ants)
+    if low & set(BIGGER):
+        return -1
+    if low & set(SMALLER):
+        return 1
+    return None
+
+
+def object_words(word: str) -> List[str]:
+    """Слова-объекты из определения БТС глаголов: «создавать ... текст».
+
+    Возвращает подходящие слова (которые словарь сам назвал в
+    определении). Пусто — нечего взять.
+    """
+    text = _get(word, "slovari")
+    if not text:
+        return []
+    m = re.search(r"(?:несов|сов)\. \(сов\.|сов\. \(несов", text)
+    if not m:
+        return []
+    seg = text[m.start(): m.start() + 900]
+    words = re.findall(r"[А-Яа-яЁё][А-Яа-яЁё-]+", seg)
+    return [w.lower() for w in words]
+
+
+def check_edge(src: str, tgt: str, rel: str,
+               source_type: Optional[str] = None) -> Dict:
+    """Проверить ребро по словарям Грамоты.
+
+    Возвращает {'ok', 'sign', 'why'}; sign — знак по антонимам (или None).
+    `ok` = знак подтверждён словарём и совпал с rel.
+    """
+    out = {"ok": False, "sign": None, "why": "offline"}
+    if offline():
+        return out
+    if (source_type or "").strip().lower() == "encyclopedia":
+        out["why"] = "self_source"
+        return out
+    if rel not in ("INCREASES", "DECREASES"):
+        out["why"] = "not_change"
+        return out
+    word = (src or "").strip().lower()
+    if not word:
+        return out
+    sign = sign_from_antonyms(word)
+    if sign is None:
+        out.update(sign=None, why="no_antonyms")
+        return out
+    want = 1 if rel == "INCREASES" else -1
+    out.update(sign=sign,
+               ok=(sign == want),
+               why="sign" if sign == want else "conflict")
+    return out
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if not args:
+        print(__doc__)
+        return 0
+    if "--offline" in args:
+        import os
+        os.environ["AMANDA_OFFLINE"] = "1"
+        args.remove("--offline")
+    for w in args:
+        print(w, "| антонимы:", antonyms(w), "| знак:", sign_from_antonyms(w))
+        time.sleep(DELAY)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -276,3 +276,87 @@ def test_web_sign_confirms_but_phrase_alone_does_not(monkeypatch):
     assert "web_phrase" in phrase_item["checks"]
     # и оно спрашивает пользователя
     assert any("писать" in q["ask"] for q in base["questions"])
+
+
+# ── §25. Грамота: словарный знак через антонимы ──────────────────────
+
+
+def test_gramota_offline_never_goes_online(monkeypatch):
+    """AMANDA_OFFLINE=1 — словари Грамоты не трогаем."""
+    monkeypatch.setenv("AMANDA_OFFLINE", "1")
+    from tools import gramota_check as gc
+    assert gc.offline() is True
+    out = gc.check_edge("снизить", "вес", "DECREASES")
+    assert out["ok"] is False and out["why"] == "offline"
+
+
+def test_gramota_sign_from_antonyms(monkeypatch):
+    """Знак по антонимам: «снизить» Ант.=повысить → знак −1."""
+    from tools import gramota_check as gc
+    monkeypatch.setattr(gc, "offline", lambda: False)
+    monkeypatch.setattr(gc, "antonyms", lambda w, depth=1: ["повысить", "увеличить"])
+    assert gc.sign_from_antonyms("снизить") == -1
+    monkeypatch.setattr(gc, "antonyms", lambda w, depth=1: ["уменьшить", "снизить"])
+    assert gc.sign_from_antonyms("увеличить") == 1
+    monkeypatch.setattr(gc, "antonyms", lambda w, depth=1: [])
+    assert gc.sign_from_antonyms("писать") is None
+
+
+def test_gramota_check_edge_matches_rel(monkeypatch):
+    """Словарный знак должен совпасть с ребром; иначе — conflict."""
+    from tools import gramota_check as gc
+    monkeypatch.setattr(gc, "offline", lambda: False)
+    monkeypatch.setattr(gc, "antonyms", lambda w, depth=1: ["увеличить", "повысить"])
+    ok = gc.check_edge("снизить", "вес", "DECREASES")
+    assert ok["ok"] is True and ok["sign"] == -1
+    bad = gc.check_edge("снизить", "вес", "INCREASES")
+    assert bad["ok"] is False and bad["why"] == "conflict"
+
+
+def test_gramota_refuses_self_source(monkeypatch):
+    """Википедия/энциклопедия сама себя не подтверждает."""
+    from tools import gramota_check as gc
+    monkeypatch.setattr(gc, "offline", lambda: False)
+    out = gc.check_edge("снизить", "вес", "DECREASES",
+                        source_type="encyclopedia")
+    assert out["why"] == "self_source" and out["ok"] is False
+
+
+def test_gramota_antonym_ref_goes_to_perfective(monkeypatch):
+    """Несовершенный вид отсылает к совершенному («см. снизить»)."""
+    from tools import gramota_check as gc
+    monkeypatch.setattr(gc, "offline", lambda: False)
+    seen = []
+
+    def fake_get(word, mode="slovari"):
+        seen.append(word)
+        if word == "снижать":
+            return "снижать БУС СНИЖАТЬ см. снизить ."
+        return "снизить БУС Ант. повысить, поднять. С. уровень."
+
+    monkeypatch.setattr(gc, "_get", fake_get)
+    ants = gc.antonyms("снижать")
+    assert "повысить" in ants and "снижать" in seen and "снизить" in seen
+
+
+def test_sleep_marks_gramota_evidence(monkeypatch):
+    """Сон ставит свидетельство gramota и поднимает доверие."""
+    from engine import sleep, web_check
+    from tools import gramota_check as gc
+    base = {
+        "entities": {"снижать": {"id": 1}, "вес": {"id": 2}},
+        "synapses": [],
+        "quarantine": [
+            {"source": 1, "target": 2, "rel": "DECREASES", "confidence": 0.5,
+             "origin": "rwn_sense", "evidence": 1, "checks": []},
+        ],
+    }
+    monkeypatch.setattr(web_check, "offline", lambda: False)
+    monkeypatch.setattr(gc, "offline", lambda: False)
+    monkeypatch.setattr(gc, "antonyms", lambda w, depth=1: ["увеличить"])
+    st = sleep.run(base, use_wiki=False, online=True, ask_user=True)
+    assert st["web_confirmed"] >= 1
+    # знак подтверждён словарём -> доверие перешло порог -> ребро в графе
+    edges = [s for s in base["synapses"] if s["source"] == 1]
+    assert edges and "gramota" in edges[0]["checks"]
+    assert edges[0]["confidence"] >= 0.85

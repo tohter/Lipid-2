@@ -272,6 +272,29 @@ def run(base: Dict, *, use_wiki: bool = True,
         #             связь?»).
         # Ребро из самой Википедии она подтверждать не вправе
         # (self_source).
+
+        # ГРАМОТА (словарь, не статистика): знак по антонимам БУС.
+        # Антоним — прямое словарное знание: «снизить» Ант.=повысить,
+        # увеличить → знак −1. Свидетельство твёрже цитаты, поэтому оно
+        # поднимает доверие так же, как знак из интернета (оба — web).
+        # Взять её можно только при online=True и не для encyclopedia.
+        if (not confirmed and web is not None and src and tgt
+                and rel in ("INCREASES", "DECREASES")):
+            try:
+                from tools import gramota_check
+                got = gramota_check.check_edge(
+                    src, tgt, rel, source_type=item.get("source_type"))
+            except Exception:
+                got = None
+            if got and got.get("ok"):
+                confirmed = True
+                stats["web_confirmed"] += 1
+                item["web_sign"] = got.get("sign")
+                if "web" not in checks:
+                    checks.append("web")
+                if "gramota" not in checks:
+                    checks.append("gramota")
+
         web_kind = None
         if web is not None and src and tgt and not confirmed:
             stats["web_checked"] += 1
