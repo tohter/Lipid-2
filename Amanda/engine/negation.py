@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple, Set
 from enum import Enum, IntEnum
 
+from lang.ru import negation as _lang_neg
+
 
 class Polarity(IntEnum):
     """Полярность связи."""
@@ -58,16 +60,21 @@ class SynapsePolarity:
 
 
 class NegationDetector:
-    """Детектор отрицаний в тексте."""
-    
+    """Детектор отрицаний в тексте.
+
+    СЛОВАРИ ОТРИЦАНИЙ ЖИВУТ В ЯЗЫКЕ — `lang/ru/negation.py`. Движок своих
+    списков не держит (находка аудита 19.12.2026: R1 — движок знал
+    русские слова). Здесь только типы отрицаний и разбор области.
+    """
+
     # Отрицательные частицы и слова
-    NEGATION_PARTICLES = {"не", "ни", "без", "нет", "никогда", "никто", "ничто", "нигде"}
-    
+    NEGATION_PARTICLES = set(_lang_neg.NEGATION_WORDS)
+
     # Усилители отрицания
-    NEGATION_AMPLIFIERS = {"вовсе", "отнюдь", "далеко", "нисколько", "ничуть"}
-    
+    NEGATION_AMPLIFIERS = set(_lang_neg.NEGATION_AMPLIFIERS)
+
     # Ограничители отрицания
-    NEGATION_LIMITERS = {"только", "лишь", "исключительно", "единственно"}
+    NEGATION_LIMITERS = set(_lang_neg.NEGATION_LIMITERS)
     
     def __init__(self):
         self._negation_words: Set[str] = set()
@@ -100,21 +107,15 @@ class NegationDetector:
         return None
     
     def _classify_negation(self, word: str) -> NegationType:
-        """Классифицировать тип отрицания."""
-        if word == "не":
-            return NegationType.NOT
-        elif word == "без":
-            return NegationType.WITHOUT
-        elif word == "никогда":
-            return NegationType.NEVER
-        elif word == "никто":
-            return NegationType.NOBODY
-        elif word == "ничто":
-            return NegationType.NOTHING
-        elif word == "нигде":
-            return NegationType.NOWHERE
-        else:
-            return NegationType.NOT
+        """Классифицировать тип отрицания (по значению языковых слов)."""
+        types = _lang_neg.NEGATION_TYPES
+        name = types.get(word)
+        if name:
+            try:
+                return NegationType[name]
+            except KeyError:
+                pass
+        return NegationType.NOT
     
     def _extract_scope(self, tokens: List[str], neg_pos: int) -> List[str]:
         """Извлечь область отрицания (слова после отрицания до границы)."""
