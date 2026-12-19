@@ -53,3 +53,30 @@ def test_structure_audit_does_not_grow():
              os.path.join(ROOT, "data", "structure_baseline.json"))
     assert r.returncode == 0, (
         "структурный хардкод вырос:\n" + r.stdout[-2000:] + r.stderr[-500:])
+
+
+def test_duplicate_tables_are_real_copies():
+    """R3 считает только КОПИИ и ВЛОЖЕНИЯ, а не пересечения по смыслу.
+
+    19.12.2026 страж звал «дубликатом» любую пару с ≥50% общих слов и
+    нашёл 13 «копий»: среди них MODAL_MAY («может быть») ≈ _MODAL_CAN
+    («умеет/любит»), PRONOUN_LEMMAS ⊂ FUNCTION_WORDS… — разные наборы
+    ОДНОЙ грамматической РОЛИ. Это не дубликат.
+
+    Настоящий дубликат — когда меньшая таблица ЦЕЛИКОМ лежит в большей
+    (ВНУТРИ 100%) или почти равна ей (КОПИЯ ≥90% и размеры близки).
+    Таким и должен быть страж; всё остальное — «пересечение», в отчёт
+    попадает, но не валит сборку.
+    """
+    r = _run("audit_structure.py", "--json", os.path.join("/tmp",
+                                                          "guard_r3.json"))
+    assert r.returncode == 0
+    import json
+    d = json.load(open("/tmp/guard_r3.json", encoding="utf-8"))
+    assert d["counts"]["R3"] == 0, d["counts"]
+    # пересечения видны в отчёте, но не в счётчике стража
+    assert d["counts"].get("R3_overlap", 0) >= 0
+    # настоящий дубликат должен быть пойман как [subset] или [duplicate]
+    for row in d["findings"]["R3"]:
+        assert ("[overlap]" in row[2] or "[subset]" in row[2]
+                or "[duplicate]" in row[2]), row

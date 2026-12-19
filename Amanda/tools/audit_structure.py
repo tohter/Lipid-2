@@ -122,10 +122,31 @@ def _paths(root='.', tables=None):
     for (a, wa), (b, wb) in itertools.combinations(tables.items(), 2):
         if a[0] == b[0]:
             continue
-        small = min(len(wa), len(wb))
-        if small and len(wa & wb) / small >= 0.5:
-            findings['R3'].append(
-                (a[0], 0, '%s ≈ %s:%s (%d общих)' % (a[1], b[0], b[1], len(wa & wb))))
+        common = len(wa & wb)
+        small, big = sorted((len(wa), len(wb)))
+        if not small or common / small < 0.5:
+            continue
+        share = common / small
+        # ВИД БЛИЗНЕЦА. Страж раньше звал всё «дубликатом» — и получал 13
+        # «копий» там, где на деле два РАЗНЫХ набора одной грамматической
+        # роли («может быть» vs «умеет/любит»). Три разных случая:
+        #   duplicate — почти одно и то же (>=90% и размеры близки):
+        #               это настоящая копия, один источник правды нарушен;
+        #   subset    — меньшая целиком лежит в большей (100%):
+        #               либо тоже копия, либо специализация без сборки;
+        #   overlap   — частичное пересечение: слова ОДНОЙ РОЛИ в
+        #               разных целях (связки в двух наборах). Не дубликат.
+        kind = 'overlap'
+        if share >= 0.9 and big and small / big >= 0.6:
+            kind = 'duplicate'
+        elif share >= 0.999:
+            kind = 'subset'
+        tag = {'duplicate': 'КОПИЯ', 'subset': 'ВНУТРИ',
+               'overlap': 'пересечение'}[kind]
+        findings['R3'].append(
+            (a[0], 0, '%s [%s] %s ≈ %s:%s (%d из %d, %d%% меньшего)' % (
+                tag, kind, a[1], b[0], b[1], common, small,
+                round(share * 100))))
     return findings
 
 
@@ -134,7 +155,14 @@ def run(root='.'):
     extra = _paths(root, tables)
     for key, rows in extra.items():
         findings[key].extend(rows)
+    # R3: страж считает ТОЛЬКО настоящие близнецы (копию и вложение);
+    # частичное пересечение («слова одной роли в двух наборах») —
+    # не повод падать, но в отчёт попадает.
+    r3 = findings.get('R3', [])
+    real = [f for f in r3 if '[duplicate]' in f[2] or '[subset]' in f[2]]
     counts = {k: len(findings.get(k, [])) for k in NAMES}
+    counts['R3'] = len(real)
+    counts['R3_overlap'] = len(r3) - len(real)
     return counts, findings
 
 
