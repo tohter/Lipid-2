@@ -51,6 +51,22 @@ def _sentence_hash(text: str) -> str:
 
 from lang.ru import frames_policy
 from lang.ru import negation
+from engine import trust as trust_module
+
+# Способ вывода по имени рамки (pattern) -> «origin» для доверия.
+#   rwn_sense_name — связь из имени смысла RuWordNet (эвристика знака):
+#                    сомнительно, идёт в карантин;
+#   всё остальное — языковая рамка/цитата из текста.
+def _origin_of_pattern(pattern: str) -> str:
+    p = (pattern or "").strip().lower()
+    if "rwn" in p or "sense" in p:
+        return "rwn_sense"
+    if p in ("synonym", "hypernym", "relation"):
+        return "relation"
+    if p in ("", "synapse"):
+        return "frame"
+    return "frame"
+
 
 # Корни путей относительно этого файла: teachers/../data/
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -77,7 +93,8 @@ KNOWN_FIELDS = {"id", "kind", "description", "synonyms", "parent", "can_do",
                 "about_field", "semantic", "audience_canon", "bare_public",
                 "rules", "watches", "roles", "observer_semantic", "on_command",
                 "concepts", "expectation", "emotion", "variables", "scales",
-                "manifestation_rel"}
+                "manifestation_rel", "trend", "confidence", "origin",
+                "evidence"}
 
 
 def _load_json(path: str) -> Dict:
@@ -133,12 +150,15 @@ class AmandaWriter:
                 self.draft = {
                     "entities": dict(legacy.get("entities") or {}),
                     "synapses": list(legacy.get("synapses") or []),
+                    "quarantine": list(legacy.get("quarantine") or []),
                 }
                 self.store.save_draft(self._draft_id, self.draft)
         if "entities" not in self.draft:
             self.draft["entities"] = {}
         if "synapses" not in self.draft:
             self.draft["synapses"] = []
+        if "quarantine" not in self.draft:
+            self.draft["quarantine"] = []
 
         self._rebuild_cache()
 
@@ -336,6 +356,33 @@ class AmandaWriter:
             syn["source_type"] = src_type
         if condition:
             syn["condition"] = condition[:200]
+        # ДОВЕРИЕ (ночь §22): сильная рамка (есть цитата из текста) — в граф,
+        # но из недоверенного источника (проза) с пометкой modality=may;
+        # слабый вывод (имя смысла RuWordNet, эвристика знака) — в карантин,
+        # там его проверит сон. Доверие = источник × способ вывода.
+        origin = (getattr(self, "cur_origin", None)
+                  or _origin_of_pattern(getattr(self, "cur_pattern", "")))
+        weak_origin = origin in ("rwn_sense", "homonym")
+        if src_type or origin:
+            conf = trust_module.edge_confidence(src_type or "textbook", origin)
+            syn["confidence"] = conf
+            syn["origin"] = origin
+            if weak_origin or not trust_module.is_reliable(conf):
+                if weak_origin or not quote:
+                    # нет ни цитаты, ни сильного вывода — только карантин
+                    trust_module.quarantine_add(
+                        self.draft,
+                        {**{k: syn.get(k) for k in (
+                            "source", "target", "rel", "quote",
+                            "source_type", "condition", "confidence",
+                            "origin") if syn.get(k) is not None},
+                         "evidence": 1, "checks": []})
+                    return
+                # рамка с цитатой, но источник недоверенный (проза):
+                # знание идёт в граф как «возможно» (may), пока сон не
+                # подтвердит его и не поднимет до must
+                if syn.get("modality") in (None, "must"):
+                    syn["modality"] = "may"
         self.draft["synapses"].append(syn)
 
     def _mirror_edge(self, source: int, target: int, rel: str,
@@ -387,7 +434,7 @@ class AmandaWriter:
     def clear(self) -> None:
         """Очистить staging и JSON-экспорт черновика после слияния."""
         self.store.clear_draft(self._draft_id)
-        self.draft = {"entities": {}, "synapses": []}
+        self.draft = {"entities": {}, "synapses": [], "quarantine": []}
         _save_json(self.draft_path, self.draft)
         self._rebuild_cache()
 
@@ -534,8 +581,9 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
                 new_syn["modality"] = mod
             # ПРОИСХОЖДЕНИЕ ребра (цитата-источник) — не теряем при слиянии:
             # любой вывод должен быть проверяем фактом (источник/цитата).
-            for prov in ("quote", "source_type", "condition"):
-                if syn.get(prov):
+            for prov in ("quote", "source_type", "condition",
+                         "confidence", "origin"):
+                if syn.get(prov) is not None:
                     new_syn[prov] = syn[prov]
             base["synapses"].append(new_syn)
             stats["synapses_added"] += 1
@@ -553,11 +601,23 @@ def merge_learned(base_path: str = BASE_PATH, draft_path: str = DRAFT_PATH,
                             s.pop("modality", None)
                             stats["modality_promoted"] = stats.get("modality_promoted", 0) + 1
                         # цитату-источник дописываем, если её не было
-                        for prov in ("quote", "source_type", "condition"):
-                            if syn.get(prov) and not s.get(prov):
+                        for prov in ("quote", "source_type", "condition",
+                                     "confidence", "origin"):
+                            if syn.get(prov) is not None and s.get(prov) is None:
                                 s[prov] = syn[prov]
                         break
             stats["synapses_skipped"] += 1
+
+    # КАРАНТИН: сомнительные связи живут отдельно от графа и ждут сна
+    # (там их подтверждает/опровергает проверка). Движок карантин не читает.
+    draft_q = draft.get("quarantine") or []
+    if draft_q:
+        trust_module.ensure_quarantine(base)
+        added = 0
+        for item in draft_q:
+            if trust_module.quarantine_add(base, dict(item)):
+                added += 1
+        stats["quarantine_added"] = stats.get("quarantine_added", 0) + added
 
     if not dry_run:
         # Одна транзакция: либо вся партия знаний, либо ничего.

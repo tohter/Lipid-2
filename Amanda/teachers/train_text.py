@@ -2771,6 +2771,18 @@ class TextTeacher:
                  "parent_rejected": 0}
         # текущая статистика — чтобы _arg_ok мог считать отфильтрованное по причинам
         self._cur_stats = stats
+        # ЖАНР текста (языковой признак, lang/ru/genre.py): проза/прямая речь
+        # получают меньше доверия (sleep_config: prose 0.45, character_speech
+        # 0.2) — знание из них идёт в карантин, а не в граф. Явно заданный
+        # source_type (вызывающий знает лучше) не перетираем.
+        if not getattr(self, "source_type", None):
+            try:
+                from lang.ru import genre as _genre
+                self.source_type = _genre.classify(text)
+            except Exception:  # noqa: BLE001 - жанр не должен ронять обучение
+                pass
+        if getattr(self, "source_type", None):
+            stats["genre"] = self.source_type
         # ПРОХОД 1: выучить новые слова (карточки с обязательным description)
         self._teach_new_words(text, stats, document_id=doc_id)
         # ПРОХОД 1а: глаголам текста — карточки действий (понималка читает
