@@ -35,9 +35,22 @@ if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
 INDEX = os.path.join(ROOT, "data", "wiki_index.sqlite")
-DUMP = "/mnt/nvme/wikidump/ruwiki-latest-pages-articles-multistream.xml.bz2"
-DUMP_IDX = ("/mnt/nvme/wikidump/"
-            "ruwiki-latest-pages-articles-multistream-index.txt.bz2")
+
+
+def _path(name: str, default: str = "") -> str:
+    """Путь из data/paths.json/env (аудит 19.12.2026, R4: пути — в конфиг)."""
+    try:
+        from engine import paths
+        got = paths.get(name)
+        if got:
+            return got
+    except Exception:
+        pass
+    return default
+
+
+DUMP = _path("wiki_dump")
+DUMP_IDX = _path("wiki_dump_index")
 
 _TOKEN = re.compile(r"[А-Яа-яЁёA-Za-z][А-Яа-яЁёA-Za-z\-]*")
 

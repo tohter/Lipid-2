@@ -49,8 +49,22 @@ from tools import build_wiki_index as bwi  # noqa: E402
 
 DOMAINS = os.path.join(ROOT, "data", "corpus_domains.json")
 INDEX = os.path.join(ROOT, "data", "wiki_index.sqlite")
-DUMP = "/mnt/nvme/wikidump/ruwiki-latest-pages-articles-multistream.xml.bz2"
-DUMP_IDX = "/mnt/nvme/wikidump/ruwiki-latest-pages-articles-multistream-index.txt.bz2"
+
+
+def _path(name: str, default: str = "") -> str:
+    """Путь из data/paths.json/env (аудит 19.12.2026, R4: пути — в конфиг)."""
+    try:
+        from engine import paths
+        got = paths.get(name)
+        if got:
+            return got
+    except Exception:
+        pass
+    return default
+
+
+DUMP = _path("wiki_dump")
+DUMP_IDX = _path("wiki_dump_index")
 OUT = os.path.join(ROOT, "data", "corpus", "pilot.jsonl")
 
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?…])\s+")

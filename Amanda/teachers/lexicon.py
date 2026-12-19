@@ -760,7 +760,7 @@ def _wiktionary_wikitext(lemma: str) -> str:
     Пустой ответ при живом интернете — почти всегда 429/временный сбой:
     пробуем ещё раз после паузы.
 
-    Кеш ДВУХ уровней: память (_WIKT_CACHE) + диск (_WIKT_DISK). Диск нужен,
+    Кеш ДВУХ уровней: память (_WIKT_CACHE) + диск (путь из data/paths.json).
     чтобы массовое обучение научных текстов не дёргало сеть заново после
     перезапуска процесса (первые прогоны медленные; повторные — без сети).
 
@@ -799,8 +799,18 @@ def _wiktionary_wikitext(lemma: str) -> str:
     return wt
 
 
-_WIKT_DISK = "/tmp/amanda_wikt_cache.json"
 _WIKT_DISK_LOADED = False
+
+
+def _wikt_disk_path() -> str:
+    """Путь кэша Викисловаря — из data/paths.json/env (аудит 19.12.2026,
+    R4: жёсткие пути — в конфиг), а не литералом в коде."""
+    try:
+        from engine import paths
+        return paths.get("wikt_cache", default="<tmp>/amanda_wikt_cache.json")
+    except Exception:
+        import tempfile, os
+        return os.path.join(tempfile.gettempdir(), "amanda_wikt_cache.json")
 
 
 def _disk_load():
@@ -810,7 +820,7 @@ def _disk_load():
     _WIKT_DISK_LOADED = True
     import json
     try:
-        with open(_WIKT_DISK, encoding="utf-8") as f:
+        with open(_wikt_disk_path(), encoding="utf-8") as f:
             _WIKT_CACHE.update(json.load(f))
     except Exception:
         pass
@@ -819,10 +829,11 @@ def _disk_load():
 def _disk_save():
     import json, tempfile, os
     try:
-        tmp = _WIKT_DISK + ".tmp"
+        disk = _wikt_disk_path()
+        tmp = disk + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(_WIKT_CACHE, f, ensure_ascii=False)
-        os.replace(tmp, _WIKT_DISK)
+        os.replace(tmp, disk)
     except Exception:
         pass
 

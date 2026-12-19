@@ -32,7 +32,8 @@ def main(argv: Optional[list] = None) -> int:
     ap = argparse.ArgumentParser(description="текст -> база -> ответ почему")
     ap.add_argument("--text", required=True)
     ap.add_argument("--question", required=True)
-    ap.add_argument("--out", default="/tmp/answer_probe_base.json")
+    ap.add_argument("--out", default=None,
+                    help="куда писать базу (по умолчанию — во временный каталог)")
     ap.add_argument("--depth", type=int, default=1)
     ap.add_argument("--no-wiki", action="store_true")
     ap.add_argument("--wiki-limit", type=int, default=2)
@@ -43,6 +44,9 @@ def main(argv: Optional[list] = None) -> int:
     from lang.ru.think_why import think_why
 
     text = open(args.text, encoding="utf-8").read()
+    if not args.out:
+        import tempfile
+        args.out = os.path.join(tempfile.gettempdir(), "answer_probe_base.json")
     log = (lambda *a, **k: None) if args.quiet else print
     base = bb.build(text, args.out, depth=args.depth, wiki=not args.no_wiki,
                     wiki_limit=args.wiki_limit, log=log)
