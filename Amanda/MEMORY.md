@@ -365,3 +365,17 @@ BinOp страж не считает таблицей-литералом — э�
 * `tools/sleep_questions.py` — показать/ответить (`--yes N`, `--no N`).
 * lirika × интернет: 21 → знак 2, фраза 10, без свид. 9, вопросов 19.
 * **160 passed, 1 skipped**; R1..R6 = 0; audit_hardcode 7.
+
+**§25, добавка — Gramota (20.12.2026):**
+* `tools/gramota_check.py`: `antonyms(word)` (БУС «Ант.»; несов.
+  вид идёт по отсылке «см. X»), `sign_from_antonyms(word)` → ±1,
+  `check_edge(src,tgt,rel)` → `{'ok','sign','why'}`; 468 от портала —
+  пауза 2.5 с + повтор через 20 с; `source_type=encyclopedia` →
+  self_source.
+* `engine/sleep.py`: свидетельство **`gramota`** (вместе с `web`),
+  вызывается до Википедии/OpenAlex, только `online=True`.
+* Замер lirika (24 карантин): словарём 9, фраза 4, без свид-в 11,
+  вопросов 15; OpenAlex один давал 2.
+* kartaslov.ru: примеры употребления + ассоциации; счётчик примеров
+  (`v2-sentence-source`) даёт частоту, но знак не различает.
+* **166 passed, 1 skipped**; R1..R6 = 0.
