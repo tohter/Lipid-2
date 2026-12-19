@@ -159,6 +159,56 @@ teachers/train_sources.py   три источника → голоса → св�
 Место для таких слов — `lang/ru/` (легче в коде понималки) или данные
 (`data/*.json`).
 
+### ВНЕШНИЙ АУДИТ ХАРДКОДА (19.12.2026) — что сделано
+Прислан аудитором `audit_structure.py` (AST вместо списка 16 слов).
+Вердикт: **движок почти чист, хардкод переехал в учителя**, и свой
+аудит его не видит.
+
+Сделано:
+- **Знак связи — только из языка** (`954276d`): `_sense_change_sign`
+  → (1) глагол имени смысла из `frames.CHANGE_VERBS` (добавлены
+  переходные: увеличить/уменьшить/сократить/продлить/…); (2) маркер
+  потери/обретения в определении; (3) **иначе ЗНАКА НЕТ**, ребро не
+  пишется. Правило «нет маркера → INCREASES» убрано.
+  `lirika.txt`: карантин **211 → 21**, все осмысленные (было 205
+  «терять INCREASES время»).
+- **«не» в глагольном заголовке ≠ потеря**: «ПРОМАХНУТЬСЯ, НЕ
+  ПОПАСТЬ В ЦЕЛЬ» больше не даёт DECREASES (отрицание-существительное
+  «НЕДОВЕРИЕ» ≠ отрицание-фраза).
+- **Ящик-отношение**: RuWordNet направления НЕ называет (проверено:
+  ни cause/antonymy/derivation, ни маркера у «ОКАЗАТЬ ДОВЕРИЕ»).
+  Знак действий над отношением — из данных
+  `knowledge_template.relation_box_actions` (incr/decr списки — язык,
+  курируется человеком), учитель действия заводит сам.
+- **Структурный страж** (`eecb6c9`): `tools/audit_structure.py` +
+  `data/structure_baseline.json` + `test_structure_audit_does_not_grow`.
+  Базовая линия: R1=9 R2=18 R3=39 R4=6 R5=0 (R6=4 — не в охране).
+- **Старый Вики-учитель в архив** (`5655985`):
+  `teachers/teacher_wiki.py` + `teacher_wiki_amanda.py` → `archive/teachers/`.
+  Его таблицы — предметный хардкод (`_TAXONOMIC_ADJECTIVES`
+  «пикообразный/эффузивный», `PROBLEMATIC_QUAL`, стаб `core.actions`
+  с 8 предметными глаголами), он был ЖИВОЙ (`wiki_enabled=True` в GUI)
+  и писал с `confidence 0.85`, обходя контроль доверия. Канал
+  отключён (`CHANNEL_WIKI_DISABLED`), мёртвое поле `TextTeacher.wiki`
+  убрано. Словарный аудит 10 → 7 (MAX_HARDCODE 7).
+
+Открытые хвосты аудита (не сделано, ждут очереди):
+  1. `engine/relations.py`: `REL_TRUST/REL_BETRAYAL/REL_FEAR/
+     REL_AGGRESSION/REL_LOVE/REL_HUNGER` — эмоции в реестре движка
+     (используются `knowledge_model.WATCH_RELATION`, `box_handler`).
+     Перенести в данные-ящики.
+  2. Предлоги и служебные слова лежат в пяти местах (R3=39):
+     один источник правды в `lang/ru/`.
+  3. `engine/negation.py`: `NEGATION_PARTICLES/AMPLIFIERS/LIMITERS`
+     и сравнения «не/без/никогда» (R1=9) — в `lang/ru/`.
+  4. Абсолютные пути `/mnt/nvme/wikidump/`, `/tmp/...cache.json` (R4=6)
+     — в конфиг.
+  5. Внешние списки `teachers/lexicon.py:_STOP` (70), `syntax_uvod`
+     PREP_CASE(S), `train_text`: `_CLAUSE_BOUNDARIES`, `_MODAL_CAN`,
+     `_PROHIBIT_VERBS`, `_PROVE…` и т.д. (R2=18) — либо в `lang/ru/`.
+  6. Крупные таблицы `lang/ru` (R6=4: CHANGE_VERBS 51, ASPECT 56/58,
+     FUNCTION_WORDS 98) — кандидаты в data-файлы.
+
 ## Как работаем с Виктором (уточнено 14.12.2026)
 **Только мы вдвоём. Консультанты больше не нужны** — босс (qwen) и Жозефина
 (chatgpt) по опыту мешали, а не помогали. Скиллы `qwen_boss` и `josephine`
@@ -185,7 +235,9 @@ teachers/train_sources.py   три источника → голоса → св�
   хардкод). Не зелёные — стоп, вопрос Виктору. Push — Виктор, не напоминать.
 - **Уровни** (`tools/run_tests.py`): `smoke` — 9 с; `affected` — по графу
   импортов; `full` — всё, в конец фазы. `gui` не гоняется (headless).
-- Стражи: `tools/check_imports.py`, `tools/audit_hardcode.py`.
+- Стражи: `tools/check_imports.py`, `tools/audit_hardcode.py`,
+  `tools/audit_structure.py` (AST: R1–R5 с базовой линией
+  `data/structure_baseline.json`, R6 — задний план).
 - Тяжёлый прогон — один за раз, через `timeout`/`nice`.
 - Новые тесты не берут данные напрямую — копия в `tempfile`.
 
