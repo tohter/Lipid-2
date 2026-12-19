@@ -22,12 +22,10 @@ from pymorphy3 import MorphAnalyzer
 
 _MORPH = MorphAnalyzer()
 
-# ролевые предлоги (зеркально говорилке/понималке материнского проекта)
-try:
-    from teachers.train_text import PREPOSITIONS as _PREPOSITIONS
-except Exception:                                    # pragma: no cover
-    _PREPOSITIONS = {"в", "на", "с", "у", "к", "о", "по", "из", "от", "до",
-                     "за", "под", "над", "при", "про", "через", "между"}
+# ролевые предлоги — ЕДИНСТВЕННЫЙ источник правды в `lang/ru/prepositions.py`
+# (аудит 19.12.2026, R3: было 5 копий). Фолбэк-дубликата больше нет:
+# при сбое импорта лучше упасть, чем молча жить со своей копией.
+from lang.ru.prepositions import PREPOSITIONS as _PREPOSITIONS
 
 _COMP_PREP = "с"        # «с канарейкой» — соучастник (твор.)
 
