@@ -157,23 +157,67 @@ def _names_of(base: Dict) -> Dict[int, str]:
     return out
 
 
+def _ask_user(item: Dict, src: str, tgt: str, cfg: Dict) -> Dict:
+    """Запись для очереди вопросов пользователю.
+
+    Когда сон не смог подтвердить связь ни локально, ни в интернете —
+    вопрос не повисает в карантине навсегда: он попадает в `questions`
+    (линия §22: «машина спрашивает пользователя»). Вопрос — это пара
+    слов и их связь, без доменных слов в коде.
+    """
+    return {
+        "source": int(item["source"]), "target": int(item["target"]),
+        "rel": str(item.get("rel") or "").upper(),
+        "source_name": src, "target_name": tgt,
+        "ask": "верна ли связь: {} —{}→ {}?".format(
+            src, str(item.get("rel") or "").upper(), tgt),
+        "confidence": float(item.get("confidence", 0.0)),
+        "origin": item.get("origin"),
+        "attempts": list(item.get("checks") or []),
+        "status": "waiting",
+    }
+
+
+def _ask_queue(base: Dict) -> list:
+    """Очередь вопросов пользователю (создаёт при отсутствии)."""
+    q = base.get("questions")
+    if not isinstance(q, list):
+        q = []
+        base["questions"] = q
+    return q
+
+
 def run(base: Dict, *, use_wiki: bool = True,
-        config: Optional[Dict] = None) -> Dict:
+        config: Optional[Dict] = None,
+        online: bool = False,
+        ask_user: bool = True) -> Dict:
     """Проход сна над базой (мутирует base). Возвращает статистику.
 
     Свидетельства:
       * wiki   — оба слова в lead одной статьи локального индекса;
       * rwn    — имя смысла «ГЛАГОЛ СУЩ» даёт ту же пару и знак,
                  но НЕ для рёбер, взятых из имён смыслов (тавтология);
+      * web    — интернет (только при online=True): знак по номинализации
+                 OpenAlex или цитата из Википедии (engine/web_check);
       * repeat — ребро пришло больше одного раза (evidence >= 2).
     Каждое свидетельство поднимает доверие; перейдя порог, ребро уходит
     из карантина в граф с `origin: "sleep"` и списком `checks`.
+
+    Если связи не подтвердились (при ask_user=True) — запись уходит в
+    очередь вопросов пользователю (`questions`), а не остаётся висеть.
     """
     cfg = config or trust_module.load_config()
     thr = trust_module.threshold(cfg)
     ids = _names_of(base)
     q = trust_module.ensure_quarantine(base)
-    stats = {"checked": 0, "confirmed": 0, "promoted": 0, "left": 0}
+    stats = {"checked": 0, "confirmed": 0, "promoted": 0, "left": 0,
+             "web_checked": 0, "web_confirmed": 0, "asked": 0}
+    web = None
+    if online:
+        try:
+            from engine import web_check as web  # noqa: WPS433
+        except Exception:
+            web = None
 
     in_graph = {(int(s.get("source")), int(s.get("target")),
                  str(s.get("rel")).upper())
@@ -218,6 +262,34 @@ def run(base: Dict, *, use_wiki: bool = True,
             confirmed = True
             if "repeat" not in checks:
                 checks.append("repeat")
+        # ИНТЕРНЕТ (только в явном online, никогда в тестах).
+        # Два разных вида свидетельства и разная им цена:
+        #   * sign  — знак подтверждён номинализацией (OpenAlex);
+        #   * quote — фраза есть в Википедии, но О ЗНАКЕ НЕ ГОВОРИТ
+        #             («уменьшить вес» и «увеличить вес» — обе фразы);
+        #             поэтому одна цитата доверие НЕ повышает: она даёт
+        #             лишь право спросить человека («фраза есть — верна ли
+        #             связь?»).
+        # Ребро из самой Википедии она подтверждать не вправе
+        # (self_source).
+        web_kind = None
+        if web is not None and src and tgt and not confirmed:
+            stats["web_checked"] += 1
+            got = web.check_edge(src, tgt, rel,
+                                 source_type=item.get("source_type"))
+            if got.get("sign") and got.get("ok"):
+                web_kind = "sign"
+                item["web_sign"] = got["sign"]
+            elif got.get("quote"):
+                web_kind = "quote"
+                item["web_quote"] = got["quote"]
+            if web_kind == "sign":
+                confirmed = True
+                stats["web_confirmed"] += 1
+                if "web" not in checks:
+                    checks.append("web")
+            elif web_kind == "quote" and "web_phrase" not in checks:
+                checks.append("web_phrase")
 
         item["checks"] = checks
         if confirmed:
@@ -226,7 +298,7 @@ def run(base: Dict, *, use_wiki: bool = True,
             # числу наблюдений (evidence-1) — знание крепнет с повтором
             # шаг доверия: рамка текста уже дала часть (0.45), независимое
             # свидетельство добавляет весомо — и знание может дойти до порога
-            facts = sum(1 for c in checks if c in ("wiki", "rwn"))
+            facts = sum(1 for c in checks if c in ("wiki", "rwn", "web"))
             repeats = max(0, int(item.get("evidence", 1)) - 1)
             conf = round(min(1.0, conf + 0.4 * facts + 0.2 * repeats), 4)
         item["confidence"] = conf
@@ -241,6 +313,8 @@ def run(base: Dict, *, use_wiki: bool = True,
             for k in ("quote", "source_type", "condition"):
                 if item.get(k):
                     edge[k] = item[k]
+            if checks:
+                edge["checks"] = list(checks)
             base.setdefault("synapses", []).append(edge)
             in_graph.add(key)
             stats["promoted"] += 1
@@ -248,6 +322,27 @@ def run(base: Dict, *, use_wiki: bool = True,
         if not confirmed:
             stats["left"] += 1
         keep.append(item)
+
+    # ОЧЕРЕДЬ ВОПРОСОВ ПОЛЬЗОВАТЕЛЮ: связь не подтверждена ни локально,
+    # ни в интернете — спрашиваем человека (§22). Одно ребро — один вопрос.
+    if ask_user and keep:
+        queue = _ask_queue(base)
+        known = {(int(x.get("source", 0)), int(x.get("target", 0)),
+                  str(x.get("rel") or "").upper()) for x in queue}
+        for item in keep:
+            if "web" in (item.get("checks") or []) or \
+                    any(c in (item.get("checks") or [])
+                            for c in ("wiki", "rwn", "repeat")):
+                continue
+            key = (int(item["source"]), int(item["target"]),
+                   str(item.get("rel") or "").upper())
+            if key in known:
+                continue
+            queue.append(_ask_user(
+                item, ids.get(int(item["source"]), ""),
+                ids.get(int(item["target"]), ""), cfg))
+            known.add(key)
+            stats["asked"] += 1
 
     # МЯГКИЕ ЗНАНИЯ (may): рамка из прозы уже в графе как «возможно».
     # Сон подтверждает их тем же способом и поднимает до must, если
@@ -286,13 +381,57 @@ def run(base: Dict, *, use_wiki: bool = True,
     return stats
 
 
+def answer_question(base: Dict, index: int, yes: bool) -> Dict:
+    """Ответ пользователя на вопрос из очереди (`questions`).
+
+    Да — связь верна: ребро переходит из карантина в граф с
+    `origin: "user"`, `confidence: 1.0`, свидетельством `user`.
+    Нет — запись удаляется из карантина, вопрос помечается `rejected`.
+
+    Возвращает статистику {'answered','promoted','rejected'}.
+    """
+    queue = _ask_queue(base)
+    if not (0 <= int(index) < len(queue)):
+        return {"answered": 0, "promoted": 0, "rejected": 0}
+    item = queue[int(index)]
+    key = (int(item["source"]), int(item["target"]),
+           str(item.get("rel") or "").upper())
+    quarantine = trust_module.ensure_quarantine(base)
+    quarantine[:] = [x for x in quarantine
+                     if (int(x["source"]), int(x["target"]),
+                         str(x.get("rel") or "").upper()) != key]
+    item["status"] = "approved" if yes else "rejected"
+    out = {"answered": 1, "promoted": 0, "rejected": 0}
+    if yes:
+        edge = {
+            "source": key[0], "target": key[1], "rel": key[2],
+            "weight": 200, "confidence": 1.0, "origin": "user",
+            "checks": ["user"],
+        }
+        for k in ("quote", "source_type", "condition"):
+            if item.get(k):
+                edge[k] = item[k]
+        base.setdefault("synapses", []).append(edge)
+        out["promoted"] = 1
+    else:
+        out["rejected"] = 1
+    return out
+
+
+def pending_questions(base: Dict) -> List[Dict]:
+    """Вопросы, ждущие ответа пользователя."""
+    return [q for q in (base.get("questions") or [])
+            if (q.get("status") or "waiting") == "waiting"]
+
+
 def run_file(path: str, *, out: Optional[str] = None,
-             use_wiki: bool = True) -> Dict:
+             use_wiki: bool = True, online: bool = False,
+             ask_user: bool = True) -> Dict:
     """Сон над JSON-базой на диске (сохраняет в out или в тот же файл)."""
     import json
     with open(path, encoding="utf-8") as fh:
         base = json.load(fh)
-    stats = run(base, use_wiki=use_wiki)
+    stats = run(base, use_wiki=use_wiki, online=online, ask_user=ask_user)
     dst = out or path
     with open(dst, "w", encoding="utf-8") as fh:
         json.dump(base, fh, ensure_ascii=False, indent=1)

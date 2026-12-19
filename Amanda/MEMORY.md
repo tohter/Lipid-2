@@ -349,3 +349,19 @@ BinOp страж не считает таблицей-литералом — э�
   `ASPECT_PERFECTIVE` (56), `ASPECT_IMPERFECTIVE` (58) переехали из
   кода в данные — **R6 = 0**, baseline обновлён (R6 0).
 * 154 passed, 1 skipped; R1..R6=0; overlap 3; audit_hardcode 7.
+
+**§25 (19.12.2026) — сон в интернет и очередь вопросов:**
+* `engine/web_check.py`: `wiki_phrase` (точная фраза в Википедии ru),
+  `sign_by_nominalisation` (OpenAlex: число русских аннотаций
+  `abstract.search:"снижение веса"` vs `"увеличение веса"`, перевес ×3),
+  `check_edge` → `{'ok','quote','sign','why'}`.
+* `engine/sleep.py`: `run(..., online=False, ask_user=True)` — новое
+  свид-во `web` (только знак), `web_phrase` (фраза есть, доверие не
+  растёт), `self_source` (Википедия не подтверждает своё).
+  Очередь `base['questions']`; `answer_question(base, i, yes)` —
+  «да» → граф (`origin:"user"`, conf 1.0), «нет» → вон из карантина;
+  `pending_questions(base)`.
+* `lang/ru/nominalisations.py` — NOMINATIONS/NEG_SIDE/POS_SIDE/opposite.
+* `tools/sleep_questions.py` — показать/ответить (`--yes N`, `--no N`).
+* lirika × интернет: 21 → знак 2, фраза 10, без свид. 9, вопросов 19.
+* **160 passed, 1 skipped**; R1..R6 = 0; audit_hardcode 7.

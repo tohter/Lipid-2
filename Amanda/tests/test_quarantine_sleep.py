@@ -158,3 +158,121 @@ def test_why_change_answers_about_cause(tmp_path):
     }
     r = think_why.think_why("Почему растёт растерянность?", base)
     assert r.get("found") and "встреч" in (r.get("answer") or "")
+
+
+# ── §25. Интернет-подтверждение и вопросы пользователю ───────────────
+
+
+def test_web_check_offline_never_goes_online(monkeypatch):
+    """AMANDA_OFFLINE=1 — сеть не трогаем, ответ «offline»."""
+    monkeypatch.setenv("AMANDA_OFFLINE", "1")
+    from engine import web_check
+    assert web_check.offline() is True
+    out = web_check.check_edge("снижать", "вес", "DECREASES")
+    assert out["ok"] is False and out["why"] == "offline"
+
+
+def test_web_check_refuses_self_source(monkeypatch):
+    """Википедия не подтверждает ребро, порождённое самой Википедией."""
+    monkeypatch.delenv("AMANDA_OFFLINE", raising=False)
+    from engine import web_check
+    monkeypatch.setattr(web_check, "offline", lambda: False)
+    out = web_check.check_edge("снижать", "вес", "DECREASES",
+                               source_type="encyclopedia")
+    assert out["why"] == "self_source" and out["ok"] is False
+
+
+def test_sign_by_nominalisation_reads_count(monkeypatch):
+    """Знак считается по перевесу аннотаций (номинализация)."""
+    monkeypatch.setattr("time.sleep", lambda *_a: None)
+    from engine import web_check
+    monkeypatch.setattr(web_check, "offline", lambda: False)
+    counts = {"снижение вес": 0}
+    calls = []
+
+    def fake(phrase):
+        calls.append(phrase)
+        return {"снижение вес": 30, "увеличение вес": 3}.get(phrase, 0)
+
+    monkeypatch.setattr(web_check, "abstract_count", fake)
+    assert web_check.sign_by_nominalisation("снижать", "вес") == -1
+    assert any("снижение" in c for c in calls)
+
+
+def test_sleep_asks_user_when_nothing_confirms(monkeypatch):
+    """Не подтверждено нигде -> вопрос в очереди `questions`."""
+    from engine import sleep
+    base = {
+        "entities": {"писать": {"id": 1}, "текст": {"id": 2}},
+        "synapses": [],
+        "quarantine": [{"source": 1, "target": 2, "rel": "INCREASES",
+                        "confidence": 0.3825, "origin": "rwn_sense",
+                        "evidence": 1, "checks": []}],
+    }
+    st = sleep.run(base, use_wiki=False, online=False, ask_user=True)
+    assert st["asked"] == 1
+    q = base["questions"][0]
+    assert "писать" in q["ask"] and "текст" in q["ask"]
+    assert q["status"] == "waiting"
+
+
+def test_user_answer_promotes_or_rejects():
+    """Ответ «да» переносит связь в граф, «нет» — удаляет из карантина."""
+    from engine import sleep
+    base = {
+        "entities": {"писать": {"id": 1}, "текст": {"id": 2},
+                     "читать": {"id": 3}},
+        "synapses": [],
+        "quarantine": [
+            {"source": 1, "target": 2, "rel": "INCREASES", "confidence": 0.3,
+             "origin": "rwn_sense", "evidence": 1, "checks": []},
+            {"source": 3, "target": 2, "rel": "INCREASES", "confidence": 0.3,
+             "origin": "rwn_sense", "evidence": 1, "checks": []},
+        ],
+    }
+    sleep.run(base, use_wiki=False, online=False, ask_user=True)
+    assert len(sleep.pending_questions(base)) == 2
+    yes = sleep.answer_question(base, 0, True)
+    assert yes["promoted"] == 1
+    edge = base["synapses"][-1]
+    assert edge["origin"] == "user" and edge["confidence"] == 1.0
+    no = sleep.answer_question(base, 1, False)
+    assert no["rejected"] == 1
+    assert len(base["quarantine"]) == 0
+    assert len(sleep.pending_questions(base)) == 0
+
+
+def test_web_sign_confirms_but_phrase_alone_does_not(monkeypatch):
+    """Знак из сети поднимает доверие; одна цитата — нет, только вопрос."""
+    from engine import sleep, web_check
+    base = {
+        "entities": {"снижать": {"id": 1}, "вес": {"id": 2},
+                     "писать": {"id": 3}, "текст": {"id": 4}},
+        "synapses": [],
+        "quarantine": [
+            {"source": 1, "target": 2, "rel": "DECREASES", "confidence": 0.5,
+             "origin": "rwn_sense", "evidence": 1, "checks": []},
+            {"source": 3, "target": 4, "rel": "INCREASES", "confidence": 0.5,
+             "origin": "rwn_sense", "evidence": 1, "checks": []},
+        ],
+    }
+    monkeypatch.setattr(web_check, "offline", lambda: False)
+
+    def fake(src, tgt, rel, source_type=None, delay=True):
+        if src == "снижать":
+            return {"ok": True, "sign": -1, "quote": None, "why": "sign"}
+        return {"ok": False, "sign": None, "quote": "он писал текст.",
+                "why": "quote"}
+
+    monkeypatch.setattr(web_check, "check_edge", fake)
+    st = sleep.run(base, use_wiki=False, online=True, ask_user=True)
+    # знак подтверждён -> доверие перешло порог -> ребро в графе
+    assert st["web_confirmed"] == 1 and st["promoted"] == 1
+    edge = [s for s in base["synapses"] if s["source"] == 1][0]
+    assert "web" in edge["checks"] and edge["confidence"] >= 0.85
+    # цитата есть, знака нет -> доверие не поднялось, ребро в карантине
+    phrase_item = [x for x in base["quarantine"] if x["source"] == 3][0]
+    assert phrase_item["confidence"] == 0.5
+    assert "web_phrase" in phrase_item["checks"]
+    # и оно спрашивает пользователя
+    assert any("писать" in q["ask"] for q in base["questions"])
