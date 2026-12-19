@@ -18,7 +18,7 @@ import pytest
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = sys.executable
 
-MAX_HARDCODE = 10
+MAX_HARDCODE = 7
 
 
 def _run(script, *args):
@@ -40,3 +40,16 @@ def test_hardcode_audit_does_not_grow():
 def test_imports_resolve():
     r = _run("check_imports.py", "--quiet")
     assert r.returncode == 0, (r.stdout + r.stderr)[-1500:]
+
+
+def test_structure_audit_does_not_grow():
+    """Структурный страж: таблицы слов, дубли, пути, пороги.
+
+    Словарный аудит ищет 16 конкретных слов и слеп к новым словам.
+    Этот ищет СТРУКТУРЫ, где живёт хардкод, и падает на росте находок
+    против `data/structure_baseline.json` (19.12.2026).
+    """
+    r = _run("audit_structure.py", "--baseline",
+             os.path.join(ROOT, "data", "structure_baseline.json"))
+    assert r.returncode == 0, (
+        "структурный хардкод вырос:\n" + r.stdout[-2000:] + r.stderr[-500:])
