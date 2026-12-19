@@ -192,22 +192,30 @@ teachers/train_sources.py   три источника → голоса → св�
   отключён (`CHANNEL_WIKI_DISABLED`), мёртвое поле `TextTeacher.wiki`
   убрано. Словарный аудит 10 → 7 (MAX_HARDCODE 7).
 
-Открытые хвосты аудита (не сделано, ждут очереди):
-  1. `engine/relations.py`: `REL_TRUST/REL_BETRAYAL/REL_FEAR/
-     REL_AGGRESSION/REL_LOVE/REL_HUNGER` — эмоции в реестре движка
-     (используются `knowledge_model.WATCH_RELATION`, `box_handler`).
-     Перенести в данные-ящики.
-  2. Предлоги и служебные слова лежат в пяти местах (R3=39):
-     один источник правды в `lang/ru/`.
-  3. `engine/negation.py`: `NEGATION_PARTICLES/AMPLIFIERS/LIMITERS`
-     и сравнения «не/без/никогда» (R1=9) — в `lang/ru/`.
-  4. Абсолютные пути `/mnt/nvme/wikidump/`, `/tmp/...cache.json` (R4=6)
-     — в конфиг.
-  5. Внешние списки `teachers/lexicon.py:_STOP` (70), `syntax_uvod`
-     PREP_CASE(S), `train_text`: `_CLAUSE_BOUNDARIES`, `_MODAL_CAN`,
-     `_PROHIBIT_VERBS`, `_PROVE…` и т.д. (R2=18) — либо в `lang/ru/`.
-  6. Крупные таблицы `lang/ru` (R6=4: CHANGE_VERBS 51, ASPECT 56/58,
-     FUNCTION_WORDS 98) — кандидаты в data-файлы.
+Открытые хвосты аудита (сделано 19.12.2026, вечер):
+  ✔ 2. Предлоги и служебные слова → `lang/ru/prepositions.py`
+        (R3 39→13, R2 18→0). 14 таблиц учителя → `lang/ru/teacher_words.py`.
+  ✔ 3. `engine/negation.py` → `lang/ru/negation.py` (R1 9→0).
+  ✔ 4. Пути → `data/paths.json` + `engine/paths.py` (R4 6→0).
+  ✔ мост «понятие → отношение»: `knowledge_template.relation_concepts`
+        вместо русского description в реестре (учитель искал там
+        «доверие»).
+  ⚠ 1. `engine/relations.py`: `REL_TRUST/REL_BETRAYAL/REL_FEAR/
+     REL_AGGRESSION/REL_LOVE/REL_HUNGER` — ОСТАЛИСЬ в реестре.
+     Ревизор прав, но это ТИПЫ СВЯЗЕЙ (опкоды 0x12–0x17 в `ir.REL`),
+     а не «модуль эмоций»; убирать их из реестра — сделать реестр
+     непоследовательным. Русское слово в них осталось только в
+     `description` (документация, никем не читается) — проверено.
+  ~ 6. Крупные таблицы `lang/ru` (R6=4: CHANGE_VERBS 51, ASPECT 56/58,
+     FUNCTION_WORDS 98) — в `lang/ru/`, т.е. В ПРАВИЛЬНОМ месте;
+     R6 — «кандидаты в data», не страж.
+
+**Числа стража после чистки (19.12.2026):**
+R1=0 R2=0 R3=13 R4=0 R5=0 (R6=4 вне охраны). Было: 9/23/40/6/0/4.
+Остаток R3 — НЕ копии, а пересекающиеся подмножества (PRO_SUBJECTS ⊂
+местоимения, DEMONSTRATIVE ⊂ указательные, LINK_VERBS ≈ _BIND_VERBS,
+MODAL_MAY ≈ _MODAL_CAN, ROOT_PREFIXES — предлоги). Страж их не
+отличает — это ограничение эвристики «≥50% общих слов».
 
 ## Как работаем с Виктором (уточнено 14.12.2026)
 **Только мы вдвоём. Консультанты больше не нужны** — босс (qwen) и Жозефина
