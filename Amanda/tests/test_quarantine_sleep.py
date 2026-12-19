@@ -114,3 +114,47 @@ def test_quarantine_survives_json_roundtrip(tmp_path):
     out = store.export_to_json()
     assert out.get("quarantine")
     assert out["quarantine"][0]["rel"] == "CAUSES"
+
+
+# ── рамки прозы: склонность, прекращение (ночь §22) ──────────────────────
+
+def test_modal_sklonnost_is_can_do():
+    """«память склонна идеализировать прошлое» -> способность действия."""
+    from teachers.amanda_writer import AmandaWriter
+    from teachers.train_text import TextTeacher
+    import tempfile, os
+    d = tempfile.mkdtemp()
+    t = TextTeacher(writer=AmandaWriter(
+        base_path=os.path.join(d, "b.json"),
+        draft_path=os.path.join(d, "d.json")))
+    got = t._analyze_can_do(
+        "С возрастом человеческая память склонна идеализировать прошлое.")
+    assert got and got[0] == "память" and got[1] == "идеализировать"
+
+
+def test_stop_verb_is_loss():
+    """«человек перестаёт замечать ошибки» -> прекращение действия."""
+    from lang.ru import frames
+    assert frames.stop_sign("перестать") == -1
+    assert frames.stop_sign("переставать") == -1
+    assert frames.stop_sign("расти") is None
+
+
+def test_why_change_answers_about_cause(tmp_path):
+    """«Почему растёт растерянность?» — по ребру CAUSES из цитаты."""
+    from lang.ru import think_why
+
+    base = {
+        "entities": {
+            "растерянность": {"id": 1, "kind": "entity"},
+            "встреча": {"id": 2, "kind": "entity"},
+        },
+        "synapses": [{
+            "source": 2, "target": 1, "rel": "CAUSES", "weight": 200,
+            "confidence": 0.45, "modality": "may", "origin": "frame",
+            "quote": "встреча вызывает растерянность", "source_type": "prose",
+        }],
+        "quarantine": [],
+    }
+    r = think_why.think_why("Почему растёт растерянность?", base)
+    assert r.get("found") and "встреч" in (r.get("answer") or "")

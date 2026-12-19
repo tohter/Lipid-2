@@ -578,11 +578,17 @@ class TextTeacher:
             break
         return qualifier, name, base
 
+    # Модальные связки склонности: «память склонна идеализировать прошлое»,
+    # «привык ускоряться», «любит повторять». Общая лексика языка.
+    _MODAL_CAN = ("способна", "способен", "способно", "может", "умеет",
+                  "склонна", "склонен", "склонно", "привык", "привыкла",
+                  "привыкли", "любит", "любят")
     def _analyze_can_do(self, sent: str):
         """«X способна гасить Y» / «X может погасить Y» -> (субъект, глагол, объект)."""
         # берём только первую клаузу (до двоеточия/запятой-перечисления)
         clause = re.split(r"[:;,]", sent)[0].strip()
-        m = re.match(r"\s*([а-яёА-ЯЁ\- ]+?)\s+(?:способна|способен|способно|может|умеет)\s+"
+        modals = "|".join(self._MODAL_CAN)
+        m = re.match(r"\s*([а-яёА-ЯЁ\- ]+?)\s+(?:" + modals + r")\s+"
                      r"([а-яёА-ЯЁ\-]+?)\s+(.+)$", clause)
         if not m:
             return None
@@ -590,6 +596,29 @@ class TextTeacher:
         verb = _lemma(m.group(2).strip())
         obj = _noun_of(_lemma(m.group(3).strip()))
         return subj, verb, obj
+
+    def _analyze_stop(self, sent: str):
+        """«человек перестаёт замечать ошибки» -> (субъект, глагол, объект).
+
+        Прекращение действия = потеря способности. Грамматическая рамка:
+        глагол прекращения (frames.STOP_VERBS) + инфинитив + (объект).
+        Двоеточие не граница: рамка может стоять во второй части фразы.
+        """
+        from lang.ru import frames as _fr
+        segs = [x for x in re.split(r"[:;]", sent) if x.strip()] or [sent]
+        for clause in segs:
+            toks = re.findall(r"[А-Яа-яЁё\-]+", clause)
+            for i, w in enumerate(toks):
+                if _fr.stop_sign(_lemma(w)) is None:
+                    continue
+                if i == 0 or i + 1 >= len(toks):
+                    continue
+                subj = _noun_of(_lemma(toks[i - 1]))
+                verb = _lemma(toks[i + 1])
+                obj = (_noun_of(_lemma(toks[i + 2]))
+                       if i + 2 < len(toks) else "")
+                return subj, verb, obj
+        return None
 
     def _analyze_causes(self, sent: str):
         """«X создаёт Y» / «X превращает Y в Z» -> (субъект, объект...)."""
@@ -1762,6 +1791,34 @@ class TextTeacher:
             if w:
                 words.append(w.lower())
         return " ".join(words)[:120]
+
+    def _teach_stop(self, subj, verb, obj, stats) -> None:
+        """«человек перестаёт замечать ошибки» -> человек DECREASES ошибки.
+
+        Прекращение действия = уменьшение способности. Пишем ребро
+        `субъект DECREASES объект` (или само действие, если объекта нет) с
+        цитатой — дальше оно живёт как обычное знание изменения.
+        """
+        self.writer.cur_pattern = "stop_action"
+        if not subj or not verb:
+            return
+        subj, verb = _lemma(subj), _lemma(verb)
+        if not subj or not verb or subj == verb:
+            return
+        if subj in _SERVICE or verb in _SERVICE:
+            return
+        a = self._id_of(subj)
+        if not a:
+            return
+        target = _lemma(obj) if obj else verb
+        if not target or target in _SERVICE or target == subj:
+            return
+        self.writer.add_entity(target, {"kind": "entity"}, parent=None)
+        b = self._id_of(target)
+        if not a or not b or a == b:
+            return
+        if self.writer.add_synapse(a, b, "DECREASES", 200):
+            stats["stop_action"] = stats.get("stop_action", 0) + 1
 
     def _teach_change(self, name, sign, verb, stats) -> None:
         """Пишем знание «падает/растёт ЧТО»: понятие + его изменение.
@@ -3118,6 +3175,10 @@ class TextTeacher:
         # ИЗМЕНЕНИЕ СВОЙСТВА: «точность падает, количество ошибок растёт».
         # Факт изменения — в карточку понятия (trend); связь с толчком —
         # из придаточного условия «когда ... ускориться».
+        # ПРЕКРАЩЕНИЕ: «человек перестаёт замечать ошибки» -> DECREASES
+        stp = self._analyze_stop(sent)
+        if stp:
+            self._teach_stop(*stp, stats)
         ch = self._analyze_change(sent)
         if ch:
             cond = self._condition_span(sent)

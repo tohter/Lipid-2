@@ -207,17 +207,27 @@ def _why_change(question: str, g: Graph) -> Optional[Dict]:
     # величина — именная группа ПЕРЕД глаголом изменения: голова в
     # именительном + зависимые (родительный: «количество ошибок»,
     # «точность движений»)
+    # слова величины: обычно ПЕРЕД глаголом («количество ошибок растёт»),
+    # но бывает и после («при спешке растёт трата материала») — берём оба
+    # крыла; понятие всё равно ищется по наборам лемм
     words = []
+    seen_verb = False
     for t in toks:
         if t is verb:
-            break
+            seen_verb = True
+            continue
         if t["pos"] in _VERB_POS:
             continue
-        if t["case"] in ("nomn", "gent", "datv", "ablt", "loct"):
+        if t["case"] in ("nomn", "gent", "datv", "ablt", "loct", "accs"):
+            # падеж после глагола не отбрасываем: «растёт растерянность»
+            # морфология читает как винительный (формы совпадают)
             words.append(t)
     cand = None
+    cand_rank = None
     # имя величины: сравнение по леммам (в базе имя может быть «точность
-    # движение», а в вопросе «точность движений» — тот же набор лемм)
+    # движение», а в вопросе «точность движений» — тот же набор лемм).
+    # ГЛАВНОЕ: величина — та, что стоит в именительном падеже («трата»,
+    # «количество ошибок»), а не обстоятельство («при спешке»).
     for name, eid in g.id_of.items():
         parts = name.split()
         if not parts or len(parts) > len(words):
@@ -225,19 +235,25 @@ def _why_change(question: str, g: Graph) -> Optional[Dict]:
         for i in range(len(words) - len(parts) + 1):
             if all(parts[j] == words[i + j]["lemma"]
                    for j in range(len(parts))):
-                if cand is None or len(parts) > len(cand[0].split()):
-                    cand = (name, eid)
+                nomn = 1 if words[i]["case"] == "nomn" else 0
+                rank = (nomn, len(parts))
+                if cand is None or rank > cand_rank:
+                    # поверхность величины — ТОЛЬКО её слова из вопроса
+                    surf = " ".join(w["word"]
+                                    for w in words[i:i + len(parts)])
+                    cand = ((name, eid), surf)
+                    cand_rank = rank
                 break
     if cand is None:
         # одно слово-подлежащее
         for t in words:
             eid = g.id_of.get(t["lemma"])
             if eid:
-                cand = (t["lemma"], eid)
+                cand = ((t["lemma"], eid), t["word"])
                 break
     if cand is None:
         return None
-    name, eid = cand
+    (name, eid), surface = cand
     rel = "INCREASES" if sign > 0 else "DECREASES"
     chains = []
     for e in g.edges(eid, rel, "inc"):
@@ -251,15 +267,37 @@ def _why_change(question: str, g: Graph) -> Optional[Dict]:
             "quotes": [q for q in (e["quote"],) if q],
         })
     if not chains:
+        # «Почему при спешке растёт трата материала?» — в базе может быть не
+        # «спешка INCREASES трата», а «спешка CAUSES трата» (оборот
+        # «оборачивается чем»). Берём причинную связь как ответ.
+        for e in g.edges(eid, "CAUSES", "inc"):
+            agent = g.name(e["source"])
+            if not agent:
+                continue
+            chains.append({
+                "subject": name, "action": verb["lemma"],
+                "attribute": "", "forbidder": agent, "forbidden": name,
+                "agent": agent, "condition": e.get("condition") or "",
+                "quotes": [q for q in (e["quote"],) if q],
+                "rel": "CAUSES",
+            })
+    if not chains:
         return None
     # знание учителя (с цитатой) важнее вывода из имён смыслов без цитаты
     chains.sort(key=lambda c: (0 if c["quotes"] else 1, c["condition"] == ""))
     best = chains[0]
-    # имя величины в форме вопроса (словоформы уже есть в самом вопросе:
-    # «количество ошибок», а не лемма «количество ошибка»)
-    surface = " ".join(t["word"] for t in words) or name
     verb = "растёт" if sign > 0 else "падает"
-    ans = "%s: %s %s" % (surface, best["agent"], verb)
+    if best.get("rel") == "CAUSES":
+        # «растёт из-за спешки»: причинная рамка вместо INCREASES;
+        # агент — в родительном падеже после «из-за»
+        try:
+            from lang.ru.speak_answer import _noun_gent
+            agent_gent = _noun_gent(best["agent"])
+        except Exception:
+            agent_gent = best["agent"]
+        ans = "%s %s из-за %s" % (surface, verb, agent_gent or best["agent"])
+    else:
+        ans = "%s: %s %s" % (surface, best["agent"], verb)
     if best["condition"]:
         ans += " (при условии: %s)" % best["condition"]
     return {"found": True, "answer": ans, "kind": "change",
