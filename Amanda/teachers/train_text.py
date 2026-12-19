@@ -2251,11 +2251,20 @@ class TextTeacher:
     def _relation_of_concept(concept: str):
         """Как называется отношение в реестре для этого понятия?
 
-        Мост «понятие -> result_relation» — по описанию отношения в
-        `engine.relations.REGISTRY` (у REL_TRUST оно — «доверие»).
+        Мост «понятие -> result_relation» живёт в ДАННЫХ шаблона
+        (`knowledge_template.relation_concepts`). Раньше он был спрятан в
+        русских описаниях `engine.relations.REGISTRY` — движок знал слово
+        «доверие» (находка аудита 19.12.2026).
         Не вышло — None, ящик не строим: лучше пропустить, чем соврать.
         """
-        from engine.relations import REGISTRY
+        import json as _json
+        path = os.path.join(os.path.dirname(os.path.dirname(
+            os.path.abspath(__file__))), "data", "knowledge_template.json")
+        try:
+            tpl = _json.load(open(path, encoding="utf-8"))
+        except Exception:
+            return None
+        bridge = tpl.get("relation_concepts") or {}
         key = (concept or "").strip().lower()
         if not key:
             return None
@@ -2266,12 +2275,12 @@ class TextTeacher:
                 roots |= {r.normal_form for r in morph.parse(key)[:4]}
             except Exception:
                 pass
-        for rel in REGISTRY.all_relations():
-            desc = (getattr(rel, "description", "") or "").strip().lower()
-            if not desc or ":" in desc:
-                continue  # служебные описания «иерархия: X ЯВЛЯЕТСЯ Y»
-            if desc in roots:
-                return rel.name
+        for rel_name, words in bridge.items():
+            if rel_name.startswith("_"):
+                continue
+            for w in words or ():
+                if str(w).strip().lower() in roots:
+                    return rel_name
         return None
 
     def _analyze_relation_box(self, concept: str):
