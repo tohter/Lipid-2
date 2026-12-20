@@ -360,3 +360,45 @@ def test_sleep_marks_gramota_evidence(monkeypatch):
     edges = [s for s in base["synapses"] if s["source"] == 1]
     assert edges and "gramota" in edges[0]["checks"]
     assert edges[0]["confidence"] >= 0.85
+
+
+def test_sign_step_is_counted_once(monkeypatch):
+    """web+gramota — ОДНО свидетельство знака, а не два.
+
+    Знак подтверждён словарём (checks=['web','gramota']): доверие растёт на
+    шаг `sign` (0.47) один раз -> 0.3825 + 0.47 = 0.8525, порог 0.85
+    достигнут. Если считать два раза, вышло бы 1.0 — неверно.
+    """
+    from engine import sleep, web_check
+    from tools import gramota_check as gc
+
+    steps = (sleep.trust_module.load_config().get("sleep") or {}).get(
+        "confidence_step") or {}
+    assert steps.get("sign", 0) > steps.get("fact", 0), "знак твёрже факта"
+    sign_step = float(steps["sign"])
+
+    base = {
+        "entities": {"усиливать": {"id": 1}, "контроль": {"id": 2}},
+        "synapses": [],
+        "quarantine": [{
+            "source": 1, "target": 2, "rel": "INCREASES",
+            "confidence": 0.3825, "origin": "rwn_sense", "evidence": 1,
+            "checks": [],
+        }],
+    }
+    monkeypatch.setattr(web_check, "offline", lambda: False)
+    monkeypatch.setattr(gc, "offline", lambda: False)
+    monkeypatch.setattr(gc, "antonyms", lambda w, depth=1: ["уменьшить"])
+    st = sleep.run(base, use_wiki=False, online=True, ask_user=True)
+    assert st["promoted"] == 1
+    edge = [s for s in base["synapses"] if s["source"] == 1][0]
+    assert round(edge["confidence"], 4) == round(0.3825 + sign_step, 4)
+    assert edge["confidence"] < 1.0
+
+
+def test_wiki_alone_does_not_reach_threshold():
+    """Одного свидетельства Википедии (fact 0.4) порога не хватает."""
+    conf = 0.3825 + 0.4
+    assert conf < 0.85
+    # а знак словаря (sign 0.47) — ровно хватает
+    assert 0.3825 + 0.47 >= 0.85

@@ -320,10 +320,22 @@ def run(base: Dict, *, use_wiki: bool = True,
             # каждое свидетельство поднимает на шаг; повторы считаются по
             # числу наблюдений (evidence-1) — знание крепнет с повтором
             # шаг доверия: рамка текста уже дала часть (0.45), независимое
-            # свидетельство добавляет весомо — и знание может дойти до порога
-            facts = sum(1 for c in checks if c in ("wiki", "rwn", "web"))
+            # свидетельство добавляет весомо — и знание может дойти до порога.
+            # Шаги — из данных (sleep.confidence_step).
+            steps = (cfg.get("sleep") or {}).get("confidence_step") or {}
+            step_fact = float(steps.get("fact", 0.4))
+            step_sign = float(steps.get("sign", 0.47))
+            step_repeat = float(steps.get("repeat", 0.2))
+            # ЗНАК (gramota/web) — словарное/научное свидетельство, а не
+            # «фраза где-то есть»: он идёт по своему шагу (sign). Одно
+            # свидетельство может иметь два имени в checks (web+gramota) —
+            # это ОДНО знание, считаем его группой.
+            signs = sum(1 for c in checks if c in ("web", "gramota"))
+            signs = 1 if signs else 0
+            facts = sum(1 for c in checks if c in ("wiki", "rwn"))
             repeats = max(0, int(item.get("evidence", 1)) - 1)
-            conf = round(min(1.0, conf + 0.4 * facts + 0.2 * repeats), 4)
+            conf = round(min(1.0, conf + step_sign * signs
+                            + step_fact * facts + step_repeat * repeats), 4)
         item["confidence"] = conf
 
         key = (int(item["source"]), int(item["target"]), rel)
@@ -391,7 +403,8 @@ def run(base: Dict, *, use_wiki: bool = True,
             ok = True
             checks.append("rwn")
         if ok:
-            conf = round(min(1.0, conf + 0.4), 4)
+            steps = (cfg.get("sleep") or {}).get("confidence_step") or {}
+            conf = round(min(1.0, conf + float(steps.get("fact", 0.4))), 4)
             edge["confidence"] = conf
             edge["checks"] = checks
             if conf >= thr:

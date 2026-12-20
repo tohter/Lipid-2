@@ -75,7 +75,13 @@
       "definition_in_fairy",
       "definition_in_dialogue",
       "folk_belief_clause"
-    ]
+    ],
+    "confidence_step": {
+      "_comment": "Шаг доверия за свидетельство (раньше был зашит в sleep.py: 0.4). sign_step — за словарный/научный ЗНАК (gramota, web): твёрже цитаты.",
+      "fact": 0.4,
+      "sign": 0.47,
+      "repeat": 0.2
+    }
   },
   "modality_confidence": {
     "must": 0.9,
