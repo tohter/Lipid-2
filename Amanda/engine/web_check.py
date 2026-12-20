@@ -40,9 +40,10 @@ UA = "Amanda/0.2 (meaning engine research; offline-first)"
 WIKI_API = "https://ru.wikipedia.org/w/api.php"
 OPENALEX_API = "https://api.openalex.org/works"
 
-#: Пауза между запросами (Википедия отдаёт 429 при частых).
-WIKI_DELAY = 2.5
-OPENALEX_DELAY = 0.4
+#: Правило частоты (заказчик): не больше 4 запросов в минуту → 15 с между
+#: запросами (Википедия отдаёт 429 при частых). OpenAlex — тем же темпом.
+WIKI_DELAY = 15.0
+OPENALEX_DELAY = 15.0
 
 #: Перевес одной из сторон для знака: раз в порог — и знак признан.
 SIGN_RATIO = 3
