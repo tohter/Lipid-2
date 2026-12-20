@@ -204,6 +204,19 @@ def _why_change(question: str, g: Graph) -> Optional[Dict]:
     if verb is None:
         return None
     sign = change_sign(verb["lemma"])
+    # Глагол изменения пере ходный («близость УСИЛИВАЕТ тревожность») — это
+    # вопрос о СВЯЗИ двух понятий, а не о величине. Признак: имя ПЕРЕД
+    # глаголом и имя ПОСЛЕ него, оба из базы. («Растёт растерянность» —
+    # имя одно, это вопрос о величине.)
+    before = [t for t in toks
+              if t["pos"] == "NOUN" and t["pos_i"] < verb["pos_i"]
+              and t["case"] in ("nomn", "accs", "gent")]
+    after = [t for t in toks
+             if t["pos"] == "NOUN" and t["pos_i"] > verb["pos_i"]
+             and t["case"] in ("nomn", "accs", "gent")]
+    if (before and after and g.id_of.get(before[0]["lemma"])
+            and g.id_of.get(after[0]["lemma"])):
+        return None
     # величина — именная группа ПЕРЕД глаголом изменения: голова в
     # именительном + зависимые (родительный: «количество ошибок»,
     # «точность движений»)
@@ -306,6 +319,165 @@ def _why_change(question: str, g: Graph) -> Optional[Dict]:
             "quotes": best["quotes"]}
 
 
+def _why_link(question: str, g: Graph) -> Optional[Dict]:
+    """«Почему A <глагол> B?» — ответ по ребру A —REL→ B из базы.
+
+    Вопрос вида «Почему сокрытие усиливает тревожность?» не про сюжетное
+    событие, а про СВЯЗЬ двух понятий. Ответ — само ребро с его уликой
+    (цитата из текста), а не выдуманная причина.
+
+    Глагол вопроса — знак/направление: усиливает/увеличивает → INCREASES,
+    снижает/уменьшает → DECREASES, запускает/вызывает → CAUSES,
+    требует → REQUIRES, зависит от → DEPENDS_ON.
+    """
+    from lang.ru import frames as _fr
+    sentences = [s.strip() for s in re.split(r"[.!?…]+", question or "")
+                 if s.strip()]
+    if not sentences or "почему" not in sentences[-1].lower():
+        return None
+    q_sent = sentences[-1]
+    toks = _tokens(q_sent)
+    verb = None
+    for t in toks:
+        if t["pos"] in _VERB_POS:
+            verb = t
+            break
+    if verb is None:
+        return None
+    rel = _rel_of_verb(verb["lemma"], _fr)
+    if rel is None:
+        return None
+    names = []
+    for t in toks:
+        if t["pos"] == "NOUN" and t["case"] in ("nomn", "accs", "gent"):
+            names.append(t["lemma"])
+    if len(names) < 2:
+        return None
+    subj_name, obj_name = names[0], names[1]
+    src = g.id_of.get(subj_name)
+    dst = g.id_of.get(obj_name)
+    if not src or not dst:
+        # имя в базе может быть многословным («плотность столкновение»),
+        # а в вопросе — набор его лемм («плотность столкновению»).
+        def _match(lemmas):
+            best = None
+            for nm, eid in g.id_of.items():
+                parts = nm.split()
+                if not parts:
+                    continue
+                if all(p in lemmas for p in parts):
+                    if best is None or len(parts) > len(best[0].split()):
+                        best = (nm, eid)
+            return best
+        lemmas = [t["lemma"] for t in toks if t["pos"] == "NOUN"]
+        if not src:
+            m = _match(lemmas)
+            if m:
+                subj_name, src = m
+        if not dst:
+            rest = [x for x in lemmas if x != subj_name.split()[0]]
+            m = _match(rest) or _match(lemmas)
+            if m and m[1] != src:
+                obj_name, dst = m
+    if not src or not dst:
+        return None
+    found = None
+    for e in g.edges(src, rel, "out"):
+        if e["target"] != dst:
+            continue
+        found = e
+        break
+    if found is None:
+        # Однословные совпадения могут быть слепками: в базе связь от
+        # МНОГОСЛОВНОГО имени («плотность столкновение» → «кластеризация»).
+        # Ищем пару, у которой все леммы имени есть в вопросе.
+        lemmas = [t["lemma"] for t in toks if t["pos"] == "NOUN"]
+        for nm, sid in sorted(g.id_of.items(), key=lambda kv: -len(kv[0])):
+            parts = nm.split()
+            if len(parts) < 2 or not all(p in lemmas for p in parts):
+                continue
+            for e in g.edges(sid, rel, "out"):
+                tname = g.name(e["target"])
+                if tname and all(p in lemmas for p in tname.split()):
+                    found, src, dst = e, sid, e["target"]
+                    subj_name, obj_name = nm, tname
+                    break
+            if found is not None:
+                break
+    if found is None:
+        return None
+    quote = found.get("quote") or ""
+    obj_word = _accusative(obj_name, rel)
+    answer = "потому что %s %s %s" % (subj_name, verb["word"].lower(),
+                                      obj_word)
+    return {"found": True, "answer": answer,
+            "chain": {"subject": subj_name, "action": verb["lemma"],
+                      "rel": rel, "target": obj_name},
+            "quotes": [quote] if quote else []}
+    return None
+
+
+def _accusative(name: str, rel: str) -> str:
+    """Объект в винительном падеже («стратегия» → «стратегию»).
+
+    Только там, где глагол переходный (INCREASES/CAUSES/REQUIRES), и только
+    когда форма меняется: иначе оставляем как есть.
+    """
+    if rel not in ("INCREASES", "CAUSES", "REQUIRES"):
+        return name
+    try:
+        from teachers.lexicon import _ensure_morph
+        m = _ensure_morph()
+        p = m.parse(name)[0]
+        inf = p.inflect({"accs"})
+        if inf is not None:
+            return inf.word
+    except Exception:
+        pass
+    return name
+
+
+def _is_link_question(question: str, g: Graph) -> bool:
+    """Спрашивает ли вопрос «Почему A <глагол-связка> B?» (два имени базы)."""
+    from lang.ru import frames as _fr
+    sentences = [s.strip() for s in re.split(r"[.!?…]+", question or "")
+                 if s.strip()]
+    if not sentences or "почему" not in sentences[-1].lower():
+        return False
+    toks = _tokens(sentences[-1])
+    verbs = [t for t in toks if t["pos"] in _VERB_POS]
+    if not verbs or _rel_of_verb(verbs[0]["lemma"], _fr) is None:
+        return False
+    names = [t["lemma"] for t in toks
+             if t["pos"] == "NOUN" and t["case"] in ("nomn", "accs", "gent")]
+    if len(names) < 2:
+        return False
+    if names[0] not in g.id_of or names[1] not in g.id_of:
+        return False
+    # Два имени из базы и переходный глагол — это вопрос о связи даже
+    # для глагола изменения («усиливает тревожность» = A → B, а не «A растёт»).
+    from lang.ru.frames import change_sign
+    if change_sign(verbs[0]["lemma"]) is not None:
+        # если есть ТАКОЕ ребро A→B — это связь; иначе это вопрос о величине
+        src = g.id_of[names[0]]
+        dst = g.id_of[names[1]]
+        rel = _rel_of_verb(verbs[0]["lemma"], _fr)
+        return any(e["target"] == dst for e in g.edges(src, rel, "out"))
+    return True
+
+
+def _rel_of_verb(lemma: str, frames):
+    """Реляция ребра по глаголу вопроса (только язык, не догадка)."""
+    rel = frames.link_type(lemma) if frames.is_link_verb(lemma) else None
+    if rel:
+        return rel
+    from lang.ru.frames import change_sign
+    sign = change_sign(lemma)
+    if sign is not None:
+        return "INCREASES" if sign > 0 else "DECREASES"
+    return None
+
+
 def think_why(question: str, base: Dict) -> Dict:
     """Найти причину события вопроса по графу базы.
 
@@ -314,6 +486,15 @@ def think_why(question: str, base: Dict) -> Dict:
       «красный светофор запрещает движение»
     """
     g = Graph(base)
+    # Сначала точная связь вопроса («Почему A усиливает B?») — она не даёт
+    # перетолковывать вопрос в «почему величина растёт».
+    lk = _why_link(question, g)
+    if lk:
+        return lk
+    if _is_link_question(question, g):
+        # Вопрос спрашивает про СВЯЗЬ двух понятий — если такой связи нет,
+        # ответ — «не знаю», а не перетолковка в «почему величина растёт».
+        return {"found": False, "answer": "", "chain": [], "quotes": []}
     ch = _why_change(question, g)
     if ch:
         return ch

@@ -693,6 +693,34 @@ class TextTeacher:
                 out.extend(self._concepts_of_chunk(it))
         return out
 
+    def _lead_is_nominative(self, chunk: str, subject: str) -> bool:
+        """Стоит ли слово subject в ИМЕНИТЕЛЬНОМ падеже в своём сегменте.
+
+        Однородные подлежащие — всегда именительный. Если слово в сегменте
+        «…несовпадение слов и ПОСТУПКОВ» — родительный (поступков, родительный
+        при «несовпадение»), оно не равноправный субъект.
+        """
+        for seg in self._enum_segments(chunk):
+            lead = self._noun_chain_lead(seg)
+            if lead != subject:
+                continue
+            toks = self._tokens_with_morph(seg, keep_punct=True)
+            for tt in toks:
+                if tt["pos"] == "NOUN" and tt["lemma"] == subject:
+                    case = tt.get("case")
+                    if case in ("nomn", None):
+                        return True
+                    # Омонимия форм (ср.род -ие: «нарушение» — это и им., и вин.):
+                    # слово допускает именительный — значит может быть
+                    # подлежащим. Закрытый родительный («поступков») — нет.
+                    return self._accepts_case(tt["raw"], "nomn")
+        return True
+
+    def _accepts_case(self, word: str, case: str) -> bool:
+        """Допускает ли слово этот падеж (хоть одним разбором)."""
+        m = lexicon._ensure_morph()
+        return any(p.tag.case == case for p in m.parse(word))
+
     def _enum_segments(self, chunk: str):
         """Разбивает перечисление на ФРАГМЕНТЫ-строки (по «и/или» и запятым),
         не трогая внутренности фрагмента. «уровень доверия, прозрачность задач и
@@ -1337,6 +1365,23 @@ class TextTeacher:
                         and not self._is_gerund_comma(toks, j)):
                     start = j + 1
                     break
+            # ВСТАВКА В ТИРЕ: «Нарушение доверия — например, сокрытие … —
+            # усиливает тревожность». Внутри вставки свои подлежащие, а настоящий
+            # субъект глагола стоит ДО открывающего тире. Если клауза
+            # начинается после тире, идём к его паре и берём подлежащее оттуда
+            # («запускает» — от «нарушение», а не от «сокрытие»).
+            # Тире может быть не ближайшей границей (между ним и глаголом
+            # стоит «, например»), поэтому смотрим левее до первого тире.
+            if start > 0:
+                for j in range(start - 1, max(-1, start - 12), -1):
+                    if toks[j]["lemma"] in ("—", "–") and j != i:
+                        for k2 in range(j - 1, -1, -1):
+                            if toks[k2]["lemma"] in ("—", "–") or toks[k2].get("pos") == "PUNCT":
+                                start = k2 + 1
+                                break
+                        else:
+                            start = 0
+                        break
             # Анафора: если в клаузе перед глаголом есть местоимение-ПОДЛЕЖАЩЕЕ
             # (в им. падеже: «он поддерживает уровень кислорода») — реальный
             # субъект — антецедент (фотосинтез), связка его не разрешает.
@@ -1352,19 +1397,54 @@ class TextTeacher:
                     subj = tt["lemma"]
                     break
             if not subj:
-                # несклоняемые/в начале предложения («плацебо»->gent): берём первое
-                # существительное клаузы как подлежащее, но не объект деепричастия
+                # Омонимия им./вин. у среднего рода («нарушение» — accs в разборе,
+                # но форма — именительный). Слово допускает именительный → берём,
+                # если перед ним в клаузе нет предлога и нет другого кандидата.
                 for k, tt in enumerate(toks[start:i], start):
                     if (tt["pos"] == "NOUN"
-                            and not self._is_gerund_object(toks, start, k)):
+                            and not self._is_gerund_object(toks, start, k)
+                            and self._accepts_case(tt["raw"], "nomn")):
+                        prev = toks[k - 1] if k > 0 else None
+                        if prev is not None and prev.get("pos") == "PREP":
+                            continue
+                        subj = tt["lemma"]
+                        break
+            # Именительный-омоним (ср.род -ие) может стоять РАНЬШЕ другого
+            # именительного: «НАРУШЕНИЕ доверия … — усиливает…» (нарушение —
+            # accs в разборе). Если левее найденного subj есть существительное,
+            # допускающее именительный — это и есть подлежащее.
+            if subj:
+                for k, tt in enumerate(toks[start:i], start):
+                    if tt["lemma"] == subj:
+                        break
+                    if (tt["pos"] == "NOUN"
+                            and not self._is_gerund_object(toks, start, k)
+                            and self._accepts_case(tt["raw"], "nomn")):
+                        prev = toks[k - 1] if k > 0 else None
+                        if prev is not None and prev.get("pos") == "PREP":
+                            continue
                         subj = tt["lemma"]
                         break
             if not subj:
-                for k, tt in enumerate(toks):
-                    if (tt["pos"] == "NOUN" and tt["case"] == "nomn"
-                            and not self._is_gerund_object(toks, 0, k)):
+                # несклоняемые/в начале предложения («плацебо»->gent): берём первое
+                # существительное клаузы как подлежащее, но не объект деепричастия.
+                # НО: существительное в косвенном падеже (особенно после
+                # предлога — «при наличии», «в процессе») подлежащим быть не
+                # может: «…но при наличии барьеров это может нарушаться и
+                # требовать проверки» давало ложное наличие REQUIRES проверка.
+                # Берём только именительный (nomn) либо несклоняемые слова, у
+                # которых pymorphy не определил падеж (case None).
+                for k, tt in enumerate(toks[start:i], start):
+                    if (tt["pos"] == "NOUN"
+                            and tt.get("case") in ("nomn", None)
+                            and not self._is_gerund_object(toks, start, k)):
                         subj = tt["lemma"]
                         break
+            # Подлежащего в СВОЕЙ клаузе нет (безличное «требовать
+            # проверки», «может нарушаться и требовать...»). Брать
+            # существительное из ЧУЖОЙ клаузы нельзя: «что РОСТ частоты
+            # ускоряет…, но … требовать проверки» давало ложное
+            # рост частота REQUIRES проверка. Лучше без связи, чем ложная.
             # объект — для превращения «X превращает A в B» цель = сущ. после предлога
             # «в»/«во»; для остальных — первый существительный в нужном падеже справа.
             obj = None
@@ -2593,6 +2673,12 @@ class TextTeacher:
             # только чистые существительные (отсекаем причастия «накопленный»,
             # наречия «напротив» как мнимые подлежащие)
             subjects = [s for s in subjects if s and self._pos(s) == "NOUN"]
+            # Однородное подлежащее — ВСЕГДА именительный падеж. Если сегмент
+            # начинается существительным в косвенном падеже («…несовпадение
+            # слов и ПОСТУПКОВ»), это зависимое слово чужой группы, а не
+            # равноправный субъект — иначе получаем ложное «поступок
+            # INCREASES тревожность».
+            subjects = [s for s in subjects if self._lead_is_nominative(pre, s)]
             subjects = list(dict.fromkeys(subjects))
             if len(subjects) < 2:
                 continue

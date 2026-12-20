@@ -171,3 +171,113 @@ def test_why_change_is_answered_from_the_mined_edges(tmp_path):
     r2 = think_why("Почему точность движений падает?", base)
     assert r2["found"] and "ускориться" in r2["answer"]
     assert "точность" in r2["answer"]
+
+
+def test_why_link_answers_about_relation_not_change():
+    """«Почему сокрытие усиливает тревожность?» — ответ по ребру INCREASES.
+
+    Глагол «усиливать» есть и в рамках связи, и в глаголах изменения:
+    вопрос с ДВУМЯ понятиями базы — про связь, а не про «величина растёт».
+    """
+    from lang.ru.think_why import think_why
+
+    base = {
+        "entities": {
+            "сокрытие": {"id": 1, "kind": "entity"},
+            "тревожность": {"id": 2, "kind": "entity"},
+        },
+        "synapses": [{
+            "source": 1, "target": 2, "rel": "INCREASES", "weight": 200,
+            "confidence": 0.45, "modality": "may", "origin": "frame",
+            "quote": "сокрытие значимой информации усиливает тревожность",
+            "source_type": "prose",
+        }],
+        "quarantine": [],
+    }
+    r = think_why("Почему сокрытие усиливает тревожность?", base)
+    assert r["found"] and r["answer"] == "потому что сокрытие усиливает тревожность"
+    assert r["quotes"] and "тревожность" in r["quotes"][0]
+
+
+def test_why_link_does_not_take_a_change_question_for_a_link():
+    """«Почему растёт растерянность?» — вопрос о величине, не о связи."""
+    from lang.ru.think_why import think_why
+
+    base = {
+        "entities": {
+            "растерянность": {"id": 1, "kind": "entity"},
+            "встреча": {"id": 2, "kind": "entity"},
+        },
+        "synapses": [{
+            "source": 2, "target": 1, "rel": "CAUSES", "weight": 200,
+            "confidence": 0.45, "modality": "may", "origin": "frame",
+            "quote": "встреча вызывает растерянность", "source_type": "prose",
+        }],
+        "quarantine": [],
+    }
+    r = think_why("Почему растёт растерянность?", base)
+    assert r["found"] and "встреч" in r["answer"]
+
+
+def test_why_link_does_not_guess_a_missing_link():
+    """Связи нет — «не знаю», а не перетолкование в «величина растёт»."""
+    from lang.ru.think_why import think_why
+
+    base = {
+        "entities": {
+            "близость": {"id": 1, "kind": "entity"},
+            "тревожность": {"id": 2, "kind": "entity"},
+            "нарушение": {"id": 3, "kind": "entity"},
+        },
+        "synapses": [{
+            "source": 3, "target": 2, "rel": "INCREASES", "weight": 200,
+            "confidence": 0.45, "modality": "may", "origin": "frame",
+            "quote": "нарушение усиливает тревожность", "source_type": "prose",
+        }],
+        "quarantine": [],
+    }
+    r = think_why("Почему близость усиливает тревожность?", base)
+    assert r["found"] is False and not r["answer"]
+
+
+def test_why_link_finds_multiword_entity():
+    """Имя в базе многословное («плотность столкновение») — ищем по леммам."""
+    from lang.ru.think_why import think_why
+
+    base = {
+        "entities": {
+            "плотность столкновение": {"id": 1, "kind": "entity"},
+            "кластеризация": {"id": 2, "kind": "entity"},
+            "плотность": {"id": 3, "kind": "entity"},
+        },
+        "synapses": [{
+            "source": 1, "target": 2, "rel": "CAUSES", "weight": 200,
+            "confidence": 0.45, "modality": "may", "origin": "frame",
+            "quote": "плотность столкновений вызывает кластеризацию",
+            "source_type": "prose",
+        }],
+        "quarantine": [],
+    }
+    r = think_why("Почему плотность столкновение порождает кластеризацию?", base)
+    assert r["found"] and "кластеризацию" in r["answer"]
+
+
+def test_why_link_accusative_object_and_causes_verb():
+    """«требует проверку», «порождает кластеризацию» — винительный падеж."""
+    from lang.ru.think_why import think_why
+
+    base = {
+        "entities": {
+            "утверждение": {"id": 1, "kind": "entity"},
+            "проверка": {"id": 2, "kind": "entity"},
+        },
+        "synapses": [{
+            "source": 1, "target": 2, "rel": "REQUIRES", "weight": 200,
+            "confidence": 0.45, "modality": "may", "origin": "frame",
+            "quote": "утверждение может требовать проверки",
+            "source_type": "prose",
+        }],
+        "quarantine": [],
+    }
+    r = think_why("Почему утверждение требует проверки?", base)
+    assert r["found"] and r["answer"].endswith("проверку")
