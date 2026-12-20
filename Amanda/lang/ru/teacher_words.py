@@ -185,12 +185,16 @@ _GAIN_MARKERS = ('увеличить',
  'развивать',
  'укрепить',
  'укреплять',
- 'создать',
+ 'увеличение')
+
+#: Маркеры ПРИЧИНЫ в определении синсета: «вызвать конфликт» — это не
+#: «увеличить конфликт», а «сделать так, чтобы конфликт возник».
+#: Отдельно от роста: язык различает рост и причину, и связь тоже.
+_CAUSE_MARKERS = ('создать',
  'создавать',
  'возникновение',
  'появление',
  'обретение',
- 'увеличение',
  'возбудить',
  'вызвать')
 
@@ -226,4 +230,4 @@ _GENERIC_HEADS = {'доля',
  'увеличение',
  'уменьшение'}
 
-__all__ = ["_CLAUSE_BOUNDARIES", "_LOCATIVE_VERBS", "_LOCATIVE_SKIP_PLACE", "_MODAL_CAN", "_BIND_VERBS", "_PRO_SUBJECTS", "_SYNTAX_FRAMES", "_NAUKA_PASSIVE", "_NAUKA_REQUIRE_PREDS", "_PROHIBIT_VERBS", "_LOSS_MARKERS", "_GAIN_MARKERS", "_DEMONSTRATIVE", "_GENERIC_HEADS"]
+__all__ = ["_CLAUSE_BOUNDARIES", "_LOCATIVE_VERBS", "_LOCATIVE_SKIP_PLACE", "_MODAL_CAN", "_BIND_VERBS", "_PRO_SUBJECTS", "_SYNTAX_FRAMES", "_NAUKA_PASSIVE", "_NAUKA_REQUIRE_PREDS", "_PROHIBIT_VERBS", "_LOSS_MARKERS", "_GAIN_MARKERS", "_CAUSE_MARKERS", "_DEMONSTRATIVE", "_GENERIC_HEADS"]

@@ -135,3 +135,23 @@ def test_every_link_target_is_the_concept(teacher, sense_rows):
         assert obj == "доверие"
         assert rel in ("INCREASES", "DECREASES")
         assert sid.endswith("-V")
+
+
+def test_cause_markers_give_causes_not_increases():
+    """«вызвать конфликт», «дать импульс» — CAUSES, а не INCREASES.
+
+    Синсет «СТИМУЛИРОВАТЬ, ДАТЬ СТИМУЛ» и «СТОЛКНУТЬ, ВЫЗВАТЬ КОНФЛИКТ»
+    содержат глаголы причины: язык различает «сделать так, чтобы возникло»
+    и «увеличить». Связь тоже различает.
+    """
+    from teachers.amanda_writer import AmandaWriter
+    from teachers.train_text import TextTeacher
+
+    t = TextTeacher(AmandaWriter())
+    got = t._analyze_rwn_sense_names("конфликт")
+    assert got and all(rel == "CAUSES" for _, _, rel, _ in got)
+    got = t._analyze_rwn_sense_names("импульс")
+    assert got and all(rel == "CAUSES" for _, _, rel, _ in got)
+    # рост остаётся ростом
+    got = t._analyze_rwn_sense_names("контроль")
+    assert got and all(rel == "INCREASES" for _, _, rel, _ in got)

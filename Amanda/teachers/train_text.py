@@ -2196,6 +2196,7 @@ class TextTeacher:
     # Теперь знак берётся ТОЛЬКО из языка: маркер потери → DECREASES,
     # маркер обретения → INCREASES, иначе знака нет вовсе (None).
     _GAIN_MARKERS = _tw._GAIN_MARKERS
+    _CAUSE_MARKERS = _tw._CAUSE_MARKERS
 
     @classmethod
     def _sense_change_sign(cls, synset: dict, action: str = ""):
@@ -2220,6 +2221,10 @@ class TextTeacher:
         both = title + " " + definition
         if any(m in both for m in cls._GAIN_MARKERS):
             return "INCREASES"
+        # ПРИЧИНА, а не рост: «вызвать конфликт» — сделать так, чтобы он
+        # возник, а не «увеличить конфликт». Язык различает — и связь тоже.
+        if any(m in both for m in cls._CAUSE_MARKERS):
+            return "CAUSES"
         # 3. Гипероним-действие само по себе НЕ основание для знака:
         # «ВЫРВАТЬ ВРЕМЯ» — тоже действие (гипероним-глагол), но ростом
         # времени оно не является. Поэтому знак здесь не выдумывается:
