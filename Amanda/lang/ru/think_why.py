@@ -70,6 +70,8 @@ class Graph:
 
     def edges(self, eid: int, rel: str, direction: str = "out") -> List[Dict]:
         table = self.out if direction == "out" else self.inc
+        if rel is None:
+            return list(table.get(int(eid), []))
         return [e for e in table.get(int(eid), [])
                 if e["rel"] == rel.upper()]
 
@@ -346,6 +348,16 @@ def _why_link(question: str, g: Graph) -> Optional[Dict]:
         return None
     rel = _rel_of_verb(verb["lemma"], _fr)
     if rel is None:
+        # Глагол вопроса не называет реляцию прямо (например,
+        # «провоцировать»). Может быть, он — СРЕДНЕЕ ЗВЕНО цепочки:
+        # «близость —REL_CAN_DO→ провоцировать —OBJECT_OF→ симптом».
+        names = []
+        for t in toks:
+            if t["pos"] == "NOUN" and t["case"] in ("nomn", "accs", "gent"):
+                names.append(t["lemma"])
+        if len(names) >= 2:
+            return _why_chain(g, names[0], verb["lemma"], names[1], "",
+                              verb.get("word", ""))
         return None
     names = []
     for t in toks:
@@ -405,9 +417,13 @@ def _why_link(question: str, g: Graph) -> Optional[Dict]:
             if found is not None:
                 break
     if found is None:
-        return None
+        # ЦЕПОЧКА ИЗ ДВУХ РЁБЕР: «близость —REL_CAN_DO→ провоцировать»
+        # + «провоцировать —OBJECT_OF→ симптом» — вопрос «почему близость
+        # провоцирует симптом?» отвечает по двум звеньям.
+     return _why_chain(g, subj_name, verb["lemma"], obj_name, rel,
+                      verb.get("word", ""))
     quote = found.get("quote") or ""
-    obj_word = _accusative(obj_name, rel)
+    obj_word = _accusative(obj_name, rel, verb.get("lemma", ""))
     answer = "потому что %s %s %s" % (subj_name, verb["word"].lower(),
                                       obj_word)
     return {"found": True, "answer": answer,
@@ -417,24 +433,77 @@ def _why_link(question: str, g: Graph) -> Optional[Dict]:
     return None
 
 
-def _accusative(name: str, rel: str) -> str:
-    """Объект в винительном падеже («стратегия» → «стратегию»).
+def _accusative(name: str, rel: str, verb: str = "") -> str:
+    """Падеж объекта под глагол ответа.
 
-    Только там, где глагол переходный (INCREASES/CAUSES/REQUIRES), и только
-    когда форма меняется: иначе оставляем как есть.
+    INCREASES/CAUSES/REQUIRES → винительный («стратегия» → «стратегию»);
+    DEPENDS_ON → «от» + родительный («способность» → «способности»).
+    Только когда форма меняется: иначе оставляем как есть.
     """
-    if rel not in ("INCREASES", "CAUSES", "REQUIRES"):
-        return name
     try:
         from teachers.lexicon import _ensure_morph
         m = _ensure_morph()
         p = m.parse(name)[0]
-        inf = p.inflect({"accs"})
-        if inf is not None:
-            return inf.word
     except Exception:
-        pass
+        return name
+    if rel in ("INCREASES", "CAUSES", "REQUIRES"):
+        try:
+            inf = p.inflect({"accs"})
+            if inf is not None:
+                return inf.word
+        except Exception:
+            pass
+        return name
+    if rel == "DEPENDS_ON":
+        try:
+            inf = p.inflect({"gent"})
+            if inf is not None:
+                return "от " + inf.word
+        except Exception:
+            pass
     return name
+
+
+def _why_chain(g: Graph, subj_name: str, verb_lemma: str,
+               obj_name: str, rel: str, verb_word: str = "") -> Optional[Dict]:
+    """Цепочка из ДВУХ рёбер: A —rel1→ действие —rel2→ B.
+
+    «Близость провоцирует симптом»: в базе есть «близость —REL_CAN_DO→
+    провоцировать» и «провоцировать —OBJECT_OF→ симптом».
+    Среднее звено — глагол вопроса.
+    """
+    src = g.id_of.get(subj_name)
+    dst = g.id_of.get(obj_name)
+    if not src or not dst:
+        return None
+    mid = None
+    first = None
+    for e in g.edges(src, None, "out"):
+        mname = g.name(e["target"])
+        if mname and mname.split()[0] == verb_lemma:
+            mid = e["target"]
+            first = e
+            break
+    if mid is None:
+        return None
+    second = None
+    for e in g.edges(mid, None, "out"):
+        if e["target"] == dst:
+            second = e
+            break
+    if second is None:
+        return None
+    quotes = [q for q in (first.get("quote"), second.get("quote")) if q]
+    form = (verb_word or verb_lemma).lower()
+    # объект цепочки — как в вопросе; если в вопрос пришёл инфинитив,
+    # всё равно смотрим винительный для перехода действия на объект
+    obj_word = _accusative(obj_name, "CAUSES")
+    answer = "потому что %s %s %s" % (subj_name, form, obj_word)
+    return {"found": True, "answer": answer,
+            "chain": {"subject": subj_name, "action": verb_lemma,
+                      "rel": rel, "target": obj_name,
+                      "via": [first["rel"], second["rel"]]},
+            "quotes": quotes}
 
 
 def _is_link_question(question: str, g: Graph) -> bool:

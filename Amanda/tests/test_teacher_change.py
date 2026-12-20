@@ -281,3 +281,56 @@ def test_why_link_accusative_object_and_causes_verb():
     }
     r = think_why("Почему утверждение требует проверки?", base)
     assert r["found"] and r["answer"].endswith("проверку")
+
+
+def test_why_link_depends_on_genitive_with_preposition():
+    """«устойчивость зависит от способности» — «от» + родительный падеж."""
+    from lang.ru.think_why import think_why
+    base = {
+        "entities": {"устойчивость": {"id": 1}, "способность": {"id": 2}},
+        "synapses": [{"source": 1, "target": 2, "rel": "DEPENDS_ON",
+                      "quote": "устойчивость зависит от способности"}],
+    }
+    r = think_why("Почему устойчивость зависит от способности?", base)
+    assert r.get("found")
+    assert "зависит от способности" in r["answer"]
+
+
+def test_why_link_chain_of_two_edges():
+    """«Почему близость провоцирует симптом?» — цепочка из двух рёбер."""
+    from lang.ru.think_why import think_why
+    base = {
+        "entities": {"близость": {"id": 1}, "провоцировать": {"id": 2},
+                     "симптом": {"id": 3}},
+        "synapses": [
+            {"source": 1, "target": 2, "rel": "REL_CAN_DO",
+             "quote": "близость может провоцировать"},
+            {"source": 2, "target": 3, "rel": "OBJECT_OF",
+             "quote": "провоцирует симптом"},
+        ],
+    }
+    r = think_why("Почему близость провоцирует симптом?", base)
+    assert r.get("found"), r
+    assert "провоцирует" in r["answer"]
+    assert r["chain"]["via"] == ["REL_CAN_DO", "OBJECT_OF"]
+
+
+def test_why_link_chain_does_not_invent():
+    """Цепочки нет — ответа нет (не выдумываем причину)."""
+    from lang.ru.think_why import think_why
+    base = {
+        "entities": {"близость": {"id": 1}, "провоцировать": {"id": 2},
+                     "симптом": {"id": 3}},
+        "synapses": [
+            {"source": 1, "target": 2, "rel": "REL_CAN_DO"},
+        ],
+    }
+    r = think_why("Почему близость провоцирует симптом?", base)
+    assert not r.get("found")
+
+
+def test_determine_is_causes_frame():
+    """«баланс определяет кинетику» — CAUSES по рамке глагола."""
+    from lang.ru import frames
+    assert frames.is_link_verb("определять")
+    assert frames.link_type("определять") == "CAUSES"
