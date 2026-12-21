@@ -43,7 +43,7 @@ Wikidata. Веб-поиск (Bing/DDG) не работает — не нужен
 Место таких слов — `lang/ru/` или данные (`data/*.json`).
 
 ## НАД ЧЕМ РАБОТАЕМ: состояние (21.12.2026)
-Всё сделано и в `main` (история — `TASK_LOG.md` §§1–27):
+Всё сделано и в `main` (история — `TASK_LOG.md` §§1–28):
 - **учитель** (`teachers/train_text.py`, `amanda_writer.py`) — понятия,
   связи, ящики доверия/ключ-действия, рамки трёх слоёв (текст → RWN → Вики);
 - **понималка/думалка**: `lang/ru/understand.py` (знак/модальность события,
@@ -59,7 +59,10 @@ Wikidata. Веб-поиск (Bing/DDG) не работает — не нужен
   `base["questions"]`, `answer_question`), `engine/web_check.py`,
   `tools/gramota_check.py` (`object_words`, кэш по (слово, режим),
   prefetch), `tools/sleep_questions.py`, `tools/batch_sleep.py` (корпус ->
-  общий черновик с `document_id`, слияние, сон);
+  общий черновик с `document_id`, слияние, сон); `engine/source_chain.py`
+  (механика «один → другой → сверка третьим»), `tools/source_probe.py`
+  (упорядоченные адаптеры источников), `tools/kartaslov_check.py`
+  (kartaslov.ru: цитаты/ассоциации, БЕЗ знака, кэш, пауза 2 с);
 - **реестр отношений** `engine/relations.py` синхронен `engine/ir.py::REL`
   (включая `OBJECT_OF`/`MENTIONS`/`DOMAIN`/`SYNONYM` и опкоды эмоций);
 - **номинализации** — 129 глаголов в `data/lang_tables.json`, чтение через
@@ -117,6 +120,33 @@ CAUSES) — различать «увеличить» и «вызвать».
   эмоций в `engine/relations.py`, пример «кошка» в `lang/ru/gui_text.py`,
   3 числовых ID).
 
+## §28 (закрыт 21.12.2026): источники вместе
+- `engine/source_chain.py::run_chain`: упорядоченный опрос; `unknown` →
+  следующий, `quote` слабый (ищем знак/факт), `conflict` НЕ замалчивается
+  и блокирует `confirmed` даже при других `yes`, `self_source` не
+  спрашивается, `corroborate=True` сверяет сильный ответ со следующим
+  сильным; `verified_by` — только сильный голос. Возвращает `status`,
+  `confirmed`, `found`, `kind/source/quote`, `verified_by`, `conflict/
+  conflicts`, `votes`, `tried`.
+- `tools/kartaslov_check.py`: кэш, пауза 2 с (Crawl-delay), `AMANDA_OFFLINE`;
+  `parse_word_page` (`v2-dict-entry`, `v3-cross-block`), `parse_sentences_page`
+  (`v2-sentence-box`), `pair_evidence`/`check_edge`; всегда `kind="quote"`,
+  `sign=None` (портал знак не называет). `teachers/train_sources.py::
+  kartaslov_votes` и `relation(..., online=False)`.
+- `engine/sleep.py`: `kartaslov` — только цитата в `checks`/
+  `kartaslov_quote` (доверие НЕ растит); `conflict` от Грамоты/веба
+  блокирует перенос и уходит человеку (`source_conflicts`); ребро
+  encyclopedia не подтверждает Википедия (`self_source`).
+- `tools/source_probe.py`: CLI цепочки источников (`--pair`, `--rel`,
+  `--online`, `--corroborate`); локально `wiki/rwn/wikt`, онлайн
+  `gramota/kartaslov/web/wd_entity/oa_mention`.
+- Итог проверок §28: **243 passed, 1 skipped**; `check_imports.py` OK;
+  `audit_hardcode.py` — 7; `audit_structure.py` — R1..R6=0.
+- Итог сравнения источников и прогон Task2 — в `TASK_LOG.md` §28. Учитель
+  Task2 (до «Контрольный вопрос»): 66 сущностей / 4 синапса, понималка 15
+  событий; тавтология на «Почему курение вызывает зависимость?» и шумные
+  синонимы RuWordNet остаются открытыми.
+
 ## ЖЕЛЕЗНЫЕ ПРАВИЛА (выше любой задачи)
 1. **Никакого хардкода.** Слова/пороги предметной области — в данных,
    конфигах или `lang/ru/*` (см. разрешение выше). **Учителя — нельзя.**
@@ -172,10 +202,12 @@ OpenAlex (15 с; 60 с при 468/429) — про внешние службы, �
   `genre.py`; `lang_tables.py` (данные `data/lang_tables.json`).
 - `engine/store.py` — SQLite; `box_handler.py` — ящики; `router.py` — `apply`;
   `trust.py` — доверие/порог/карантин; `sleep.py` — сон и вопросы;
-  `web_check.py` — интернет-свидетельства; `relations.py` — реестр отношений;
+  `web_check.py` — интернет-свидетельства; `source_chain.py` — цепочка
+  источников; `relations.py` — реестр отношений;
   `paths.py` (данные `data/paths.json`).
 - `tools/teach_story.py` — прогон учителя по тексту (`--wiki ""`!),
-  `tools/gramota_check.py`, `tools/sleep_questions.py`,
+  `tools/gramota_check.py`, `tools/kartaslov_check.py`,
+  `tools/source_probe.py`, `tools/sleep_questions.py`,
   `tools/audit_structure.py`, `tools/audit_hardcode.py`,
   `tools/check_imports.py`.
 - `data/lipid_base.json` — единая база; `data/sleep_config.json` —

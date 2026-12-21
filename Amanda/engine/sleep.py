@@ -213,13 +213,19 @@ def run(base: Dict, *, use_wiki: bool = True,
     stats = {"checked": 0, "confirmed": 0, "promoted": 0, "left": 0,
              "web_checked": 0, "web_confirmed": 0, "object_confirmed": 0,
              "wd_entity_confirmed": 0, "oa_mention_confirmed": 0,
+             "kartaslov_found": 0, "source_conflicts": 0,
              "gramota_prefetched": 0, "asked": 0}
     web = None
+    kart = None
     if online:
         try:
             from engine import web_check as web  # noqa: WPS433
         except Exception:
             web = None
+        try:
+            from tools import kartaslov_check as kart  # noqa: WPS433
+        except Exception:
+            kart = None
 
     in_graph = {(int(s.get("source")), int(s.get("target")),
                  str(s.get("rel")).upper())
@@ -262,9 +268,15 @@ def run(base: Dict, *, use_wiki: bool = True,
         conf = float(item.get("confidence", 0.0))
         checks = list(item.get("checks") or [])
         confirmed = False
+        conflict = False
 
-        # Википедия — независимое свидетельство, годится для любого ребра.
-        if use_wiki and src and tgt and _wiki_confirms(src, tgt):
+        # Википедия — независимое свидетельство, годится для любого ребра,
+        # КРОМЕ ребра, порождённого самой Википедией (self_source): внешний
+        # источник не подтверждает сам себя.
+        if (use_wiki and src and tgt
+                and (item.get("source_type") or "").strip().lower()
+                != "encyclopedia"
+                and _wiki_confirms(src, tgt)):
             confirmed = True
             if "wiki" not in checks:
                 checks.append("wiki")
@@ -323,6 +335,13 @@ def run(base: Dict, *, use_wiki: bool = True,
                     checks.append("web")
                 if "gramota" not in checks:
                     checks.append("gramota")
+            elif got and got.get("why") == "conflict":
+                # Словарь говорит знак НАОБОРОТ: это противоречие, а не
+                # молчание. Не скрываем и не даём слабым источникам его
+                # перекрыть; ниже спросим третьего (web) для сверки.
+                conflict = True
+                if "conflict" not in checks:
+                    checks.append("conflict")
 
         # ГРАМОТА, ОБЪЕКТ: БТС называет объект в определении глагола
         # («создавать текст») -> свидетельство `object` (факт, не знак).
@@ -350,6 +369,12 @@ def run(base: Dict, *, use_wiki: bool = True,
             if got.get("sign") and got.get("ok"):
                 web_kind = "sign"
                 item["web_sign"] = got["sign"]
+            elif got.get("why") == "conflict":
+                # Второй источник (OpenAlex/словарь) противоречит — сверка
+                # зафиксирована, подтверждать нельзя.
+                conflict = True
+                if "conflict" not in checks:
+                    checks.append("conflict")
             elif got.get("quote"):
                 web_kind = "quote"
                 item["web_quote"] = got["quote"]
@@ -387,7 +412,31 @@ def run(base: Dict, *, use_wiki: bool = True,
             except Exception:  # noqa: BLE001
                 pass
 
+        # kartaslov.ru — ТРЕТЬЯ СВЕРКА цитатой (толкования, примеры,
+        # ассоциации). Он не называет знак (`kind="quote"`), поэтому
+        # доверие НЕ поднимает: только «фраза есть» и право спросить
+        # человека. Он независим от Википедии, поэтому годится и для
+        # перепроверки уже найденной цитаты (web_phrase), и как fallback,
+        # когда локальные/веб-источники промолчали.
+        if (not confirmed and not conflict and kart is not None
+                and src and tgt):
+            try:
+                got = kart.check_edge(src, tgt, rel,
+                                      source_type=item.get("source_type"))
+            except Exception:  # noqa: BLE001 - внешнее вспомогательно
+                got = None
+            if got and got.get("ok") and got.get("kind") == "quote":
+                stats["kartaslov_found"] += 1
+                item["kartaslov_quote"] = got.get("quote")
+                if "kartaslov" not in checks:
+                    checks.append("kartaslov")
+
         item["checks"] = checks
+        # Любое явное противоречие сильнее положительного голоса: связь
+        # не подтверждаем (ложная связь хуже пропущенной).
+        if conflict:
+            confirmed = False
+            stats["source_conflicts"] += 1
         if confirmed:
             stats["confirmed"] += 1
             # каждое свидетельство поднимает на шаг; повторы считаются по
@@ -439,10 +488,12 @@ def run(base: Dict, *, use_wiki: bool = True,
         known = {(int(x.get("source", 0)), int(x.get("target", 0)),
                   str(x.get("rel") or "").upper()) for x in queue}
         for item in keep:
-            if "web" in (item.get("checks") or []) or \
-                    any(c in (item.get("checks") or [])
-                            for c in ("wiki", "rwn", "repeat", "object",
-                                      "wd_entity", "oa_mention")):
+            checks = item.get("checks") or []
+            if "conflict" not in checks and (
+                    "web" in checks
+                    or any(c in checks
+                           for c in ("wiki", "rwn", "repeat", "object",
+                                     "wd_entity", "oa_mention"))):
                 continue
             key = (int(item["source"]), int(item["target"]),
                    str(item.get("rel") or "").upper())

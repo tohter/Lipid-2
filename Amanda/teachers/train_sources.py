@@ -150,6 +150,28 @@ def wiki_votes(a: str, b: str, limit: int = 5) -> List[Dict]:
     return votes
 
 
+# ── kartaslov.ru (только online; цитаты, не знак) ───────────────────────
+
+def kartaslov_votes(a: str, b: str) -> List[Dict]:
+    """Свидетельство kartaslov.ru: толкование/пример/ассоциация пары.
+
+    Любое попадание — `MENTIONS` с цитатой (`kind="quote"`): портал не
+    называет знак/направление, поэтому это слабый голос, а не `IS_A`.
+    В офлайне/без сети — пусто (сам инструмент уважает AMANDA_OFFLINE).
+    """
+    try:
+        from tools import kartaslov_check
+        got = kartaslov_check.pair_evidence(a, b)
+    except Exception:
+        return []
+    if not got or not got.get("ok"):
+        return []
+    return [{"rel": "MENTIONS", "source": "kartaslov",
+             "quote": got.get("quote") or "",
+             "kind": got.get("kind") or "quote",
+             "hits": got.get("hits", 0)}]
+
+
 def _snippet(text: str, token: str, width: int = 80) -> str:
     i = text.find(token)
     if i < 0:
@@ -159,16 +181,21 @@ def _snippet(text: str, token: str, width: int = 80) -> str:
 
 # ── Голосование ────────────────────────────────────────────────────────
 
-def relation(a: str, b: str, semantic: Optional[str] = None) -> Dict:
+def relation(a: str, b: str, semantic: Optional[str] = None,
+             online: bool = False) -> Dict:
     """Спросить все источники про связь `a -> b` и сосчитать голоса.
 
     `semantic` — вид связи, про который спрашиваем («IS_A», «RELATED»...):
     тогда голоса фильтруются по его имени и сверяются только с ним.
+    `online` — добавить внешний kartaslov.ru (цитаты/ассоциации, не знак);
+    по умолчанию выключен, как и вся сеть.
     """
     votes: List[Dict] = []
     votes += rwn_votes(a, b)
     votes += wikt_votes(a, b)
     votes += wiki_votes(a, b)
+    if online:
+        votes += kartaslov_votes(a, b)
     if semantic:
         votes = [v for v in votes if v["rel"] == semantic]
 
@@ -202,8 +229,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="голоса источников о связи")
     ap.add_argument("a")
     ap.add_argument("b")
+    ap.add_argument("--semantic", default=None)
+    ap.add_argument("--online", action="store_true")
     args = ap.parse_args(argv)
-    out = relation(args.a, args.b)
+    out = relation(args.a, args.b, args.semantic, online=args.online)
     import json
     print(json.dumps(out, ensure_ascii=False, indent=2))
     return 0
