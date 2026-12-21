@@ -87,6 +87,19 @@ class Graph:
                 return e["quote"]
         return ""
 
+    def card(self, name: str) -> Dict:
+        """Карточка понятия по имени (поля данных: trend, description…)."""
+        card = self.entities.get(name)
+        return card if isinstance(card, dict) else {}
+
+    def trend(self, name: str):
+        """Знак изменения понятия из карточки (+1 растёт / -1 падает / None)."""
+        value = self.card(name).get("trend")
+        try:
+            return int(value) if value is not None else None
+        except (TypeError, ValueError):
+            return None
+
 
 def _tokens(sentence: str):
     """Слова с морфологией: (слово, лемма, ПОС, падеж, id-из-базы)."""
@@ -251,7 +264,11 @@ def _why_change(question: str, g: Graph) -> Optional[Dict]:
             if all(parts[j] == words[i + j]["lemma"]
                    for j in range(len(parts))):
                 nomn = 1 if words[i]["case"] == "nomn" else 0
-                rank = (nomn, len(parts))
+                # trend из карточки понятия: при равных кандидатах (та же
+                # длина имени, тот же падеж) выбираем понятие, чей ЗАПИСАННЫЙ
+                # знак изменения совпадает с вопросом.
+                trend_match = 1 if g.trend(name) == sign else 0
+                rank = (nomn, len(parts), trend_match)
                 if cand is None or rank > cand_rank:
                     # поверхность величины — ТОЛЬКО её слова из вопроса
                     surf = " ".join(w["word"]

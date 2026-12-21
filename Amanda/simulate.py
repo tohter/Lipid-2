@@ -492,6 +492,58 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
         mentions = clause.get("entities", []) or []
         if mentions:
             break
+
+    # (0.2) ВОПРОСЫ О ТРЕНДЕ ПОНЯТИЯ — по полю `trend` (+1/-1) в карточке.
+    # Это второй потребитель trend после думалки: «что растёт?»,
+    # «что падает?», «X растёт?», «что происходит с X?».
+    from lang.ru.frames import change_sign  # noqa: F401 (язык знаков)
+    qsign, qverb = _question_change(qtext)
+    asking_reason = ("почему" in low or "зачем" in low)
+    cards = []
+    for lem, meta in (ctx.base.get("entities") or {}).items():
+        if not (isinstance(meta, dict) and meta.get("id")):
+            continue
+        if meta.get("trend") is None:
+            continue
+        try:
+            tr = int(meta.get("trend"))
+        except (TypeError, ValueError):
+            continue
+        if tr in (-1, 1):
+            cards.append((lem, int(meta["id"]), tr))
+    if not asking_reason:
+        if qsign and mentions:
+            # «X растёт?» — сверяем знак с карточкой упомянутого понятия
+            for m in mentions:
+                mid = int(m["id"])
+                for lem, eid, tr in cards:
+                    if eid == mid:
+                        return {"type": "trend_check",
+                                "who": ctx.label(eid) or lem,
+                                "verb": qverb, "sign": qsign,
+                                "yes": tr == qsign}
+            return None
+        if qsign and not mentions:
+            names = sorted(lem for lem, _e, tr in cards if tr == qsign)
+            if names:
+                return {"type": "encyclopedic", "sub": "trend",
+                        "who": "", "what": "", "verb": qverb,
+                        "sign": qsign, "list": names}
+            return None
+        if (low.startswith("что происходит")
+                or low.startswith("что произошло")
+                or low.startswith("что случилось")):
+            # «что происходит с X?» — знак изменения из карточки X
+            for m in mentions:
+                mid = int(m["id"])
+                for lem, eid, tr in cards:
+                    if eid == mid:
+                        return {"type": "trend",
+                                "who": ctx.label(eid) or lem,
+                                "verb": "расти" if tr > 0 else "падать",
+                                "sign": tr}
+            return None
+
     if not mentions:
         return None
     first_id = int(mentions[0]["id"])
@@ -762,7 +814,8 @@ def _question_entity_ids(qtext: str, ctx: BaseContext) -> set:
     return ids
 
 
-def _change_event_answer(qtext: str, events: list, ctx: BaseContext):
+def _change_event_answer(qtext: str, events: list, ctx: BaseContext,
+                         base: Optional[dict] = None):
     """Ответ «почему X растёт/падает?» из СОБЫТИЙ рассказа со знаком.
 
     Понималка кладёт в событие знак (sign) и модальность (modality).
@@ -775,13 +828,31 @@ def _change_event_answer(qtext: str, events: list, ctx: BaseContext):
        * (None, False) — в истории об этом изменении ничего нет.
     """
     qsign, qverb = _question_change(qtext)
-    if not qsign or not events:
+    if not qsign:
         return None, False
     qids = _question_entity_ids(qtext, ctx)
     if not qids:
         return None, False
     from lang.ru.frames import change_sign
+    # TREND В КАРТОЧКЕ ПОНЯТИЯ — тоже факт изменения: если в базе
+    # записано «X падает» (trend -1), то «почему падает X?» — вопрос о
+    # существующем изменении (no_reason при отсутствии причины), а не no_event.
     seen = False
+    entities = ((base or {}).get("entities")
+                or ctx.base.get("entities") or {})
+    for _lem, meta in entities.items():
+        if not (isinstance(meta, dict) and meta.get("id")):
+            continue
+        if int(meta["id"]) not in qids or meta.get("trend") is None:
+            continue
+        try:
+            if int(meta["trend"]) == qsign:
+                seen = True
+                break
+        except (TypeError, ValueError):
+            continue
+    if not events:
+        return None, seen
     for ev in events:
         ev_sign = int(ev.get("sign") or 0)
         action_id = int(ev.get("action") or 0)
@@ -844,7 +915,8 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
         why = _think_why_answer(qtext, base)
         if why:
             return "explained", why
-    change_struct, change_seen = _change_event_answer(qtext, events, ctx)
+    change_struct, change_seen = _change_event_answer(qtext, events, ctx,
+                                                      base)
     if change_struct:
         return "explained", change_struct
     # Этап 4: определение / способность — раньше сюжетного пути, но только

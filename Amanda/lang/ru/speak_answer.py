@@ -99,6 +99,11 @@ def _verb_past(lemma: str, gender) -> str:
     return _infl(lemma, grams)
 
 
+def _verb_present(lemma: str, plural: bool = False) -> str:
+    """Глагол настоящего времени 3-го лица (единственное/множественное)."""
+    return _infl(lemma, ["pres", "3per", "plur" if plural else "sing"])
+
+
 def _noun_acc(lemma: str) -> str:
     """Существительное в винительном падеже."""
     return _infl(lemma, ["acc", "sg"])
@@ -444,6 +449,13 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
                 gen = [_obj_word(i, "gent") or i for i in items if i]
                 return f"{who_sel} зависит от {", ".join(gen)}."
             return f"{who_sel}: данных о зависимостях нет."
+        # (д) «что растёт/падает?» — понятия с этим знаком в карточке trend
+        if sub == "trend":
+            if items:
+                v = _verb_present(struct.get("verb") or "изменяться")
+                names = [_pick_name(i, entities) for i in items if i]
+                return f"по карточкам {v}: {", ".join(names)}."
+            return "Данных об изменении понятий нет."
         return f"{who_sel}."
 
     # ── ИЗМЕНЕНИЕ ИЗ СОБЫТИЙ РАССКАЗА: «X падает, потому что A снижает X» ──
@@ -466,6 +478,18 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
         prefix = "" if mod == "must" else "возможно, "
         text = f"{head}, потому что {prefix}{cause}."
         return text[0].upper() + text[1:]
+
+    # ── ТРЕНД ПОНЯТИЯ из карточки: «что происходит с X?» ──
+    if struct.get("type") == "trend":
+        v = _verb_present(struct.get("verb") or "изменяться")
+        return f"{who_sel} {v}."
+
+    # ── ПРОВЕРКА ТРЕНДА: «X растёт?» → да/нет по карточке ──
+    if struct.get("type") == "trend_check":
+        v = _verb_present(struct.get("verb") or "изменяться")
+        if struct.get("yes"):
+            return f"да, {who_sel} {v}."
+        return f"нет, {who_sel} не {v}."
 
     # ── общий случай: who verb what ──
     ate = _verb_past(verb, g)
