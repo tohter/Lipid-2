@@ -141,6 +141,7 @@ class AmandaWriter:
 
         self._draft_id = os.path.abspath(draft_path)
         self.draft = self.store.load_draft(self._draft_id)
+        legacy = None
         if not self.draft.get("entities") and not self.draft.get("synapses"):
             # Старый черновик JSON читаем как канал импорта: переносим в
             # staging, чтобы дальше работать только через Store.
@@ -153,6 +154,14 @@ class AmandaWriter:
                     "quarantine": list(legacy.get("quarantine") or []),
                 }
                 self.store.save_draft(self._draft_id, self.draft)
+        # КАРАНТИН черновика живёт в JSON-экспорте (staging-таблицы Store
+        # хранят только сущности и связи). Без этого merge_learned терял
+        # сомнительные связи, накопленные батчем. Читаем, если в Store его нет.
+        if not self.draft.get("quarantine"):
+            if legacy is None:
+                legacy = _load_json(draft_path)
+            if isinstance(legacy, dict) and legacy.get("quarantine"):
+                self.draft["quarantine"] = list(legacy.get("quarantine") or [])
         if "entities" not in self.draft:
             self.draft["entities"] = {}
         if "synapses" not in self.draft:
@@ -376,7 +385,9 @@ class AmandaWriter:
                             "source", "target", "rel", "quote",
                             "source_type", "condition", "confidence",
                             "origin") if syn.get(k) is not None},
-                         "evidence": 1, "checks": []})
+                         "evidence": 1, "checks": [],
+                         "sentence_hash": _sentence_hash(quote or ""),
+                         "document": getattr(self, "cur_document", "") or ""})
                     return
                 # рамка с цитатой, но источник недоверенный (проза):
                 # знание идёт в граф как «возможно» (may), пока сон не

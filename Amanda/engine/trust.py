@@ -126,25 +126,93 @@ def ensure_quarantine(base: Dict) -> list:
     return q
 
 
+def witness_key(edge: Dict) -> str:
+    """Ключ независимого свидетельства для ребра карантина.
+
+    Одно и то же предложение (хэш/нормализованный текст) в другом документе —
+    копия, а не второе свидетельство. Если предложения нет — берём
+    документ. Пустой ключ значит «независимость неизвестна» (старый формат).
+    """
+    import hashlib
+    import re
+    sh = str(edge.get("sentence_hash") or "").strip()
+    if sh:
+        return "h:" + sh
+    text = (edge.get("sentence") or edge.get("quote") or "").strip()
+    if text:
+        norm = re.sub(r"\s+", " ", text.lower().replace("ё", "е")).strip()
+        return "t:" + hashlib.sha1(norm.encode("utf-8")).hexdigest()
+    doc = str(edge.get("document") or "").strip().lower()
+    if doc:
+        return "d:" + doc
+    return ""
+
+
+def _item_witnesses(item: Dict) -> list:
+    """Список ключей независимых свидетельств записи карантина."""
+    ws = item.get("witnesses")
+    if isinstance(ws, list):
+        return ws
+    return []
+
+
 def quarantine_add(base: Dict, edge: Dict) -> bool:
     """Положить сомнительную связь в карантин. Возвращает True, если новая.
 
-    Одно ребро — одна запись: повторное свидетельство поднимает `evidence`
-    и пересчитывает доверие (но не более 1.0).
+    Одно ребро — одна запись: повтор в НЕЗАВИСИМОМ свидетельстве (другое
+    предложение/документ) поднимает `evidence` и пересчитывает доверие (не
+    выше 1.0). Копия того же предложения свидетельством не считается.
     """
     q = ensure_quarantine(base)
     key = edge_key(edge["source"], edge["target"], edge["rel"])
+    wkey = witness_key(edge)
+    incoming = list(edge.get("witnesses") or []) \
+        if isinstance(edge.get("witnesses"), list) else []
+    if not incoming and wkey:
+        incoming = [wkey]
     for item in q:
         if edge_key(item["source"], item["target"], item["rel"]) == key:
-            item["evidence"] = int(item.get("evidence", 1)) + 1
+            # старые записи без списка свидетелей: первый известный ключ
+            # самого item'а становится его первым свидетелем
+            if not isinstance(item.get("witnesses"), list):
+                old_key = witness_key(item)
+                item["witnesses"] = [old_key] if old_key else []
+            witnesses = item["witnesses"]
+            new_keys = [k for k in incoming if k not in witnesses]
+            if not incoming:
+                # независимость не доказана — evidence не растёт
+                if edge.get("quote") and not item.get("quote"):
+                    item["quote"] = edge["quote"]
+                return False
+            if not new_keys:
+                if edge.get("quote") and not item.get("quote"):
+                    item["quote"] = edge["quote"]
+                return False
+            if not witnesses:
+                # первое известное свидетельство: фиксируем ключи, но
+                # повторность не выдумываем (это всё то же наблюдение)
+                witnesses.extend(new_keys)
+                if edge.get("quote") and not item.get("quote"):
+                    item["quote"] = edge["quote"]
+                return False
+            witnesses.extend(new_keys)
+            item["evidence"] = (int(item.get("evidence", 1))
+                                + len(new_keys))
             old = float(item.get("confidence", 0.0))
-            item["confidence"] = round(min(1.0, max(old, float(
-                edge.get("confidence", 0.0))) + 0.1), 4)
+            item["confidence"] = round(min(
+                1.0, max(old, float(edge.get("confidence", 0.0)))
+                + 0.1 * len(new_keys)), 4)
             if edge.get("quote") and not item.get("quote"):
                 item["quote"] = edge["quote"]
-            item.setdefault("checks", []).append("repeat")
+            checks = item.setdefault("checks", [])
+            if "repeat" not in checks:
+                checks.append("repeat")
             return False
-    q.append(dict(edge))
+    new_item = dict(edge)
+    new_item.setdefault("evidence", 1)
+    if incoming:
+        new_item["witnesses"] = incoming
+    q.append(new_item)
     return True
 
 
