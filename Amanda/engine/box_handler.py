@@ -71,7 +71,10 @@ class BoxHandler:
                 break
         trace.append({"question_focus": focus, "question_target": target,
                       "question_action": action})
-        return {"flags": sorted(flags), "trace": trace,
+        mode = "social" if "relations" in flags else "encyclopedia"
+        if mode == "encyclopedia":
+            flags.add("encyclopedia")
+        return {"flags": sorted(flags), "mode": mode, "trace": trace,
                 "focus_id": focus, "target_id": target,
                 "question_action": action}
 
@@ -161,11 +164,31 @@ class BoxHandler:
             return False, 0, checks
         return True, partner, checks
 
+    @staticmethod
+    def _is_social_box(box: dict) -> bool:
+        """Социальный ли ящик: доверие/отношения, эмоции, знание-ожидание."""
+        if not isinstance(box, dict):
+            return False
+        if box.get("kind") in ("emotion", "knowledge"):
+            return True
+        return "relations" in (box.get("activation_flags") or [])
+
     def analyze_story(self, question_result: Dict,
                       events: Iterable[dict]) -> Dict:
         result = dict(question_result)
         self._born_emotion = []
         flags = set(result.get("flags", []))
+        # §30: социальный симулятор — только в social-режиме. Без поля
+        # `mode` (старые вызовы/тесты) сохраняем прежнее поведение.
+        mode = result.get("mode")
+        if mode is None:
+            social = True
+        elif mode == "social":
+            social = True
+            flags.add("relations")
+        else:
+            social = False
+            flags.discard("relations")
         states = {}
         state_changes = []
         box_history = []   # состояния ящиков по шагам (для is_increased)
@@ -176,6 +199,8 @@ class BoxHandler:
         # Флаг выбирает ящики по декларации в базе; графовые триггеры могут
         # активировать остальные ящики во время чтения событий.
         for box_id, box in self.boxes.items():
+            if not social and self._is_social_box(box):
+                continue
             if flags.intersection(box.get("activation_flags", [])):
                 active_boxes.add(box_id)
 
@@ -185,6 +210,8 @@ class BoxHandler:
             if about:
                 for rel, box_id, _layer, _weight in self.graph.outgoing(about) or []:
                     if rel == "ACTIVATES" and box_id in self.boxes:
+                        if not social and self._is_social_box(self.boxes[box_id]):
+                            continue
                         active_boxes.add(box_id)
                         triggered.add(box_id)
             trace.append({"event": index, "about": about,
@@ -247,222 +274,229 @@ class BoxHandler:
         # применяется ко всем событиям перебором, как и прочие ящики. Движок НЕ
         # знает слова «доверие»: синапс is_increased ссылается на box_id ящика,
         # а рост проверяется по журналу состояний между шагами.
-        participants = {int(v) for ev in events for v in
-                        (ev.get("subject"), ev.get("recipient"),
-                         ev.get("obj")) if v}
-        emotions = {eid: {"entity": eid, "good": 0, "bad": 0}
-                    for eid in sorted(self.animated_ids & participants)}
-        journal = []
-        # Единый числовой след всех изменений: и непосредственных, и выведенных
-        # позже из знаний. Он нужен для поиска причины по before/after, а не по
-        # имени события или ящика.
-        # переменные эмоций читаются из карточки (good/bad в данных); формат
-        # вывода не меняется. Определяем заранее — его использует и блок знаний.
-        emo_vars = (self.emotion_box.get("variables", ["good", "bad"])
-                    if self.emotion_box else ["good", "bad"])
-        if self.emotion_box:
-            emo_synapses = self.emotion_box.get("synapses", [])
-            emo_max = int(self.emotion_box.get("maximum", 255))
-            for index, event in enumerate(events):
-                before = [{"entity": e["entity"],
-                            **{v: e[v] for v in emo_vars}}
-                           for e in emotions.values()]
-                mood_ids = {int(m) for m in event.get("mood", [])}
-                prev_boxes = box_history[index - 1] if index > 0 else {}
-                cur_boxes = box_history[index] if index < len(box_history) else {}
-                for rule in emo_synapses:
-                    match = rule.get("match", {})
-                    eff = rule.get("effect", {})
-                    variable = eff.get("variable")
-                    command = eff.get("command")
-                    weight = int(rule.get("weight", 0))
-                    targets = []
-                    if "is_increased" in match:
-                        # динамическая сущность выросла между шагами журнала:
-                        # синапс ссылается на box_id ящика (напр. доверие 9005),
-                        # рост проверяется по состоянию ящика на этом шаге vs прошлом.
-                        spec = match["is_increased"]
-                        box_id = int(spec.get("box_id", 0))
-                        on_role = spec.get("on", "recipient")
-                        tgt = int(event.get(on_role, 0))
-                        increased = False
-                        for key, cur in cur_boxes.items():
-                            if key[0] != box_id or tgt not in key[1]:
-                                continue
-                            box = self.boxes.get(box_id, {})
-                            prev = prev_boxes.get(key, int(box.get("initial", 0)))
-                            if cur > prev:
-                                increased = True
-                                break
-                        if increased:
-                            targets = [tgt] if tgt in self.animated_ids else []
-                    else:
-                        mw = match.get("mood_word")
-                        if mw and int(mw) not in mood_ids:
-                            continue
-                        # на кого действует: оба / субъект / партнёр
-                        if eff.get("entity") == "both":
-                            targets = [int(event.get("subject", 0)),
-                                       int(event.get("recipient", event.get("obj", 0)))]
-                        elif eff.get("entity") == "subject":
-                            targets = [int(event.get("subject", 0))]
-                        elif eff.get("entity") == "partner":
-                            p = int(event.get("recipient", event.get("obj", 0)))
-                            targets = [p] if p in self.animated_ids else []
-                    for tgt in targets:
-                        if tgt not in emotions or variable not in emo_vars:
-                            continue
-                        old = emotions[tgt][variable]
-                        if command == "incr":
-                            emotions[tgt][variable] = min(emo_max, old + weight)
-                        elif command == "decr":
-                            emotions[tgt][variable] = max(0, old - weight)
-                        elif command == "set":
-                            emotions[tgt][variable] = min(emo_max, weight)
-                for previous in before:
-                    eid = previous["entity"]
-                    for variable in emo_vars:
-                        old = int(previous.get(variable, 0))
-                        new = int(emotions[eid].get(variable, 0))
-                        if old != new:
-                            state_changes.append({
-                                "kind": "variable", "origin": "event",
-                                "entity": eid, "variable": variable,
-                                "event_index": index,
-                                "before": old, "after": new,
-                            })
-                journal.append({
-                    "event_index": index,
-                    "before": list(before),
-                    "after": [{"entity": e["entity"],
+        if social:
+            participants = {int(v) for ev in events for v in
+                            (ev.get("subject"), ev.get("recipient"),
+                             ev.get("obj")) if v}
+            emotions = {eid: {"entity": eid, "good": 0, "bad": 0}
+                        for eid in sorted(self.animated_ids & participants)}
+            journal = []
+            # Единый числовой след всех изменений: и непосредственных, и выведенных
+            # позже из знаний. Он нужен для поиска причины по before/after, а не по
+            # имени события или ящика.
+            # переменные эмоций читаются из карточки (good/bad в данных); формат
+            # вывода не меняется. Определяем заранее — его использует и блок знаний.
+            emo_vars = (self.emotion_box.get("variables", ["good", "bad"])
+                        if self.emotion_box else ["good", "bad"])
+            if self.emotion_box:
+                emo_synapses = self.emotion_box.get("synapses", [])
+                emo_max = int(self.emotion_box.get("maximum", 255))
+                for index, event in enumerate(events):
+                    before = [{"entity": e["entity"],
                                 **{v: e[v] for v in emo_vars}}
-                               for e in emotions.values()],
-                    "emotions": [{"entity": e["entity"],
-                                   **{v: e[v] for v in emo_vars}}
-                                  for e in emotions.values()],
-                })
+                               for e in emotions.values()]
+                    mood_ids = {int(m) for m in event.get("mood", [])}
+                    prev_boxes = box_history[index - 1] if index > 0 else {}
+                    cur_boxes = box_history[index] if index < len(box_history) else {}
+                    for rule in emo_synapses:
+                        match = rule.get("match", {})
+                        eff = rule.get("effect", {})
+                        variable = eff.get("variable")
+                        command = eff.get("command")
+                        weight = int(rule.get("weight", 0))
+                        targets = []
+                        if "is_increased" in match:
+                            # динамическая сущность выросла между шагами журнала:
+                            # синапс ссылается на box_id ящика (напр. доверие 9005),
+                            # рост проверяется по состоянию ящика на этом шаге vs прошлом.
+                            spec = match["is_increased"]
+                            box_id = int(spec.get("box_id", 0))
+                            on_role = spec.get("on", "recipient")
+                            tgt = int(event.get(on_role, 0))
+                            increased = False
+                            for key, cur in cur_boxes.items():
+                                if key[0] != box_id or tgt not in key[1]:
+                                    continue
+                                box = self.boxes.get(box_id, {})
+                                prev = prev_boxes.get(key, int(box.get("initial", 0)))
+                                if cur > prev:
+                                    increased = True
+                                    break
+                            if increased:
+                                targets = [tgt] if tgt in self.animated_ids else []
+                        else:
+                            mw = match.get("mood_word")
+                            if mw and int(mw) not in mood_ids:
+                                continue
+                            # на кого действует: оба / субъект / партнёр
+                            if eff.get("entity") == "both":
+                                targets = [int(event.get("subject", 0)),
+                                           int(event.get("recipient", event.get("obj", 0)))]
+                            elif eff.get("entity") == "subject":
+                                targets = [int(event.get("subject", 0))]
+                            elif eff.get("entity") == "partner":
+                                p = int(event.get("recipient", event.get("obj", 0)))
+                                targets = [p] if p in self.animated_ids else []
+                        for tgt in targets:
+                            if tgt not in emotions or variable not in emo_vars:
+                                continue
+                            old = emotions[tgt][variable]
+                            if command == "incr":
+                                emotions[tgt][variable] = min(emo_max, old + weight)
+                            elif command == "decr":
+                                emotions[tgt][variable] = max(0, old - weight)
+                            elif command == "set":
+                                emotions[tgt][variable] = min(emo_max, weight)
+                    for previous in before:
+                        eid = previous["entity"]
+                        for variable in emo_vars:
+                            old = int(previous.get(variable, 0))
+                            new = int(emotions[eid].get(variable, 0))
+                            if old != new:
+                                state_changes.append({
+                                    "kind": "variable", "origin": "event",
+                                    "entity": eid, "variable": variable,
+                                    "event_index": index,
+                                    "before": old, "after": new,
+                                })
+                    journal.append({
+                        "event_index": index,
+                        "before": list(before),
+                        "after": [{"entity": e["entity"],
+                                    **{v: e[v] for v in emo_vars}}
+                                   for e in emotions.values()],
+                        "emotions": [{"entity": e["entity"],
+                                       **{v: e[v] for v in emo_vars}}
+                                      for e in emotions.values()],
+                    })
 
-        # ── ЗНАНИЕ + ОЖИДАНИЕ (после журнала) ─────────────────────────────
-        # Стек знаний на каждой живой сущности + булево ожидание неразглашения.
-        # Строится ПОСЛЕ журнала из сработавших синапсов ящика доверия:
-        #   incr (поделилась/доверилась секретом) -> ожидание у владельца,
-        #       владелец знает, что партнёр знает секрет; партнёр знает секрет;
-        #   decr публично (разболтала) -> если владелец наблюдал (видел) ->
-        #       владелец знает о предательстве.
-        # Эмоция: знание о предательстве + нарушенное ожидание -> bad=230;
-        # знание о предательстве без ожидания -> bad=180. Веса — из базы.
-        knowledge = {eid: [] for eid in sorted(self.animated_ids & participants)}
-        expectations = {}          # (owner, about) -> True  (неразглашение)
-        knowledge_box = next(
-            (b for b in self.boxes.values()
-             if isinstance(b, dict) and b.get("kind") == "knowledge"), None)
-        if knowledge_box is not None:
-            # ВСЯ привязка к содержанию читается из карточки knowledge:
-            # какой ящик наблюдать (watches), имена ролей области (roles),
-            # семантика наблюдателя (observer_semantic), карта команда -> действия
-            # (on_command), значения эмоций (emotion). Движок не знает слов.
-            emo_cfg = knowledge_box.get("emotion", {})
-            bad_var = emo_cfg.get("variable", "bad")
-            bad_with = int(emo_cfg.get("bad_with_expectation", 0))
-            bad_without = int(emo_cfg.get("bad_no_expectation", 0))
-            kb_max = int(knowledge_box.get("maximum", 255))
-            watch_id = int(knowledge_box.get("watches", 0))
-            roles = knowledge_box.get("roles", {})
-            holder_f = roles.get("holder", "owner")
-            partner_f = roles.get("partner", "other")
-            about_f = roles.get("about", "about")
-            observer_sem = knowledge_box.get("observer_semantic", "")
-            on_command = knowledge_box.get("on_command", {})
-            watch_box = self.boxes.get(watch_id, {})
-            scope_fields = watch_box.get("scope_fields", [])
-            positions = {f: i for i, f in enumerate(scope_fields)}
-            hpos = positions.get(holder_f, 0)
-            ppos = positions.get(partner_f, 1)
-            apos = positions.get(about_f, 2)
-            # наблюдатели: субъект события-глагола с семантикой observer_semantic
-            observer_action_ids = {
-                int(meta["id"]) for meta in self.entities.values()
-                if isinstance(meta, dict)
-                and meta.get("semantic") == observer_sem}
-            observers = {int(ev.get("subject", 0)) for ev in events
-                         if int(ev.get("action", 0)) in observer_action_ids}
-            # концепты-нарушения: из decr-действий (это двигает эмоцию)
-            violation_ids = {
-                int(spec["content"]) for specs in on_command.values()
-                for spec in specs
-                if spec.get("kind") == "holder_detects_violation"
-                and spec.get("content") is not None}
-            if watch_id in self.boxes:
-                for ms in matched:
-                    if int(ms.get("box_id", 0)) != watch_id:
+            # ── ЗНАНИЕ + ОЖИДАНИЕ (после журнала) ─────────────────────────────
+            # Стек знаний на каждой живой сущности + булево ожидание неразглашения.
+            # Строится ПОСЛЕ журнала из сработавших синапсов ящика доверия:
+            #   incr (поделилась/доверилась секретом) -> ожидание у владельца,
+            #       владелец знает, что партнёр знает секрет; партнёр знает секрет;
+            #   decr публично (разболтала) -> если владелец наблюдал (видел) ->
+            #       владелец знает о предательстве.
+            # Эмоция: знание о предательстве + нарушенное ожидание -> bad=230;
+            # знание о предательстве без ожидания -> bad=180. Веса — из базы.
+            knowledge = {eid: [] for eid in sorted(self.animated_ids & participants)}
+            expectations = {}          # (owner, about) -> True  (неразглашение)
+            knowledge_box = next(
+                (b for b in self.boxes.values()
+                 if isinstance(b, dict) and b.get("kind") == "knowledge"), None)
+            if knowledge_box is not None:
+                # ВСЯ привязка к содержанию читается из карточки knowledge:
+                # какой ящик наблюдать (watches), имена ролей области (roles),
+                # семантика наблюдателя (observer_semantic), карта команда -> действия
+                # (on_command), значения эмоций (emotion). Движок не знает слов.
+                emo_cfg = knowledge_box.get("emotion", {})
+                bad_var = emo_cfg.get("variable", "bad")
+                bad_with = int(emo_cfg.get("bad_with_expectation", 0))
+                bad_without = int(emo_cfg.get("bad_no_expectation", 0))
+                kb_max = int(knowledge_box.get("maximum", 255))
+                watch_id = int(knowledge_box.get("watches", 0))
+                roles = knowledge_box.get("roles", {})
+                holder_f = roles.get("holder", "owner")
+                partner_f = roles.get("partner", "other")
+                about_f = roles.get("about", "about")
+                observer_sem = knowledge_box.get("observer_semantic", "")
+                on_command = knowledge_box.get("on_command", {})
+                watch_box = self.boxes.get(watch_id, {})
+                scope_fields = watch_box.get("scope_fields", [])
+                positions = {f: i for i, f in enumerate(scope_fields)}
+                hpos = positions.get(holder_f, 0)
+                ppos = positions.get(partner_f, 1)
+                apos = positions.get(about_f, 2)
+                # наблюдатели: субъект события-глагола с семантикой observer_semantic
+                observer_action_ids = {
+                    int(meta["id"]) for meta in self.entities.values()
+                    if isinstance(meta, dict)
+                    and meta.get("semantic") == observer_sem}
+                observers = {int(ev.get("subject", 0)) for ev in events
+                             if int(ev.get("action", 0)) in observer_action_ids}
+                # концепты-нарушения: из decr-действий (это двигает эмоцию)
+                violation_ids = {
+                    int(spec["content"]) for specs in on_command.values()
+                    for spec in specs
+                    if spec.get("kind") == "holder_detects_violation"
+                    and spec.get("content") is not None}
+                if watch_id in self.boxes:
+                    for ms in matched:
+                        if int(ms.get("box_id", 0)) != watch_id:
+                            continue
+                        sc = list(ms.get("scope", []))
+                        if len(sc) < 3:
+                            continue
+                        holder = int(sc[hpos])
+                        partner = int(sc[ppos])
+                        about = int(sc[apos])
+                        ei = int(ms.get("event_index", -1))
+                        cmd = ms.get("command")
+                        for spec in on_command.get(cmd, []):
+                            kind = spec.get("kind")
+                            if kind == "expect_holder":
+                                # ожидание у владельца + владелец знает, что партнёр
+                                # знает (концепт из данных)
+                                expectations[(holder, about)] = True
+                                concept = int(spec.get("concept", 0))
+                                if holder in knowledge:
+                                    knowledge[holder].append(
+                                        {"content": concept, "about": about,
+                                         "event_index": ei})
+                            elif kind == "partner_learns":
+                                # партнёр узнал сам предмет (значение about)
+                                if partner in knowledge:
+                                    knowledge[partner].append(
+                                        {"content": about, "about": 0,
+                                         "event_index": ei})
+                            elif kind == "holder_detects_violation" \
+                                    and holder in observers:
+                                # публичное разглашение, и владелец наблюдал
+                                concept = int(spec.get("content", 0))
+                                if holder in knowledge:
+                                    knowledge[holder].append(
+                                        {"content": concept, "about": about,
+                                         "event_index": ei})
+                # эмоция: знание о нарушении -> bad (с ожиданием или без)
+                for eid, stack in knowledge.items():
+                    violations = [k for k in stack
+                                  if k.get("content") in violation_ids]
+                    betrayed = [k["about"] for k in violations]
+                    if not betrayed:
                         continue
-                    sc = list(ms.get("scope", []))
-                    if len(sc) < 3:
-                        continue
-                    holder = int(sc[hpos])
-                    partner = int(sc[ppos])
-                    about = int(sc[apos])
-                    ei = int(ms.get("event_index", -1))
-                    cmd = ms.get("command")
-                    for spec in on_command.get(cmd, []):
-                        kind = spec.get("kind")
-                        if kind == "expect_holder":
-                            # ожидание у владельца + владелец знает, что партнёр
-                            # знает (концепт из данных)
-                            expectations[(holder, about)] = True
-                            concept = int(spec.get("concept", 0))
-                            if holder in knowledge:
-                                knowledge[holder].append(
-                                    {"content": concept, "about": about,
-                                     "event_index": ei})
-                        elif kind == "partner_learns":
-                            # партнёр узнал сам предмет (значение about)
-                            if partner in knowledge:
-                                knowledge[partner].append(
-                                    {"content": about, "about": 0,
-                                     "event_index": ei})
-                        elif kind == "holder_detects_violation" \
-                                and holder in observers:
-                            # публичное разглашение, и владелец наблюдал
-                            concept = int(spec.get("content", 0))
-                            if holder in knowledge:
-                                knowledge[holder].append(
-                                    {"content": concept, "about": about,
-                                     "event_index": ei})
-            # эмоция: знание о нарушении -> bad (с ожиданием или без)
-            for eid, stack in knowledge.items():
-                violations = [k for k in stack
-                              if k.get("content") in violation_ids]
-                betrayed = [k["about"] for k in violations]
-                if not betrayed:
-                    continue
-                has_exp = any((eid, a) in expectations for a in betrayed)
-                val = bad_with if has_exp else bad_without
-                if eid in emotions and bad_var in emo_vars:
-                    old = emotions[eid][bad_var]
-                    emotions[eid][bad_var] = min(kb_max, val)
-                    source = max(violations,
-                                 key=lambda k: int(k.get("event_index", -1)))
-                    ei = int(source.get("event_index", -1))
-                    if old != emotions[eid][bad_var]:
-                        state_changes.append({
-                            "kind": "variable", "origin": "knowledge",
-                            "entity": eid, "variable": bad_var,
-                            "event_index": ei, "before": old,
-                            "after": emotions[eid][bad_var],
-                            "box_id": watch_id,
-                            "concept_ids": [int(k["content"])
-                                            for k in violations
-                                            if int(k.get("event_index", -1)) == ei],
-                            "about": int(source.get("about", 0)),
-                        })
-                    # РОЖДЕНИЕ СУЩНОСТИ ЭМОЦИИ ИЗ ЦИФРЫ (данно-управляемо).
-                    # Порог — в шкале emotion-ящика (scales[<bad_var>]); по числу
-                    # bad ищем слово-ступень (последний порог <= значение) и
-                    # превращаем его в сущность. Её исходящие REL_AGGRESSION-рёбра
-                    # — возможные проявления (сожрать, наорать...): движок их не
-                    # знает словами, только кодами рёбер из графа.
-                    self._birth_emotion_entity(eid, val, bad_var, kb_max)
+                    has_exp = any((eid, a) in expectations for a in betrayed)
+                    val = bad_with if has_exp else bad_without
+                    if eid in emotions and bad_var in emo_vars:
+                        old = emotions[eid][bad_var]
+                        emotions[eid][bad_var] = min(kb_max, val)
+                        source = max(violations,
+                                     key=lambda k: int(k.get("event_index", -1)))
+                        ei = int(source.get("event_index", -1))
+                        if old != emotions[eid][bad_var]:
+                            state_changes.append({
+                                "kind": "variable", "origin": "knowledge",
+                                "entity": eid, "variable": bad_var,
+                                "event_index": ei, "before": old,
+                                "after": emotions[eid][bad_var],
+                                "box_id": watch_id,
+                                "concept_ids": [int(k["content"])
+                                                for k in violations
+                                                if int(k.get("event_index", -1)) == ei],
+                                "about": int(source.get("about", 0)),
+                            })
+                        # РОЖДЕНИЕ СУЩНОСТИ ЭМОЦИИ ИЗ ЦИФРЫ (данно-управляемо).
+                        # Порог — в шкале emotion-ящика (scales[<bad_var>]); по числу
+                        # bad ищем слово-ступень (последний порог <= значение) и
+                        # превращаем его в сущность. Её исходящие REL_AGGRESSION-рёбра
+                        # — возможные проявления (сожрать, наорать...): движок их не
+                        # знает словами, только кодами рёбер из графа.
+                        self._birth_emotion_entity(eid, val, bad_var, kb_max)
+
+        else:
+            emotions = {}
+            journal = []
+            knowledge = {}
+            expectations = {}
 
         self.dynamic_synapses = []
         box_states = []

@@ -64,54 +64,63 @@ def _auto_question(events: list, ctx: BaseContext, qtext: str = "") -> dict:
     """Авто-перспектива из событий (как в стенде): первый анимированный
     субъект -> focus, его партнёр -> target.
 
+    РЕЖИМ (§30): социальный симулятор включается ТОЛЬКО если в событиях
+    есть два разных одушевлённых участника, общающихся/взаимодействующих
+    между собой (см. `lang.ru.social_mode`). Иначе — режим `encyclopedia`:
+    флага `relations` нет, социальные ящики не активны, вопрос идёт
+    определительным/энциклопедическим/правиловым/why-путём.
+
     ЯВНАЯ АНАФОРА: если в вопросе есть местоимение «он/она/оно/они»,
     focus берётся из resolve_anaphora (языковой слой): род+число -> единственный
     анимированный участник истории. Неоднозначность/отсутствие -> честный отказ
     (reason), не угадываем. Если пары нет — правила-сценарий (один анимированный
     + ключевое слово светофор с ящиком правил) ставит флаг rules; ящик правил
-    активируется сам через ACTIVATES от ключевого слова. Иначе relations-флаг
-    по умолчанию (прежнее поведение), чтобы не менять общий случай."""
+    активируется сам через ACTIVATES от ключевого слова.
+    """
+    from lang.ru import social_mode
+    gate = social_mode.classify(events, ctx, qtext)
+    mode = gate["mode"]
+    social = mode == "social"
+    pair = gate.get("pair")
+    social_flags = ["relations"] if social else ["encyclopedia"]
     if qtext:
         an_id, ok = resolve_anaphora(qtext, events, ctx.animated, ctx.label,
                                       ctx.eid, ctx.canon_of)
         if not ok:
-            return {"flags": ["refuse"], "focus_id": 0, "target_id": 0,
-                    "question_action": 0, "reason": "no_anaphora"}
+            return {"flags": ["refuse"], "mode": mode, "focus_id": 0,
+                    "target_id": 0, "question_action": 0,
+                    "reason": "no_anaphora"}
         if an_id:
             # правила-сценарий (если ключевое слово-ящик правил в истории)
             rules = any(
                 int(ev.get("about", 0))
                 and ctx.is_rules_box(int(ev.get("about", 0)))
                 for ev in events)
-            return {"flags": ["rules" if rules else "relations"],
-                    "focus_id": an_id, "target_id": 0, "question_action": 0}
-    for ev in events:
-        s = int(ev.get("subject", 0))
-        p = int(ev.get("recipient", ev.get("obj", 0)))
-        if s in ctx.animated and p in ctx.animated:
-            return {"flags": ["relations"], "focus_id": s,
-                    "target_id": p, "question_action": 0}
+            return {"flags": ["rules" if rules else social_flags[0]],
+                    "mode": mode, "focus_id": an_id, "target_id": 0,
+                    "question_action": 0}
+    if pair:
+        s, p = pair
+        return {"flags": social_flags, "mode": mode,
+                "focus_id": s, "target_id": p, "question_action": 0}
     # rules-сценарий: ключевое слово-ящик правил + одиночный ДЕЯТЕЛЬ
-    # (субъект действия — не обязательно анимированный: машина, светофор
-    #  только стоит, он не деятель). Деятель = кто совершает действие в
-    #  истории. Правила читаются из ящика, движок эмоции не считает.
     for ev in events:
         about = int(ev.get("about", 0))
         if about and ctx.is_rules_box(about):
             s = int(ev.get("subject", 0))
             if s and s not in ctx.animated:
-                return {"flags": ["rules"], "focus_id": s,
+                return {"flags": ["rules"], "mode": mode, "focus_id": s,
                         "target_id": 0, "question_action": 0}
             if s in ctx.animated:
-                return {"flags": ["rules"], "focus_id": s,
+                return {"flags": ["rules"], "mode": mode, "focus_id": s,
                         "target_id": 0, "question_action": 0}
-    # прежнее поведение: relations-флаг и focus по умолчанию
+    # прежнее поведение: relations-флаг (в social) и focus по умолчанию
     for ev in events:
         s = int(ev.get("subject", 0))
         if s in ctx.animated:
-            return {"flags": ["relations"], "focus_id": 0,
+            return {"flags": social_flags, "mode": mode, "focus_id": 0,
                     "target_id": 0, "question_action": 0}
-    return {"flags": ["relations"], "focus_id": 0,
+    return {"flags": social_flags, "mode": mode, "focus_id": 0,
             "target_id": 0, "question_action": 0}
 
 
@@ -162,6 +171,15 @@ def ask(text: str) -> dict:
         question = _auto_question(events, ctx, qtext)
         thought = handler.analyze_story(question, events)
 
+    # Режим всегда явный: без истории/событий социальный симулятор
+    # невозможен — энциклопедический режим.
+    if "mode" not in thought:
+        thought["mode"] = "encyclopedia"
+    if thought.get("mode") == "encyclopedia":
+        fl = list(thought.get("flags") or [])
+        if "relations" not in fl and "encyclopedia" not in fl:
+            fl.append("encyclopedia")
+        thought["flags"] = fl
     status, answer = _honest_answer(qtext, events, ctx, thought, graph,
                                     question_ir, base=full_base)
     # структурный ответ движка -> русский текст только в говорилке
@@ -176,6 +194,7 @@ def ask(text: str) -> dict:
         "answer_status": status,
         "events": events,
         "question_ir": question_ir,
+        "mode": thought.get("mode", "encyclopedia"),
         "thought": thought,
         "question_verification": verification,
     }
@@ -989,6 +1008,15 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
             return "no_reason", {"reason": "no_reason",
                                  "who": who or "", "what": what or "",
                                  "verb": verb_lem or ""}
+        # §30: в энциклопедическом режиме социальный симулятор не ищет
+        # «двух участников» — причина не найдена по связям базы.
+        mode = thought.get("mode") or (
+            "social" if "relations" in (thought.get("flags") or [])
+            else "encyclopedia")
+        if mode == "encyclopedia":
+            return "no_event", {"reason": "no_relation",
+                                "who": who or "", "what": what or "",
+                                "verb": verb_lem or ""}
         return "no_event", {"reason": "no_participants"}
 
     if change_sign_q and change_seen:

@@ -43,7 +43,7 @@ Wikidata. Веб-поиск (Bing/DDG) не работает — не нужен
 Место таких слов — `lang/ru/` или данные (`data/*.json`).
 
 ## НАД ЧЕМ РАБОТАЕМ: состояние (21.12.2026)
-Всё сделано и в `main` (история — `TASK_LOG.md` §§1–28):
+Всё сделано и в `main` (история — `TASK_LOG.md` §§1–30):
 - **учитель** (`teachers/train_text.py`, `amanda_writer.py`) — понятия,
   связи, ящики доверия/ключ-действия, рамки трёх слоёв (текст → RWN → Вики);
 - **понималка/думалка**: `lang/ru/understand.py` (знак/модальность события,
@@ -84,6 +84,29 @@ INCREASES/DECREASES из имён смыслов — только при язы�
 **Правило-следствие:** `_GAIN_MARKERS` (рост) и `_CAUSE_MARKERS` (причина:
 создать/создавать/возникновение/появление/обретение/возбудить/вызвать →
 CAUSES) — различать «увеличить» и «вызвать».
+
+## §30 (закрыт 21.12.2026): social/encyclopedia + чистый учитель
+* **Режимы/флаги:** `lang/ru/social_mode.py` — `social` только при двух
+  разных одушевлённых, общающихся/взаимодействующих между собой
+  (одушевлённый recipient/audience или obj + глагол общения); иначе
+  `encyclopedia`. `simulate.ask`/`_auto_question` возвращают явный `mode`;
+  в энциклопедии нет флага `relations`, социальные ящики (доверие,
+  эмоции, знание/ожидание) не активируются даже через `ACTIVATES`, и нет
+  отказа «двух участников» — для несвязанного «почему» честный
+  `no_event`/`no_relation` («В базе не нашлось связи, объясняющей это.»).
+  `BoxHandler.analyze_question` возвращает `mode`/`encyclopedia`;
+  `analyze_story` без поля `mode` сохраняет старое поведение.
+* **Хардкод учителя/думалки:** `teachers/train_text.py` → `lang/ru/
+  teacher_words.py` + `teacher_patterns.py`; `teachers/lexicon.py` →
+  `lexicon_words.py`; `teachers/syntax_uvod.py` → `syntax_words.py`;
+  `lang/ru/think_why.py` → `think_words.py`. В исполняемых литералах
+  учителя предметных слов нет (только regex-классы букв/`е-ё` и ошибки).
+* **Проверки:** pytest 256 passed, 1 skipped; imports OK; hardcode 7
+  (базовый хвост); structure R1–R6=0. Новый `tests/test_social_mode.py`.
+  Открытое (как и раньше): тавтология «Почему курение вызывает
+  зависимость?», ошибки «уровень никотин», пропуски `дым→никотин`,
+  `никотин→кровь/мозг`, `сигнал~светофор`, шум `rwn_sense` в карантине.
+  Детали прогонов — `TASK_LOG.md` §30.
 
 ## ПЛАН §27 (закрыт 21.12.2026)
 
@@ -226,7 +249,10 @@ OpenAlex (15 с; 60 с при 468/429) — про внешние службы, �
 - `lang/ru/understand.py` — понималка; `think_why.py` — думалка «почему»;
   `speak_answer.py` — говорилка; `frames.py` — рамки; `modality.py` —
   классы модальности; `negation.py`; `prepositions.py`; `service_words.py`;
-  `teacher_words.py` — таблицы учителя; `label_words.py`; `nominalisations.py`;
+  `teacher_words.py`/`teacher_patterns.py` — языковые таблицы/шаблоны
+  учителя; `lexicon_words.py`, `think_words.py`, `syntax_words.py` — слова
+  лексикона/думалки/синтаксиса; `social_mode.py` — гейт режимов
+  social/encyclopedia; `label_words.py`; `nominalisations.py`;
   `genre.py`; `lang_tables.py` (данные `data/lang_tables.json`).
 - `engine/store.py` — SQLite; `box_handler.py` — ящики; `router.py` — `apply`;
   `trust.py` — доверие/порог/карантин; `sleep.py` — сон и вопросы;

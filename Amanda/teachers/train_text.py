@@ -48,20 +48,36 @@ from lang.ru.segmenter import get_segmenter
 # `lang/ru/prepositions.py` (аудит 19.12.2026, R3: было 5 копий).
 from lang.ru.prepositions import PREPOSITIONS as _PREPOSITIONS_SET  # noqa: E402
 from lang.ru import teacher_words as _tw  # noqa: E402
+from lang.ru import teacher_patterns as _tp  # noqa: E402
 _CLAUSE_BOUNDARIES = _tw._CLAUSE_BOUNDARIES
 _LOCATIVE_VERBS = _tw._LOCATIVE_VERBS
 _LOCATIVE_SKIP_PLACE = _tw._LOCATIVE_SKIP_PLACE
+_INTENSIFIERS = _tw._INTENSIFIERS
+_LOCATIVE_PREPS = _tw._LOCATIVE_PREPS
 _MODAL_CAN = _tw._MODAL_CAN
 _BIND_VERBS = _tw._BIND_VERBS
 _PRO_SUBJECTS = _tw._PRO_SUBJECTS
 _SYNTAX_FRAMES = _tw._SYNTAX_FRAMES
 _NAUKA_PASSIVE = _tw._NAUKA_PASSIVE
 _NAUKA_REQUIRE_PREDS = _tw._NAUKA_REQUIRE_PREDS
+_NAUKA_MADE_FROM = _tw._NAUKA_MADE_FROM
 _PROHIBIT_VERBS = _tw._PROHIBIT_VERBS
 _LOSS_MARKERS = _tw._LOSS_MARKERS
 _GAIN_MARKERS = _tw._GAIN_MARKERS
 _DEMONSTRATIVE = _tw._DEMONSTRATIVE
 _GENERIC_HEADS = _tw._GENERIC_HEADS
+_ORIGIN_PREPS = _tw._ORIGIN_PREPS
+_DIRECTION_PREPS = _tw._DIRECTION_PREPS
+_SKIP_OBJECT_PREPS = _tw._SKIP_OBJECT_PREPS
+_SCIENCE_CAUSE_VERBS = _tw._SCIENCE_CAUSE_VERBS
+_CONDITION_STARTS = _tw._CONDITION_STARTS
+_NEGATIVE_PREFIX = _tw._NEGATIVE_PREFIX
+_RELATION_HYPER = _tw._RELATION_HYPER
+_RELATION_DEF_WORD = _tw._RELATION_DEF_WORD
+_ANAPHORA_PRONOUNS = _tw._ANAPHORA_PRONOUNS
+_INFINITIVE_ENDINGS = _tw._INFINITIVE_ENDINGS
+_GERUND_ENDINGS = _tw._GERUND_ENDINGS
+_VERB_INF_END = _tw._VERB_INF_END
 PREPOSITIONS = set(_PREPOSITIONS_SET)
 
 # связки-глаголы/служебные, которые не сущности (или уже в понималке)
@@ -125,16 +141,11 @@ def _lemma_by(word: str, reading) -> str:
 
 _WORD_RE = re.compile(r"[а-яёА-ЯЁ]+(?:-[а-яёА-ЯЁ]+)?")
 
-# усилители и вводные — не сущности
-_INTENSIFIERS = {"очень", "самый", "весьма", "крайне", "совсем", "сильно",
-                 "довольно"}
-
 # границы клаузы (запятая или подчинительный союз) — для локального поиска
 # субъекта связки, не лопатя весь текст (правило хозяина).
 
 # Локативные связки «в МЕСТЕ есть/хранится СОДЕРЖИМОЕ» -> МЕСТО REQUIRES СОДЕРЖИМОЕ.
 # «есть» обрабатываем как локатив ТОЛЬКО если рядом стоит предлог-место (в/на).
-_LOCATIVE_PREPS = {"в", "во", "внутри", "на"}
 # Кванторные/неинформативные «места», которые не дают полезного синапса
 # («в большинстве которых есть ядро» -> большинство НЕ место).
 
@@ -517,14 +528,12 @@ class TextTeacher:
           * справа — именительное существительное, не имя собственное, не
             метаслово рода («вид/разновидность/тип»).
         """
-        m = re.match(r"\s*([а-яёА-ЯЁ\- ]+?)\s*[—-]\s*это\s+(.+)", sent)
+        m = _tp.DEFINITION_THIS_RE.match(sent)
         if m:
             left = m.group(1).strip()
             pred = m.group(2).strip()
         else:
-            m2 = re.match(
-                r"\s*([а-яёА-ЯЁ\-]+(?:\s+[а-яёА-ЯЁ\-]+)*)\s*[—-]\s+([^,;:]+)",
-                sent)
+            m2 = _tp.DEFINITION_DASH_RE.match(sent)
             if not m2:
                 return None
             left = m2.group(1).strip()
@@ -578,7 +587,7 @@ class TextTeacher:
 
     def _analyze_naming(self, sent: str):
         """«X называют Y» -> (признак X, имя Y)."""
-        m = re.match(r"\s*([а-яёА-ЯЁ\- ]+?)\s+называют\s+([а-яёА-ЯЁ\- ]+)[\.,]?\s*(.*)", sent)
+        m = _tp.NAMING_RE.match(sent)
         if not m:
             return None
         qualifier = m.group(1).strip().lower()  # «сильный дождь»
@@ -666,7 +675,7 @@ class TextTeacher:
 
     def _analyze_causes(self, sent: str):
         """«X создаёт Y» / «X превращает Y в Z» -> (субъект, объект...)."""
-        m = re.match(r"\s*([а-яёА-ЯЁ\- ]+?)\s+создаёт\s+(.+?)[\.,]?\s*$", sent)
+        m = _tp.CAUSES_RE.match(sent)
         if m:
             return _noun_of(_lemma(m.group(1).strip())), _noun_of(_lemma(m.group(2).strip()))
         return None
@@ -682,7 +691,7 @@ class TextTeacher:
         Склейку устойчивых терминов («углекислый газ») решает ТА ЖЕ логика, что в
         _noun_phrase: обычные прилагательные-признаки («солнечный свет») НЕ
         склеиваются — «солнечный» и «свет» идут отдельными понятиями."""
-        parts = re.split(r"\s+(?:и|или)\s+", chunk)
+        parts = _tp.ENUM_SPLIT_RE.split(chunk)
         out = []
         for p in parts:
             for item in re.split(r",\s*", p):
@@ -727,7 +736,7 @@ class TextTeacher:
         предсказуемость обратной связи» -> [«уровень доверия», «прозрачность
         задач», «предсказуемость обратной связи»].
         Используется там, где нужно взять ОДНО главное понятие на фрагмент."""
-        parts = re.split(r"\s+(?:и|или)\s+", chunk)
+        parts = _tp.ENUM_SPLIT_RE.split(chunk)
         out = []
         for p in parts:
             for item in re.split(r",\s*", p):
@@ -745,9 +754,7 @@ class TextTeacher:
     def _analyze_use_to_make(self, sent: str):
         """«X использует A, B и C, чтобы создавать D и выделять E»
         -> (X, [A,B,C], [(создавать,D),(выделять,E)])."""
-        m = re.search(
-            r"\s*([а-яёА-ЯЁ\- ]+?)\s+использу[а-яё]*\s+(.+?)\s+чтобы\s+(.+?)[\.,]?\s*$",
-            sent)
+        m = _tp.USE_TO_MAKE_RE.search(sent)
         if not m:
             return None
         subj = _noun_of(_lemma(m.group(1).strip()))
@@ -759,7 +766,7 @@ class TextTeacher:
             actions.append(part)
         # каждый элемент — {verb: глагол, obj: объект}: ловим «глагол объект»
         acts = []
-        for act_word in re.split(r"\s+(?:и|или)\s+", acts_raw):
+        for act_word in _tp.ENUM_SPLIT_RE.split(acts_raw):
             aw = act_word.strip()
             if not aw:
                 continue
@@ -775,10 +782,9 @@ class TextTeacher:
     # местоимения/служебные, не годящиеся в субъект действия
     _PRO_SUBJECTS = _tw._PRO_SUBJECTS
     # слова-меры перед объектом: «уровень кислорода» -> объект «кислород»
-    _MEASURE_WORDS = {"уровень", "количество", "степень", "величина", "объём"}
+    _MEASURE_WORDS = _tw._MEASURE_WORDS
 
-    _PRONOUN_GENDER = {"он": "masc", "она": "femn", "оно": "neut",
-                      "они": None, "это": "neut"}
+    _PRONOUN_GENDER = _tw._PRONOUN_GENDER
 
     def _gender_of(self, word: str):
         """Род существительного через pymorphy3 (или None)."""
@@ -813,7 +819,7 @@ class TextTeacher:
     def _analyze_bind_verb(self, sent: str):
         """«X поддерживает Y», «X выделяет Y», «X содержит Y» -> (X, глагол, Y)."""
         for verb, rel in self._BIND_VERBS.items():
-            root = verb[:-2] if verb.endswith("ать") else verb
+            root = verb[:-2] if verb.endswith(_VERB_INF_END) else verb
             pat = rf"\s*([а-яёА-ЯЁ\- ]+?)\s+{root}[а-яё]*\s+(.+?)[\.,]?\s*$"
             m = re.search(pat, sent)
             if not m:
@@ -843,7 +849,7 @@ class TextTeacher:
 
     def _analyze_responsible(self, sent: str):
         """«за захват света отвечает хлорофилл» -> (действие, объект, субъект)."""
-        m = re.search(r"за\s+(.+?)\s+отвечает\s+(.+?)[\.,]?\s*$", sent)
+        m = _tp.RESPONSIBLE_RE.search(sent)
         if not m:
             return None
         resp_group = m.group(1).strip()   # «захват света»
@@ -1191,9 +1197,9 @@ class TextTeacher:
         if tok["pos"] != "INFN":
             return False
         raw = tok["raw"].lower()
-        if raw.endswith(("ть", "ти", "чь")):
+        if raw.endswith(_INFINITIVE_ENDINGS):
             return False
-        return raw.endswith(("я", "в", "вши", "ши", "а", "учи", "чи"))
+        return raw.endswith(_GERUND_ENDINGS)
 
     def _is_gerund_object(self, toks, start: int, idx: int) -> bool:
         """Существительное — прямой объект деепричастного оборота?
@@ -1264,8 +1270,7 @@ class TextTeacher:
     #: родительным. Глагол -> (падеж, обязательные предлоги).
     _SYNTAX_FRAMES = _tw._SYNTAX_FRAMES
 
-    _SCIENCE_LINK_VERBS = {"способствовать", "содействовать", "коррелировать",
-                           "связывать", "связать", "проявляться", "характеризоваться"}
+    _SCIENCE_LINK_VERBS = _tw._SCIENCE_LINK_VERBS
 
     def _analyze_link_verb(self, sent: str):
         """Служебная связка «X [глагол] Y» -> (субъект, объект, тип_синапса, направление).
@@ -1285,7 +1290,7 @@ class TextTeacher:
             # «происходит»: связка только с предлогом от/из/с/со рядом
             if link_verbs.is_origin_verb(lemma):
                 tail = " ".join(x["lemma"] for x in toks[i+1:i+5])
-                if not any(p in tail.split() for p in ("от", "из", "с", "со")):
+                if not any(p in tail.split() for p in _ORIGIN_PREPS):
                     continue
             obj_case = link_verbs.link_obj_case(lemma)
             direction = link_verbs.link_direction(lemma)
@@ -1296,8 +1301,9 @@ class TextTeacher:
             # а не по порядку в таблице (аудит 19.12.2026).
             if rel is None and link_verbs.is_link_verb(lemma):
                 has_in = any(
-                    toks[j]["lemma"] in ("в", "во") or
-                    (j + 1 < len(toks) and toks[j + 1]["lemma"] in ("в", "во"))
+                    toks[j]["lemma"] in _DIRECTION_PREPS or
+                    (j + 1 < len(toks)
+                     and toks[j + 1]["lemma"] in _DIRECTION_PREPS)
                     for j in range(i + 1, min(i + 6, len(toks))))
                 fr = link_verbs.TABLE.get_frame(
                     lemma, obj_case="accs" if has_in else None,
@@ -1340,7 +1346,7 @@ class TextTeacher:
                 self.cur_group_note = (
                     syntax_uvod.group_phrase(toks, subj_group),
                     syntax_uvod.group_phrase(toks, obj_group))
-                if obj in ("в", "во", "к", "ко", "из"):
+                if obj in _SKIP_OBJECT_PREPS:
                     continue
                 if link_verbs.anim_suppresses_link(lemma, False, case):
                     continue
@@ -1451,7 +1457,7 @@ class TextTeacher:
             obj_idx = None
             if rel == "TRANSFORMS_TO":
                 for j in range(i + 1, len(toks)):
-                    if toks[j]["lemma"] in ("в", "во"):
+                    if toks[j]["lemma"] in _DIRECTION_PREPS:
                         # Явный маркер превращения — ПЕРЕХОДНАЯ рамка
                         # «X превращает A в B»: между глаголом и «в» стоит
                         # прямой объект. Возвратное/непереходное
@@ -1588,8 +1594,7 @@ class TextTeacher:
     # только грамматика. Все новые связи ложатся в существующие типы REL.
     _NAUKA_PASSIVE = _tw._NAUKA_PASSIVE
     _NAUKA_REQUIRE_PREDS = _tw._NAUKA_REQUIRE_PREDS
-    _NAUKA_MADE_FROM = ("создаётся", "образуется", "получается",
-                        "производится", "синтезируется", "формируется")
+    _NAUKA_MADE_FROM = _tw._NAUKA_MADE_FROM
 
     def _noun_chain_lead(self, chunk: str):
         """Главное существительное фрагмента: убираем меры-слова и прилагательные,
@@ -1609,7 +1614,7 @@ class TextTeacher:
         -> A CAUSES X, B CAUSES X, C CAUSES X. Объект — сущ. после «на»
         ДО глагола; источники — перечисление ПОСЛЕ глагола."""
         sent = sent.lower()
-        m = re.search(r"на\s+([а-яё\- ]+?)\s+(?:напрямую|прямо|непосредственно)?\s*влия(?:ют|ет)\s+(.+?)[\.,]?\s*$", sent)
+        m = _tp.INFLUENCED_BY_RE.search(sent)
         if not m:
             return None
         target = self._noun_chain_lead(m.group(1).strip())
@@ -1635,7 +1640,7 @@ class TextTeacher:
         связь — разметка Виктора, причина D).
         """
         sent = sent.lower()
-        m = re.search(r"([а-яё\- ]+?)\s+зависит\s+от\s+(.+?)[\.,]?\s*$", sent)
+        m = _tp.DEPENDS_ON_RE.search(sent)
         if not m:
             return None
         target = self._noun_chain_lead(m.group(1).strip())
@@ -1662,7 +1667,7 @@ class TextTeacher:
         """«для X необходимы A, B и C» -> X REQUIRES A, X REQUIRES B, X REQUIRES C.
         Закрывает вопрос «Что необходимо для X?»."""
         sent = sent.lower()
-        m = re.search(r"для\s+([а-яё\- ]+?)\s+(?:" + "|".join(self._NAUKA_REQUIRE_PREDS) + r")\s+(.+?)[\.,]?\s*$", sent)
+        m = re.search(_tp.REQUIRES_LIST_FMT % "|".join(self._NAUKA_REQUIRE_PREDS), sent)
         if not m:
             return None
         target = self._noun_chain_lead(m.group(1).strip())
@@ -1685,7 +1690,7 @@ class TextTeacher:
         -> X CAUSES Y (разворот: источник в творительном, субъект до глагола).
         Закрывает «движение плит обусловлено конвективными потоками»."""
         sent = sent.lower()
-        m = re.search(r"([а-яё\- ]+?)\s+(" + "|".join(self._NAUKA_PASSIVE) + r")\s+(.+?)[\.,]?\s*$", sent)
+        m = re.search(_tp.PASSIVE_CAUSE_FMT % "|".join(self._NAUKA_PASSIVE), sent)
         if not m:
             return None
         target = self._noun_chain_lead(m.group(1).strip())
@@ -1722,7 +1727,7 @@ class TextTeacher:
             if rel not in ("DEPENDS_ON", "HAS_PROPERTY", "CAUSES"):
                 continue
             # только НОВЫЕ научные рамки (обычные CAUSES идёт своим путём)
-            if rel == "CAUSES" and lemma not in ("способствовать", "содействовать"):
+            if rel == "CAUSES" and lemma not in _SCIENCE_CAUSE_VERBS:
                 continue
             obj_case = link_verbs.link_obj_case(lemma)
             direction = link_verbs.link_direction(lemma)
@@ -1784,7 +1789,7 @@ class TextTeacher:
         """«D создаётся/образуется/получается из A и B»
         -> D REQUIRES A, D REQUIRES B. Закрывает «Из чего создаётся D?»."""
         sent = sent.lower()
-        m = re.search(r"([а-яё\- ]+?)\s+(" + "|".join(self._NAUKA_MADE_FROM) + r")\s+из\s+(.+?)[\.,]?\s*$", sent)
+        m = re.search(_tp.MADE_FROM_FMT % "|".join(self._NAUKA_MADE_FROM), sent)
         if not m:
             return None
         product = self._noun_chain_lead(m.group(1).strip())
@@ -1848,7 +1853,7 @@ class TextTeacher:
         Возвращает (список токенов A, список токенов B) или None.
         """
         toks = self._tokens_with_morph(sent, keep_punct=True)
-        starts = ("когда", "если", "пока", "стоило")
+        starts = _CONDITION_STARTS
         ci = None
         for i, t in enumerate(toks):
             if (t.get("lemma") or t.get("raw") or "").lower() in starts:
@@ -2188,7 +2193,8 @@ class TextTeacher:
         # «ПРОМАХНУТЬСЯ, НЕ ПОПАСТЬ В ЦЕЛЬ» — не потеря: слово «не» там
         # часть описания движения, а не отрицание состояния.
         head = title.split(",")[0].strip()
-        if (head.startswith("не") or title.startswith("не")) and " " not in head:
+        if (head.startswith(_NEGATIVE_PREFIX)
+                or title.startswith(_NEGATIVE_PREFIX)) and " " not in head:
             return True
         return any(m in definition for m in TextTeacher._LOSS_MARKERS)
 
@@ -2355,7 +2361,7 @@ class TextTeacher:
     # Понятие-отношение узнаётся по языку: гипероним «ОТНОШЕНИЯ» (класс
     # RuWordNet) или определение «отношение к …». Отношение — всегда между
     # двумя, значит область ящика: [owner, other, about].
-    _RELATION_HYPER = "ОТНОШЕНИ"
+    _RELATION_HYPER = _tw._RELATION_HYPER
 
     @staticmethod
     def _relation_of_concept(concept: str):
@@ -2416,7 +2422,7 @@ class TextTeacher:
                 continue
             hypers = " ".join(s.get("hypernyms") or []).lower()
             definition = (s.get("definition") or "").lower()
-            if self._RELATION_HYPER in hypers or "отношение" in definition:
+            if self._RELATION_HYPER in hypers or _RELATION_DEF_WORD in definition:
                 return rel, (s.get("definition") or "")
         return None
 
@@ -2653,7 +2659,7 @@ class TextTeacher:
             rel = link_verbs.link_type(lemma) if link_verbs.is_link_verb(lemma) else None
             if rel is None:
                 for v, r in self._BIND_VERBS.items():
-                    root = v[:-2] if v.endswith("ать") else v
+                    root = v[:-2] if v.endswith(_VERB_INF_END) else v
                     if lemma.startswith(root):
                         rel = r
                         break
@@ -3187,7 +3193,6 @@ class TextTeacher:
                 # отменять уже извлечённые основные связи.
                 stats["hearst_errors"] = stats.get("hearst_errors", 0) + 1
 
-    _ANAPHOR = {"он": (), "она": (), "оно": (), "они": ()}
 
     def _resolve_clause_anaphor(self, clause: str, full: str) -> str:
         """Подставляет подлежащее вместо местоимения в клаузе.
@@ -3198,13 +3203,12 @@ class TextTeacher:
         уже выученной связки (svязи учителя), а не из приблизительного падежа:
         порядок слов в научной фразе инвертирован («невозможна жизнь»).
         """
-        if not re.search(r"\b(он|она|оно|они)\b", clause, flags=re.IGNORECASE):
+        if not _tp.ANAPHORA_RE.search(clause):
             return clause
         prev = self._subject_of(full)
         if not prev:
             return clause
-        return re.sub(r"\b(он|она|оно|они)\b", prev, clause, count=1,
-                      flags=re.IGNORECASE)
+        return _tp.ANAPHORA_RE.sub(prev, clause, count=1)
 
     def _subject_of(self, sent: str) -> str:
         """Подлежащее-существительное предложения для разрешения анафоры.

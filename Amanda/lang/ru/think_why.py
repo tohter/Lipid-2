@@ -26,6 +26,8 @@ from __future__ import annotations
 from typing import Dict, List, Optional, Tuple
 import re
 
+from lang.ru import think_words as _w
+
 # Реестр отношений (engine/relations.py): имена, а не русские слова
 PREVENTS = "PREVENTS"
 CAN_DO = "REL_CAN_DO"
@@ -419,7 +421,7 @@ def _why_change(question: str, g: Graph) -> Optional[Dict]:
     # знание учителя (с цитатой) важнее вывода из имён смыслов без цитаты
     chains.sort(key=lambda c: (0 if c["quotes"] else 1, c["condition"] == ""))
     best = chains[0]
-    verb = "растёт" if sign > 0 else "падает"
+    verb = _w.CHANGE_VERB_RISE if sign > 0 else _w.CHANGE_VERB_FALL
     if best.get("rel") == "CAUSES":
         # «растёт из-за спешки»: причинная рамка вместо INCREASES;
         # агент — в родительном падеже после «из-за»
@@ -428,11 +430,11 @@ def _why_change(question: str, g: Graph) -> Optional[Dict]:
             agent_gent = _noun_gent(best["agent"])
         except Exception:
             agent_gent = best["agent"]
-        ans = "%s %s из-за %s" % (surface, verb, agent_gent or best["agent"])
+        ans = _w.ANSWER_CAUSE_CHANGE_FMT % (surface, verb, agent_gent or best["agent"])
     else:
-        ans = "%s: %s %s" % (surface, best["agent"], verb)
+        ans = _w.ANSWER_CAUSE_AGENT_FMT % (surface, best["agent"], verb)
     if best["condition"]:
-        ans += " (при условии: %s)" % best["condition"]
+        ans += _w.CONDITION_SUFFIX_FMT % best["condition"]
     return {"found": True, "answer": ans, "kind": "change",
             "sign": sign, "change_name": name,
             "chain": best, "chains": chains,
@@ -441,8 +443,8 @@ def _why_change(question: str, g: Graph) -> Optional[Dict]:
 
 #: Оценочные слова вопроса («почему <A> плохо/хорошо?»). Это грамматика
 #: оценки, не предметные слова: по ним выбирается знак последствия.
-_EVAL_BAD = frozenset({"плохо", "вредно", "опасно", "губительно", "неверно"})
-_EVAL_GOOD = frozenset({"хорошо", "полезно", "важно", "верно", "правильно"})
+_EVAL_BAD = _w.EVAL_BAD
+_EVAL_GOOD = _w.EVAL_GOOD
 
 
 def _subject_object_nouns(toks):
@@ -489,7 +491,7 @@ def _why_eval(question: str, g: Graph) -> Optional[Dict]:
     """
     sentences = [s.strip() for s in re.split(r"[.!?…]+", question or "")
                  if s.strip()]
-    if not sentences or "почему" not in sentences[-1].lower():
+    if not sentences or _w.WHY_WORD not in sentences[-1].lower():
         return None
     toks = _tokens(sentences[-1])
     eval_tok = None
@@ -522,9 +524,9 @@ def _why_eval(question: str, g: Graph) -> Optional[Dict]:
     obj_name = g.name(edge["target"])
     if not obj_name:
         return None
-    pred = "уменьшает" if rel == "DECREASES" else "увеличивает"
+    pred = _w.PRED_DECREASE if rel == "DECREASES" else _w.PRED_INCREASE
     obj_word = _accusative(obj_name, "CAUSES")
-    answer = "потому что %s %s %s" % (verb["lemma"], pred, obj_word)
+    answer = _w.ANSWER_CAUSE_LINK_FMT % (verb["lemma"], pred, obj_word)
     quote = edge.get("quote") or ""
     return {"found": True, "answer": answer,
             "chain": {"subject": verb["lemma"], "action": pred,
@@ -546,7 +548,7 @@ def _why_link(question: str, g: Graph) -> Optional[Dict]:
     from lang.ru import frames as _fr
     sentences = [s.strip() for s in re.split(r"[.!?…]+", question or "")
                  if s.strip()]
-    if not sentences or "почему" not in sentences[-1].lower():
+    if not sentences or _w.WHY_WORD not in sentences[-1].lower():
         return None
     q_sent = sentences[-1]
     toks = _tokens(q_sent)
@@ -630,8 +632,8 @@ def _why_link(question: str, g: Graph) -> Optional[Dict]:
                       verb.get("word", ""))
     quote = found.get("quote") or ""
     obj_word = _accusative(obj_name, rel, verb.get("lemma", ""))
-    answer = "потому что %s %s %s" % (subj_name, verb["word"].lower(),
-                                      obj_word)
+    answer = _w.ANSWER_CAUSE_LINK_FMT % (subj_name, verb["word"].lower(),
+                                        obj_word)
     return {"found": True, "answer": answer,
             "chain": {"subject": subj_name, "action": verb["lemma"],
                       "rel": rel, "target": obj_name},
@@ -664,7 +666,7 @@ def _accusative(name: str, rel: str, verb: str = "") -> str:
         try:
             inf = p.inflect({"gent"})
             if inf is not None:
-                return "от " + inf.word
+                return _w.DEPENDS_PREP + inf.word
         except Exception:
             pass
     return name
@@ -704,7 +706,7 @@ def _why_chain(g: Graph, subj_name: str, verb_lemma: str,
     # объект цепочки — как в вопросе; если в вопрос пришёл инфинитив,
     # всё равно смотрим винительный для перехода действия на объект
     obj_word = _accusative(obj_name, "CAUSES")
-    answer = "потому что %s %s %s" % (subj_name, form, obj_word)
+    answer = _w.ANSWER_CAUSE_LINK_FMT % (subj_name, form, obj_word)
     return {"found": True, "answer": answer,
             "chain": {"subject": subj_name, "action": verb_lemma,
                       "rel": rel, "target": obj_name,
@@ -717,7 +719,7 @@ def _is_link_question(question: str, g: Graph) -> bool:
     from lang.ru import frames as _fr
     sentences = [s.strip() for s in re.split(r"[.!?…]+", question or "")
                  if s.strip()]
-    if not sentences or "почему" not in sentences[-1].lower():
+    if not sentences or _w.WHY_WORD not in sentences[-1].lower():
         return False
     toks = _tokens(sentences[-1])
     verbs = [t for t in toks if t["pos"] in _VERB_POS]
@@ -861,4 +863,4 @@ def _phrase(chain: Dict) -> str:
         subj = forbidder or attr
     if not subj or not forbidden:
         return ""
-    return "потому что %s запрещает %s" % (subj, forbidden)
+    return _w.ANSWER_PREVENTS_FMT % (subj, forbidden)

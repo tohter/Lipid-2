@@ -201,6 +201,8 @@ def _refusal(struct: Optional[dict], verb_lem: str, status: str) -> str:
         return "Нет вопроса."
     if s == "no_participants":
         return "В вопросе не нашлось двух участников из истории."
+    if s == "no_relation":
+        return "В базе не нашлось связи, объясняющей это."
     if s == "no_anaphora":
         return ("Не могу определить, к кому относится местоимение «он/она/оно»: "
                 "в истории несколько подходящих участников (или ни одного). "

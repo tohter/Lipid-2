@@ -40,6 +40,8 @@ LEXICON: внешние лексикографические источники 
 """
 import os
 import re
+
+from lang.ru import lexicon_words as _lw
 import urllib.parse
 import urllib.request
 from functools import lru_cache
@@ -184,7 +186,7 @@ def _content_word(word: str) -> bool:
         tag = _MORPH.parse(w)[0].tag
         if tag.POS in ("PREP", "CONJ", "PRCL", "NPRO", "INTJ", "NUMR"):
             return False
-        if tag.POS == "VERB" and w in ("быть", "есть", "стать", "являться"):
+        if tag.POS == "VERB" and w in _lw.COPULA_VERBS:
             return False
     except Exception:
         pass
@@ -303,9 +305,9 @@ def _wikt_desc_words(lemma: str) -> set:
             t = re.sub(r"\{\{[^{}]*\}\}", "", s[2:])
             t = re.sub(r"\[\[([^|\]]*)\|?[^\]]*\]\]", r"\1", t)
             t = t.replace("|", "").strip(" *")
-            t = re.sub(r"\{\{пример[^{}]*\}\}", "", t)
+            t = _lw.WIKT_EXAMPLE_TEMPLATE_RE.sub("", t)
             t = re.sub(r"\s+", " ", t).strip()
-            t = re.split(r"\{\{пример", t)[0].strip()
+            t = _lw.WIKT_EXAMPLE_SPLIT_RE.split(t)[0].strip()
             if t:
                 return {_lemmatize(w) for w in re.findall(r"[а-яё]+", t.lower())}
     return set()
@@ -408,7 +410,7 @@ def _pack(syn: Dict, lemma: str) -> Dict:
     # слово «воспринимать» в заголовке/смыслах синсета. Из неё —
     # semantic="perception" (его читает ящик знания как наблюдателя).
     text_head = " ".join([syn.get("title", "")] + list(syn["senses"])).lower()
-    if "восприним" in text_head:
+    if _lw.PERCEPTION_MARKER in text_head:
         out["semantic"] = "perception"
     return out
 
@@ -676,7 +678,7 @@ def perception_mark(lemma: str) -> str:
     """
     for syn in _synsets_of(lemma):
         head = " ".join([syn.get("title", "")] + list(syn.get("senses") or []))
-        if "восприним" in head.lower():
+        if _lw.PERCEPTION_MARKER in head.lower():
             return "perception"
     return ""
 
@@ -847,10 +849,10 @@ def wiktionary_description(lemma: str) -> str:
             t = re.sub(r"\{\{[^{}]*\}\}", "", s[2:])
             t = re.sub(r"\[\[([^|\]]*)\|?[^\]]*\]\]", r"\1", t)
             t = t.replace("|", "").strip(" *")
-            t = re.sub(r"\{\{пример[^{}]*\}\}", "", t)
-            t = re.sub(r"\{\{пример\|[^{}]*\}\}", "", t)
+            t = _lw.WIKT_EXAMPLE_TEMPLATE_RE.sub("", t)
+            t = _lw.WIKT_EXAMPLE_FIELD_RE.sub("", t)
             t = re.sub(r"\s+", " ", t).strip()
-            t = re.split(r"\{\{пример", t)[0].strip()
+            t = _lw.WIKT_EXAMPLE_SPLIT_RE.split(t)[0].strip()
             if t:
                 return t[:220]
     return ""

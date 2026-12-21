@@ -31,24 +31,11 @@
 """
 from __future__ import annotations
 
-#: Сочинительные союзы: при них подлежащее второй клаузы может быть
-#: опущено и берётся из первой («Плацебо не заменяет лекарство, но усиливает
-#: действие»: подлежащее обеих клауз — «плацебо»). Это грамматический
-#: эллипсис, а не «слово рядом»: берётся только подлежащее СВЯЗАННОЙ клаузы.
-COORD_CONJ = frozenset({"но", "а", "и", "однако", "зато",
-                        "или", "либо"})
+from lang.ru import syntax_words as _sw
 
-#: Притяжательные местоимения — язык, не предмет: не заменяют подлежащее.
-POSSESSIVE_PRONOUNS = frozenset({"их", "его", "её", "ее", "свой", "своя",
-                                 "своё", "свое", "свои", "наш", "наши",
-                                 "ваш", "ваши", "мой", "моя", "мои"})
-
-#: Границы клаузы (lemma или пунктуация) — дальше участников не ищем.
-CLAUSE_BOUNDS = frozenset({",", ".", ";", ":", "—", "–", "-", "(", ")",
-                           "что", "чтобы", "потому", "поэтому", "оттого",
-                           "который", "которая", "которое", "которые",
-                           "если", "когда", "хотя", "но", "а", "и", "или",
-                           "либо", "чем", "зато", "однако"})
+COORD_CONJ = _sw.COORD_CONJ
+POSSESSIVE_PRONOUNS = _sw.POSSESSIVE_PRONOUNS
+CLAUSE_BOUNDS = _sw.CLAUSE_BOUNDS
 
 #: Падеж, который требует предлог (однозначно снимает кратность).
 #: Падежи предлогов — ЕДИНСТВЕННЫЙ источник правды:
@@ -57,11 +44,7 @@ from lang.ru.prepositions import PREP_CASE, PREP_CASES  # noqa: E401,E402,F401
 
 _ADJ_POS = ("ADJF", "ADJS", "PRTF", "PRTS", "NUMR")
 
-#: Количественные предлоги: имя после них законно в РОДИТЕЛЬНОМ, даже если
-#: глагол требует винительный («содержит до 10% пузырьков»). Токенизатор
-#: выбрасывает цифры, поэтому само число до нас не доходит — решает предлог.
-QUANT_PREPS = frozenset({"до", "около", "более", "свыше", "менее", "от",
-                         "порядка", "вплоть"})
+QUANT_PREPS = _sw.QUANT_PREPS
 
 
 def clause_bounds(tokens, index: int):
@@ -126,9 +109,9 @@ def _is_gerund(token) -> bool:
     if token.get("pos") != "INFN":
         return False
     raw = (token.get("raw") or "").lower()
-    if raw.endswith(("ть", "ти", "чь")):
+    if raw.endswith(_sw.INFINITIVE_SUFFIXES):
         return False
-    return raw.endswith(("я", "в", "вши", "ши", "а", "учи", "чи"))
+    return raw.endswith(_sw.GERUND_SUFFIXES)
 
 
 def _gerund_at_or_before(tokens, k: int):
@@ -292,12 +275,10 @@ def _is_quantifier(token) -> bool:
     if token.get("pos") in ("NUMR",):
         return True
     raw = (token.get("raw") or "").strip().lower()
-    if raw in ("%", "процент", "процентов", "часть", "части", "множество",
-               "ряд", "большинство", "меньшинство"):
+    if raw in _sw.QUANT_SURFACE:
         return True
     lemma = (token.get("lemma") or "").strip().lower()
-    return lemma in ("процент", "часть", "множество", "ряд", "большинство",
-                     "меньшинство", "много", "мало", "несколько")
+    return lemma in _sw.QUANT_LEMMAS
 
 
 def _has_quantifier(tokens, start: int, index: int) -> bool:
