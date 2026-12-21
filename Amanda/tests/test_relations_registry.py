@@ -39,3 +39,19 @@ def test_all_base_relations_are_registered():
     for syn in base.get("synapses", []):
         rel = syn.get("rel")
         assert REGISTRY.get_by_name(rel) is not None, rel
+
+
+def test_registry_is_complete_for_all_ir_opcodes():
+    """§27 п.10: опкоды эмоций сознательно остаются в реестре.
+
+    `REL_TRUST/REL_BETRAYAL/REL_FEAR/REL_AGGRESSION/REL_LOVE/REL_HUNGER`
+    — типы синапсов ядра (есть в ir.REL), а не «модуль эмоций». Реестр
+    обязан знать ВСЕ опкоды ядра с теми же id; убрать их из реестра
+    значило бы сделать его непоследовательным.
+    """
+    from engine.relations import REGISTRY
+    from engine.ir import REL
+    for name, code in REL.items():
+        rel = REGISTRY.get_by_name(name)
+        assert rel is not None, name
+        assert rel.id == code, (name, rel.id, code)
