@@ -142,7 +142,7 @@ def test_audit_service_words_derived_from_language():
 def test_big_language_tables_live_in_data():
     """R6=0: CHANGE_VERBS и пары вида — в data/lang_tables.json, не в коде."""
     from lang.ru import lang_tables, frames, label_words
-    assert len(frames.CHANGE_VERBS) == 51
+    assert len(frames.CHANGE_VERBS) == 52   # +продлять (§27 п.5)
     assert len(label_words.ASPECT_PERFECTIVE) == 56
     assert len(label_words.ASPECT_IMPERFECTIVE) == 58
     assert lang_tables.change_verbs() == frames.CHANGE_VERBS

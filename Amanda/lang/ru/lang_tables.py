@@ -56,3 +56,11 @@ def aspect_imperfective() -> frozenset:
     """Множество несовершенных форм."""
     out = _load().get("aspect_imperfective")
     return frozenset(out) if isinstance(out, (list, tuple)) else frozenset()
+
+
+def nominalisations() -> Dict[str, str]:
+    """Глагол → существительное-номинализация (язык словообразования)."""
+    out = _load().get("nominalisations")
+    if not isinstance(out, dict):
+        return {}
+    return {str(k).lower(): str(v).lower() for k, v in out.items()}
