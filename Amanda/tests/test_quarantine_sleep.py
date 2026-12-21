@@ -402,3 +402,64 @@ def test_wiki_alone_does_not_reach_threshold():
     assert conf < 0.85
     # а знак словаря (sign 0.47) — ровно хватает
     assert 0.3825 + 0.47 >= 0.85
+
+
+# ── пункт 1 плана: объект из БТС (object_words) в сне ────────────────────
+
+
+def test_gramota_confirms_object_by_lemma(monkeypatch):
+    """Словарь назвал объект («текст») — сравнение по нормальной форме."""
+    from tools import gramota_check as gc
+    monkeypatch.setattr(gc, "offline", lambda: False)
+    monkeypatch.setattr(gc, "object_words",
+                        lambda w: ["создавать", "какой-л", "текст"])
+    assert gc.confirms_object("создавать", "тексты") is True
+    assert gc.confirms_object("создавать", "вес") is False
+    # энциклопедия сама себя не подтверждает
+    assert gc.confirms_object("создавать", "текст",
+                              source_type="encyclopedia") is False
+
+
+def test_sleep_marks_object_evidence(monkeypatch):
+    """OBJECT_OF с объектом из БТС: свидетельство `object`, шаг факта."""
+    from engine import sleep, web_check
+    from tools import gramota_check as gc
+    base = {
+        "entities": {"создавать": {"id": 1}, "текст": {"id": 2}},
+        "synapses": [],
+        "quarantine": [{
+            "source": 1, "target": 2, "rel": "OBJECT_OF",
+            "confidence": 0.5, "origin": "rwn_sense", "evidence": 1,
+            "checks": [],
+        }],
+    }
+    monkeypatch.setattr(web_check, "offline", lambda: False)
+    monkeypatch.setattr(web_check, "check_edge", lambda *a, **k: {
+        "ok": False, "sign": None, "quote": None, "why": "none"})
+    monkeypatch.setattr(gc, "offline", lambda: False)
+    monkeypatch.setattr(gc, "object_words",
+                        lambda w: ["создавать", "какой-л", "текст"])
+    st = sleep.run(base, use_wiki=False, online=True, ask_user=True)
+    assert st["object_confirmed"] == 1 and st["promoted"] == 1
+    edge = [s for s in base["synapses"] if s["source"] == 1][0]
+    assert "object" in edge["checks"]
+    assert edge["confidence"] >= 0.85
+    assert not sleep.pending_questions(base)
+
+
+def test_sleep_object_evidence_needs_online(monkeypatch):
+    """Без online (или offline) словарь не зовём — object не появляется."""
+    from engine import sleep
+    monkeypatch.setenv("AMANDA_OFFLINE", "1")
+    base = {
+        "entities": {"создавать": {"id": 1}, "текст": {"id": 2}},
+        "synapses": [],
+        "quarantine": [{
+            "source": 1, "target": 2, "rel": "OBJECT_OF",
+            "confidence": 0.3, "origin": "rwn_sense", "evidence": 1,
+            "checks": [],
+        }],
+    }
+    st = sleep.run(base, use_wiki=False, online=False, ask_user=False)
+    assert st["object_confirmed"] == 0
+    assert base["quarantine"] and "object" not in base["quarantine"][0]["checks"]

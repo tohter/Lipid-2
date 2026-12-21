@@ -148,6 +148,42 @@ def object_words(word: str) -> List[str]:
     return [w.lower() for w in words]
 
 
+def _lemma(word: str) -> str:
+    """Нормальная форма слова (для сравнения объекта со словарём)."""
+    word = (word or "").strip().lower()
+    if not word:
+        return ""
+    try:
+        from teachers import lexicon
+        morph = lexicon._ensure_morph()
+        if morph is not None:
+            return morph.parse(word)[0].normal_form
+    except Exception:
+        pass
+    return word
+
+
+def confirms_object(word: str, target: str,
+                    source_type: Optional[str] = None) -> bool:
+    """Словарь БТС называет объект `target` в определении глагола `word`?
+
+    Это свидетельство объекта (не знака). Сравнение по нормальным формам:
+    «создавать текст» и «создаю тексты» — один объект. Сеть только при
+    online (offline() → False), энциклопедия сама себя не подтверждает.
+    """
+    if offline():
+        return False
+    if (source_type or "").strip().lower() == "encyclopedia":
+        return False
+    want = _lemma(target)
+    if not want:
+        return False
+    for w in object_words(word):
+        if _lemma(w) == want:
+            return True
+    return False
+
+
 def check_edge(src: str, tgt: str, rel: str,
                source_type: Optional[str] = None) -> Dict:
     """Проверить ребро по словарям Грамоты.
