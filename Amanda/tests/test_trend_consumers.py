@@ -102,3 +102,30 @@ def test_trend_by_itself_gives_no_reason_not_no_event(tmp_path):
     finally:
         simulate.DATA = old
     assert r["answer_status"] == "no_reason"
+
+
+COMPOUND_ENTS = {
+    "уровень": {"id": 10, "kind": "entity"},
+    "никотин": {"id": 11, "kind": "entity"},
+    "уровень никотин": {"id": 12, "kind": "entity", "trend": -1},
+}
+
+
+def test_trend_card_with_compound_name_matches_parts_in_question(tmp_path):
+    """Вопрос называет части составного имени («уровнем никотина») — карточка
+    многословная («уровень никотин»): trend находится по словам имени."""
+    import simulate
+    base = {"entities": dict(COMPOUND_ENTS), "synapses": [], "quarantine": []}
+    p = _write_base(tmp_path, base)
+    old = simulate.DATA
+    try:
+        simulate.DATA = p
+        what = simulate.ask("Что происходит с уровнем никотина?")
+        check = simulate.ask("Уровень никотина падает?")
+    finally:
+        simulate.DATA = old
+    assert what["answer_status"] == "explained"
+    assert "уровень" in what["answer"].lower()
+    assert "пада" in what["answer"].lower()
+    assert check["answer_status"] == "explained"
+    assert check["answer"].lower().startswith("да")

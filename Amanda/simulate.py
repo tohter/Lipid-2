@@ -511,17 +511,34 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
             continue
         if tr in (-1, 1):
             cards.append((lem, int(meta["id"]), tr))
+    def _trend_card(mentions_list):
+        """Карточка trend для упоминания: по id или по составному имени.
+
+        Учитель пишет многословное имя изменения («уровень никотин»),
+        а вопрос называет части по отдельности («уровнем никотина»).
+        Сопоставляем по всем словам имени карточки, а не только по id.
+        """
+        mids = {int(m["id"]) for m in mentions_list if m.get("id")}
+        labels = {(ctx.label(i) or "").strip().lower() for i in mids}
+        labels.discard("")
+        for lem, eid, tr in cards:
+            if eid in mids:
+                return lem, eid, tr
+            words = set((lem or "").lower().split())
+            if len(words) >= 2 and words <= labels:
+                return lem, eid, tr
+        return None
+
     if not asking_reason:
         if qsign and mentions:
             # «X растёт?» — сверяем знак с карточкой упомянутого понятия
-            for m in mentions:
-                mid = int(m["id"])
-                for lem, eid, tr in cards:
-                    if eid == mid:
-                        return {"type": "trend_check",
-                                "who": ctx.label(eid) or lem,
-                                "verb": qverb, "sign": qsign,
-                                "yes": tr == qsign}
+            hit = _trend_card(mentions)
+            if hit:
+                lem, eid, tr = hit
+                return {"type": "trend_check",
+                        "who": ctx.label(eid) or lem,
+                        "verb": qverb, "sign": qsign,
+                        "yes": tr == qsign}
             return None
         if qsign and not mentions:
             names = sorted(lem for lem, _e, tr in cards if tr == qsign)
@@ -534,14 +551,13 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
                 or low.startswith("что произошло")
                 or low.startswith("что случилось")):
             # «что происходит с X?» — знак изменения из карточки X
-            for m in mentions:
-                mid = int(m["id"])
-                for lem, eid, tr in cards:
-                    if eid == mid:
-                        return {"type": "trend",
-                                "who": ctx.label(eid) or lem,
-                                "verb": "расти" if tr > 0 else "падать",
-                                "sign": tr}
+            hit = _trend_card(mentions)
+            if hit:
+                lem, eid, tr = hit
+                return {"type": "trend",
+                        "who": ctx.label(eid) or lem,
+                        "verb": "расти" if tr > 0 else "падать",
+                        "sign": tr}
             return None
 
     if not mentions:
@@ -911,7 +927,8 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
     # Вопрос о ИЗМЕНЕНИИ («почему X растёт/падает?»): сначала граф (think_why),
     # потом события рассказа со знаком (понималка кладёт sign и modality).
     change_sign_q = _question_change(qtext)[0]
-    if change_sign_q:
+    low_q = (qtext or "").lower()
+    if change_sign_q and ("почему" in low_q or "зачем" in low_q):
         why = _think_why_answer(qtext, base)
         if why:
             return "explained", why

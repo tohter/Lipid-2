@@ -37,7 +37,12 @@ def _is_question(sentence: str) -> bool:
     if s.endswith("?"):
         return True
     first = s.lower().split()[0].strip(".,!?:;\"\'()[]{}")
-    return first in _QUESTION_STARTERS
+    if first not in _QUESTION_STARTERS:
+        return False
+    # Без «?» вопросительное слово в начале сложного предложения — это
+    # придаточное («Когда человек долго не курит, уровень падает…»), а не
+    # вопрос. Вопрос без «?» — короткая фраза без запятой («что такое никотин»).
+    return "," not in s
 
 
 def split_hist_question(text: str) -> Tuple[str, List[str]]:
