@@ -16,6 +16,7 @@ lang/ru/understand.py — ЯЗЫКОВОЙ ДВИЖОК: русский текс
 Выход: список событий {subject:int, action:int, obj:int, recipient:int,
                         about:int, text:str, negated:bool} для движка.
 """
+import re
 from typing import Dict, List, Optional
 
 from pymorphy3 import MorphAnalyzer
@@ -25,7 +26,8 @@ _MORPH = MorphAnalyzer()
 # ролевые предлоги — ЕДИНСТВЕННЫЙ источник правды в `lang/ru/prepositions.py`
 # (аудит 19.12.2026, R3: было 5 копий). Фолбэк-дубликата больше нет:
 # при сбое импорта лучше упасть, чем молча жить со своей копией.
-from lang.ru.prepositions import PREPOSITIONS as _PREPOSITIONS
+from lang.ru.prepositions import (PREPOSITIONS as _PREPOSITIONS,
+                                   PREPOSITIONS_ONLY as _PREPOSITIONS_ONLY)
 from lang.ru import frames as _frames
 
 _COMP_PREP = "с"        # «с канарейкой» — соучастник (твор.)
@@ -57,10 +59,13 @@ def _tag(word: str) -> dict:
     return {
         "word": word,
         "lemma": t.normal_form,
-        "pos": t.tag.POS,
+        "pos": str(t.tag.POS) if t.tag.POS else None,
         "case": t.tag.case,
         "cases": cases,
         "animacy": t.tag.animacy,
+        # род/число — для анафоры-местоимений («он» -> «никотин»)
+        "gender": t.tag.gender,
+        "number": t.tag.number,
         # местоименное прилагательное и его «тотальность» (весь/каждый):
         # «на всю улицу» — всеобщность без списка слов-меток.
         "apro": "Apro" in t.tag.grammemes,
@@ -85,10 +90,157 @@ def _words(text: str) -> List[str]:
 
 
 def split_sentences(text: str) -> List[str]:
-    """Разбивает текст на предложения по .!?…"""
-    import re
-    parts = re.split(r"[.!?…]+", text)
+    """Разбивает текст на предложения по .!?… и переносам строк.
+
+    Заголовок без точки («Курение и зависимость») — отдельная строка,
+    иначе он склеивался со следующим предложением и его слова становились
+    подлежащими чужого глагола.
+    """
+    parts = re.split(r"[.!?…\n]+", text)
     return [p.strip() for p in parts if p.strip()]
+
+
+# ── токенизация с пунктуацией (границы клауз и деепричастных оборотов) ──
+_TOKEN_RE = re.compile(
+    r"[А-Яа-яЁёA-Za-z0-9]+(?:-[А-Яа-яЁёA-Za-z0-9]+)?|[.,!?;:()—–]")
+_PUNCT_WORDS = frozenset(".,!?;:()—–")
+#: Подчинительные/сочинительные союзы и относительные местоимения:
+#: начинают новую клаузу (подлежащее ищется в своей клаузе).
+_CLAUSE_CONJ = frozenset({
+    "когда", "пока", "потому", "что", "чтобы", "если", "хотя", "чем",
+    "а", "но", "однако", "зато", "или", "либо", "поскольку", "будто",
+    "который", "которая", "которое", "которые",
+})
+_COORD_WORDS = frozenset({"и", "а", "но", "однако", "зато", "или", "либо"})
+#: Притяжательные местоимения — не подлежащее (грамматика).
+_POSSESSIVE_PRONOUNS = frozenset({
+    "их", "его", "её", "ее", "свой", "своя", "своё", "свое", "свои",
+    "наш", "наши", "ваш", "ваши", "мой", "моя", "мои",
+})
+
+
+def _punct_token(raw: str) -> dict:
+    return {"word": raw, "lemma": raw, "pos": "PUNCT", "case": None,
+            "cases": set(), "animacy": None, "gender": None,
+            "number": None, "apro": False, "subx": False, "prcl": False,
+            "raw": raw}
+
+
+def _tokens_of(sentence: str) -> List[dict]:
+    """Токены предложения: слова с морфологией + знаки препинания.
+
+    Пунктуация сохраняется как отдельные токены: без неё нельзя отделить
+    клаузу, деепричастный оборот и вставку в скобках.
+    """
+    out: List[dict] = []
+    for m in _TOKEN_RE.finditer(sentence):
+        raw = m.group(0)
+        if raw in _PUNCT_WORDS:
+            out.append(_punct_token(raw))
+            continue
+        tok = _tag(raw)
+        tok["raw"] = raw
+        # «который» pymorphy помечает прилагательным, но в придаточном это
+        # относительное местоимение-подлежащее.
+        if tok["lemma"] in ("который", "которая", "которое", "которые"):
+            tok["pos"] = "NPRO"
+            tok["rel_pronoun"] = True
+            if tok["case"]:
+                tok.setdefault("cases", set()).add(tok["case"])
+        out.append(tok)
+    return out
+
+
+def _paren_depths(toks: List[dict]) -> List[int]:
+    """Глубина скобок для каждого токена (вставка в скобках = глубина > 0)."""
+    depths: List[int] = []
+    d = 0
+    for t in toks:
+        raw = t.get("word") or ""
+        if raw == "(":
+            d += 1
+            depths.append(d)
+        elif raw == ")":
+            depths.append(d)
+            d = max(0, d - 1)
+        else:
+            depths.append(d)
+    return depths
+
+
+def _atomic_chunks(toks: List[dict]) -> List[tuple]:
+    """Клаузы-заготовки: разрезаны по пунктуации и подчинительным союзам."""
+    chunks: List[tuple] = []
+    start = None
+    for i, t in enumerate(toks):
+        if t["pos"] == "PUNCT":
+            if start is not None and i > start:
+                chunks.append((start, i))
+            start = None
+            continue
+        is_boundary = (
+            t.get("rel_pronoun")
+            or (t.get("lemma") in _CLAUSE_CONJ
+                and t["pos"] not in ("NOUN", "NPRO", "Name"))
+        )
+        if is_boundary:
+            if start is not None and i > start:
+                chunks.append((start, i))
+            start = i
+            continue
+        if start is None:
+            start = i
+    if start is not None and start < len(toks):
+        chunks.append((start, len(toks)))
+    return chunks
+
+
+def _prep_before(toks: List[dict], idx: int, floor: int) -> bool:
+    """Перед существительным (через прилагательные) стоит предлог?"""
+    j = idx - 1
+    while j >= floor:
+        t = toks[j]
+        if t["pos"] in ("ADJF", "ADJS", "PRTF", "PRTS", "NUMR", "COMP"):
+            j -= 1
+            continue
+        if t.get("lemma") in ("весь", "вся", "всё", "все", "этот", "эта",
+                              "это", "эти", "такой", "такая", "такое",
+                              "такие", "свой", "своя", "своё", "свои",
+                              "мой", "моя", "мои", "наш", "наши", "ваш",
+                              "ваши", "его", "её", "ее", "их"):
+            j -= 1
+            continue
+        break
+    return j >= floor and toks[j].get("lemma") in _PREPOSITIONS_ONLY
+
+
+def _matches_pron(cand: dict, want_g, want_n) -> bool:
+    """Совпадает ли род/число кандидата с местоимением."""
+    cg, cn = cand.get("gender"), cand.get("number")
+    if want_n and cn and cn != want_n:
+        return False
+    if want_g and cg and cg != want_g:
+        return False
+    return True
+
+
+def _verb_allows_post_subject(tok: dict, canon: str) -> bool:
+    """Может ли подлежащее стоять ПОСЛЕ глагола.
+
+    В русском это возвратный/непереходный глагол («в дыме содержится
+    никотин», «появляется тяга», «уровень падает»). Переходный глагол
+    («содержит никотин») имеет после себя объект, а не подлежащее.
+    """
+    raw = (tok.get("raw") or tok.get("word") or "").lower()
+    if raw.endswith(("ся", "сь")):
+        return True
+    if _frames.change_sign(canon) is not None:
+        return True
+    if _frames.change_sign(tok.get("lemma") or "") is not None:
+        return True
+    if _frames.stop_sign(canon) is not None:
+        return True
+    return False
 
 
 def _nearest_verb(verbs, toks, pos):
@@ -116,12 +268,22 @@ def understand(text: str, base: Dict) -> List[dict]:
     attributes = base.get("attribute_words", {})  # прилагательное-атрибут -> id (красный/зелёный)
     events: List[dict] = []
 
+    negation_markers = set(base.get(
+        "negation_markers", {"не", "никто", "ни", "никому"}))
+    public_keywords = (
+        (base.get("publicity") or {}).get("public", {}).get("keywords")
+        or base.get("public_keywords")
+        or _PUBLIC_PREFIXES
+    )
+
     # известные в истории сущности (леммы-субъекты) — для контекстного спуска
     # «категория -> потомок» (птичка/птица -> единственная птица в рассказе).
     known_lemmas = set()
     for sent in split_sentences(text):
-        for t in _words(sent):
-            lem = _tag(t)["lemma"]
+        for t in _tokens_of(sent):
+            if t["pos"] == "PUNCT":
+                continue
+            lem = t["lemma"]
             if lem in eid:
                 known_lemmas.add(lem)
             elif synonyms.get(lem) in eid:
@@ -135,10 +297,7 @@ def understand(text: str, base: Dict) -> List[dict]:
         return canon
 
     def _resolve(lem: str) -> int:
-        """Лемма -> id сущности. Цепочка: прямой -> синоним -> категория.
-        Слово-родитель («птица») или его синоним («птичка») спускается к
-        единственному потомку среди известных в истории (канарейка); при
-        неоднозначности/отсутствии остаётся на категории или не распознаётся."""
+        """Лемма -> id сущности. Цепочка: прямой -> синоним -> категория."""
         canon = lem if lem in eid else synonyms.get(lem)
         if canon not in eid:
             return 0
@@ -147,15 +306,34 @@ def understand(text: str, base: Dict) -> List[dict]:
             return eid[list(kids)[0]]
         return eid[canon]
 
+    # История упоминаний для анафоры-местоимений между предложениями:
+    # тема предложения (голова именной группы-подлежащего) + упоминания.
+    history_topics: List[dict] = []
+    history_mentions: List[dict] = []
+
+    def _mention(lemma: str, tok: dict = None) -> Optional[dict]:
+        if not lemma or not _resolve(lemma):
+            return None
+        g = (tok or {}).get("gender")
+        n = (tok or {}).get("number")
+        if not g or not n:
+            p = _MORPH.parse(lemma)[0]
+            g = g or p.tag.gender
+            n = n or p.tag.number
+        return {"lemma": lemma, "gender": g, "number": n}
+
     for sent in split_sentences(text):
-        toks = [_tag(w) for w in _words(sent)]
+        toks = _tokens_of(sent)
         if not toks:
             continue
+        depths = _paren_depths(toks)
 
         # Омонимия: если первый разбор pymorphy неизвестен базе, но другой
         # разбор является известным глаголом/синонимом или существительным,
         # берём его. Это общее правило морфологии, не список исключений.
         for i, token in enumerate(toks):
+            if token["pos"] == "PUNCT":
+                continue
             known_verb = (token["pos"] in _VERB_POS
                           and _canon(token["lemma"]) in eid)
             known_noun = (token["pos"] == "NOUN"
@@ -170,231 +348,447 @@ def understand(text: str, base: Dict) -> List[dict]:
                 if verb_match or noun_match:
                     toks[i] = {
                         "word": token["word"],
+                        "raw": token.get("raw") or token["word"],
                         "lemma": parsed.normal_form,
-                        "pos": parsed.tag.POS,
+                        "pos": str(parsed.tag.POS) if parsed.tag.POS else None,
                         "case": parsed.tag.case,
                         "cases": token.get("cases") or set(),
                         "animacy": parsed.tag.animacy,
+                        "gender": parsed.tag.gender,
+                        "number": parsed.tag.number,
                     }
                     break
 
-        # ── ищем глаголы ──────────────────────────────────────────────
-        verbs = [t for t in toks if t["pos"] in _VERB_POS]
-        if not verbs:
-            continue                      # нет глагола — не событие
+        # Все глагольные токены (включая инфинитивы/деепричастия/причастия).
+        verb_positions = [i for i, t in enumerate(toks)
+                          if t["pos"] in _VERB_POS]
+        if not verb_positions:
+            # предложение без глагола: запоминаем тему для анафоры
+            # («Никотин — это алкалоид…» -> тема «никотин» для «Он»).
+            topic_tok = None
+            for i, t in enumerate(toks):
+                if (t["pos"] in ("NOUN", "Name") and _has_case(t, "nomn")
+                        and depths[i] == 0 and not _prep_before(toks, i, 0)
+                        and _resolve(t["lemma"])):
+                    topic_tok = t
+                    break
+            m = _mention(topic_tok["lemma"], topic_tok) if topic_tok else None
+            if m:
+                history_topics.append(m)
+                history_mentions.append(m)
+            continue
 
-        # Отрицание должно относиться к конкретному глаголу, а не ко всему
-        # предложению. Маркеры передаются данными из базы.
-        negation_markers = set(base.get(
-            "negation_markers", {"не", "никто", "ни", "никому"}))
-        # Метки публичности берём из ДАННЫХ базы в порядке приоритета:
-        #   publicity.public.keywords (основное место) -> public_keywords
-        #   (совместимость) -> константа _PUBLIC_PREFIXES (последний резерв).
-        # Код не должен диктовать, какие слова означают «вслух/всем».
-        public_keywords = (
-            (base.get("publicity") or {}).get("public", {}).get("keywords")
-            or base.get("public_keywords")
-            or _PUBLIC_PREFIXES
-        )
-        # Публичность — по ЛЕММАМ, а не подстрокой: в тексте «на всю улицу»,
-        # а ключ в данных «улица»; подстрока «улица» в «улицу» не входит.
-        # Плюс грамматический признак всеобщности: «весь» (Apro+Subx) в любом
-        # падеже — «на всю улицу», «всем рассказал» — это тоже публично.
-        sent_lemmas = {t["lemma"] for t in toks}
+        # ── метки публичности и настроения (по предложению) ──────────
+        sent_lemmas = {t["lemma"] for t in toks if t["pos"] != "PUNCT"}
         totality = any(t.get("apro") and t.get("subx") for t in toks)
         audience_id = int(totality
                           or any(k in sent_lemmas for k in public_keywords))
-        # публичность относится к БЛИЖАЙШЕМУ глаголу, а не ко всему
-        # предложению: «кошка видит, как канарейка … на всю улицу
-        # рассказывает» — публичен один глагол (рассказывает), а не «видит».
         public_positions = [i for i, t in enumerate(toks)
                             if (t.get("apro") and t.get("subx"))
                             or t["lemma"] in public_keywords]
         verb_audience = {}
-        for v in verbs:
-            vi0 = toks.index(v)
+        for vi, v in enumerate(toks):
+            if v["pos"] not in _VERB_POS:
+                continue
             if audience_id and public_positions:
-                nearest = min(public_positions, key=lambda i: abs(i - vi0))
-                # публичность — только БЛИЖАЙШЕМУ глаголу предложения
-                verb_audience[id(v)] = 1 if vi0 == _nearest_verb(
-                    verbs, toks, nearest) else 0
+                nearest = min(public_positions, key=lambda i: abs(i - vi))
+                verb_audience[id(v)] = 1 if vi == _nearest_verb_index(
+                    toks, verb_positions, nearest) else 0
             else:
                 verb_audience[id(v)] = audience_id
 
-
-        # ── для каждого глагола: субъект = ближайшее сущ. (им.) перед ним ────
-        # предмет доверия (по всему предложению): слово с key_box
         about = None
         for t in toks:
             if t["lemma"] in key_box_words:
                 about = t["lemma"]
                 break
-
-        # атрибут-прилагательное (цвет светофора): из данных kind=='attribute'.
-        # Берём первый из слов-атрибутов в предложении (красный/зелёный/жёлтый).
         attribute = None
         for t in toks:
             if t["lemma"] in attributes:
                 attribute = t["lemma"]
                 break
-
-        # настроение (наречия-эмоции: весело/грустно) — привязка к СВОЕМУ
-        # глаголу, по одному разу. Наречие вешается на БЛИЖАЙШИЙ глагол:
-        # «жили дружно, играли весело» -> «весело» только к «играли».
-        # Наречие НЕ размазывается по всему предложению (иначе «жила» тоже
-        # получило бы +настроение за «весело», что противоречит модели: жить
-        # вместе влияет только на близость, а не на настроение).
-        verb_mood = {id(v): [] for v in verbs}
-        for t in toks:
+        verb_mood = {id(toks[i]): [] for i in verb_positions}
+        for i, t in enumerate(toks):
             if t["lemma"] not in mood_words:
                 continue
-            mi = toks.index(t)
-            # ближайший глагол по позиции токена
-            nearest = min(verbs,
-                          key=lambda v: abs(toks.index(v) - mi))
-            verb_mood[id(nearest)].append(mood_words[t["lemma"]])
+            nearest = min(verb_positions, key=lambda j: abs(j - i))
+            verb_mood[id(toks[nearest])].append(mood_words[t["lemma"]])
 
-        for v in verbs:
-            vlem = v["lemma"]
-            canon = _canon(vlem)
-            audience_id = verb_audience.get(id(v), 0)
-            by_audience = base.get("audience_canon", {}).get(canon, {})
-            canon = by_audience.get(str(audience_id), canon)
-            if canon not in eid:
-                continue            # глагол вне базы — пропускаем
-            vlem = canon
-            vi = toks.index(v)
-            negated = vi > 0 and (toks[vi - 1]["lemma"] in negation_markers
-                                  or toks[vi - 1].get("prcl"))
-            # ЗНАК и ОТНОШЕНИЕ из языка (рамки/глаголы изменения): «усиливать»
-            # -> INCREASES, «снижать» -> DECREASES, «падать» -> -1. Это не
-            # догадка о мире, а значение глагола; понималка сообщает его
-            # движку, чтобы событие «X снижает Y» несло знак, а не только
-            # имена участников.
-            change = _frames.change_sign(vlem)
-            if change is None:
-                change = _frames.change_sign(v["lemma"])
-            rel = ""
-            sign = 0
-            if change is not None:
-                sign = int(change)
-                rel = "INCREASES" if sign > 0 else "DECREASES"
+        # ── клаузы: подлежащее — голова именной группы своей клаузы ──
+        chunks = _atomic_chunks(toks)
+        anchor_idx = []
+        for ci, (cs, ce) in enumerate(chunks):
+            if any(toks[k]["pos"] == "VERB" for k in range(cs, ce)):
+                anchor_idx.append(ci)
+        if not anchor_idx:
+            # только инфинитивы/деепричастия без сказуемого — не событие
+            continue
+        # Модификаторы без глагола и деепричастные обороты присоединяем
+        # к клаузе для поиска её подлежащего (но объект ищем в своём куске).
+        owner = {}
+        first_anchor = anchor_idx[0]
+        for ci in range(len(chunks)):
+            if ci in anchor_idx:
+                owner[ci] = ci
+                continue
+            if ci < first_anchor:
+                owner[ci] = first_anchor
             else:
-                frs = _frames.TABLE.get_frames(vlem)
-                if len(frs) == 1:
-                    rel = frs[0].rel
-                    if rel == "INCREASES":
-                        sign = 1
-                    elif rel == "DECREASES":
-                        sign = -1
-            if negated and sign:
-                sign = -sign
-                rel = "INCREASES" if sign > 0 else "DECREASES"
-            # МОДАЛЬНОСТЬ клаузы: «может/обычно/редко/склонен…» — класс из
-            # lang/ru/modality.py (must/may/probably_not), а не ярлык.
-            sent_modality = _frames.detect_modality(sent)
+                prev = None
+                for a in anchor_idx:
+                    if a < ci:
+                        prev = a
+                owner[ci] = prev if prev is not None else first_anchor
 
-            # субъект: ВСЕ им. сущ. в им.падеже ПЕРЕД глаголом
-            # (поддержка координации «и»: «кошка и канарейка жили» -> оба)
-            pre_idxs = [i for i in range(vi)
-                        if toks[i]["pos"] in _NOUN_POS
-                        and _has_case(toks[i], "nomn")]
-            pre = [toks[i] for i in pre_idxs]
-            anim_pre = [p for p in pre if p["animacy"] == "anim"] or pre
-            if len(pre_idxs) >= 2:
-                joined = any(t["lemma"] == "и"
-                             for t in toks[pre_idxs[0]:pre_idxs[-1]])
-            else:
-                joined = False
-            subjects = [p["lemma"] for p in anim_pre
-                        if _resolve(p["lemma"])]  # синонимы и категории
-            # Инфинитив-субъект: «ускоряться снижает точность» — деятель
-            # выражен инфинитивом (рамка условия/изменения), а не именем.
-            if not subjects:
-                for j in range(vi - 1, -1, -1):
-                    if toks[j]["pos"] in ("INFN", "GRND"):
-                        if toks[j]["lemma"] in eid or _canon(
-                                toks[j]["lemma"]) in eid:
-                            subjects = [toks[j]["lemma"]]
-                            joined = True
-                        break
-                    if toks[j]["pos"] == "VERB":
-                        break
-            if not subjects:
-                continue            # субъект не знаем — не выдумываем
-            if not joined:
-                subjects = subjects[-1:]   # только ближайший (прежнее поведение)
+        def _resolve_pronoun(index: int):
+            """Местоимение-подлежащее -> лемма антецедента (или None)."""
+            tok = toks[index]
+            want_g = tok.get("gender")
+            want_n = tok.get("number")
+            if tok.get("rel_pronoun"):
+                # относительное местоимение: ближайшая голова именной группы
+                # левее, вне вставки в скобках, того же рода/числа.
+                d0 = depths[index] if index < len(depths) else 0
+                for k in range(index - 1, -1, -1):
+                    tk = toks[k]
+                    if depths[k] > d0:
+                        continue
+                    if tk["pos"] not in ("NOUN", "Name"):
+                        continue
+                    if _prep_before(toks, k, 0):
+                        continue
+                    if _matches_pron(tk, want_g, want_n):
+                        return tk["lemma"]
+                # запасной путь: тема прошлого предложения
+                for m in reversed(history_topics):
+                    if _matches_pron(m, want_g, want_n):
+                        return m["lemma"]
+                return None
+            # личное местоимение: тема последнего подходящего предложения
+            for m in reversed(history_topics):
+                if _matches_pron(m, want_g, want_n):
+                    return m["lemma"]
+            for m in reversed(history_mentions):
+                if _matches_pron(m, want_g, want_n):
+                    return m["lemma"]
+            return None
 
-            # получатель: сущ. в твор.падеже после предлога «с»
-            recipient = None
-            for k in range(vi + 1, len(toks)):
-                if (k > 0 and toks[k - 1]["lemma"] == _COMP_PREP
-                        and toks[k]["pos"] in _NOUN_POS
-                        and toks[k]["case"] == "ablt"):
-                    recipient = toks[k]["lemma"]
-                    break
-            # анафора: «с ней / с ним / с нею» -> последнее анимированное сущ.
-            if recipient is None:
-                # «с ней» может стоять как ПОСЛЕ, так и ПЕРЕД глаголом
-                for window in (range(vi + 1, len(toks)),
-                               range(0, vi)):
-                    for k in window:
-                        if (k > 0 and toks[k - 1]["lemma"] == _COMP_PREP
-                                and toks[k]["pos"] == "NPRO"):
-                            for t2 in reversed(toks[:vi]):
-                                if (t2["pos"] in _NOUN_POS
-                                        and t2["animacy"] == "anim"):
-                                    recipient = t2["lemma"]
-                                    break
+        def _find_subject(group_start, first_finite, anchor_start,
+                          anchor_end, prev_subject):
+            """Голова именной группы-подлежащего клаузы (лемма) или []."""
+            subj: List[str] = []
+            saw_nonfinite = False
+            j = group_start
+            while j < first_finite:
+                t = toks[j]
+                if t["pos"] == "PUNCT":
+                    j += 1
+                    continue
+                if t["pos"] in ("INFN", "GRND", "PRTF", "PRTS"):
+                    saw_nonfinite = True
+                    j += 1
+                    continue
+                if t["pos"] == "NPRO":
+                    if t.get("rel_pronoun"):
+                        res = _resolve_pronoun(j)
+                        if res:
+                            subj = [res]
+                        break
+                    if t["lemma"] in _PRONOUNS and _has_case(t, "nomn"):
+                        res = _resolve_pronoun(j)
+                        if res:
+                            subj = [res]
+                        break
+                    # притяжательные/указательные/служебные — пропуск
+                    j += 1
+                    continue
+                if t["pos"] in ("NOUN", "Name"):
+                    if not _has_case(t, "nomn"):
+                        j += 1
+                        continue
+                    if _prep_before(toks, j, group_start):
+                        j += 1
+                        continue
+                    if depths[j] > 0:
+                        j += 1
+                        continue
+                    # существительное после инфинитива/деепричастия в
+                    # винительном — это его объект, а не подлежащее
+                    # («бросить курение бывает трудно»).
+                    if saw_nonfinite and _has_case(t, "accs"):
+                        j += 1
+                        continue
+                    if not _resolve(t["lemma"]):
+                        j += 1
+                        continue
+                    subj = [t["lemma"]]
+                    # координация «кошка и канарейка»: однородные головы
+                    k = j + 1
+                    had_conj = False
+                    while k < first_finite:
+                        tk = toks[k]
+                        if tk["lemma"] in ("и", "или", "либо") \
+                                and tk["pos"] not in ("NOUN", "NPRO"):
+                            had_conj = True
+                        elif (tk["pos"] in ("NOUN", "Name")
+                              and had_conj and _has_case(tk, "nomn")
+                              and not _prep_before(toks, k, j)
+                              and depths[k] == 0 and _resolve(tk["lemma"])):
+                            subj.append(tk["lemma"])
+                            had_conj = False
+                        elif tk["pos"] in ("VERB", "INFN", "GRND", "PRTF",
+                                           "PRTS"):
                             break
-                    if recipient is not None:
-                        break
+                        k += 1
+                    break
+                j += 1
 
-            # дательный получатель «кому»: доверила канарейке, вверил ежу
-            # (одушевлённое сущ. в дат.падеже, после глагола; fallback после
-            # «с+твор.» и анафоры)
-            if recipient is None:
-                for k in range(vi + 1, len(toks)):
-                    if (toks[k]["pos"] in _NOUN_POS
-                            and toks[k]["case"] == "datv"
-                            and toks[k]["animacy"] == "anim"):
+            # Инфинитив-субъект: «Ускоряться снижает точность».
+            if not subj:
+                fv = toks[first_finite]
+                if _canon(fv["lemma"]) in eid:
+                    for j in range(group_start, first_finite):
+                        t = toks[j]
+                        if t["pos"] == "PUNCT":
+                            continue
+                        if t["pos"] == "INFN":
+                            if t["lemma"] in eid or _canon(t["lemma"]) in eid:
+                                subj = [t["lemma"]]
+                                _inf_subject_ids.add(id(t))
+                            break
+                        if t["pos"] in ("NOUN", "Name", "NPRO"):
+                            # имя перед инфинитивом: если оно не подошло
+                            # (объект/обстоятельство), инфинитив-субъект
+                            # всё равно проверяем
+                            break
+
+            # Постпозитивное подлежащее: «в дыме содержится никотин».
+            if not subj:
+                fv = toks[first_finite]
+                if _verb_allows_post_subject(fv, _canon(fv["lemma"])):
+                    for k in range(first_finite + 1, anchor_end):
+                        t = toks[k]
+                        if t["pos"] not in ("NOUN", "Name"):
+                            continue
+                        if not _has_case(t, "nomn"):
+                            continue
+                        if _prep_before(toks, k, anchor_start):
+                            continue
+                        if depths[k] > 0:
+                            continue
+                        if _resolve(t["lemma"]):
+                            subj = [t["lemma"]]
+                            _post_subject_ids.add(id(t))
+                            break
+            # Опущенное подлежащее при сочинительном союзе с запятой:
+            # «Организм … , и формирует привычку».
+            if not subj and prev_subject is not None and anchor_start < len(
+                    toks) and toks[anchor_start].get("lemma") in _COORD_WORDS:
+                subj = list(prev_subject)
+            return subj
+
+        _inf_subject_ids = set()
+        _post_subject_ids = set()
+        anchor_subjects = {}
+        anchor_owner = {}
+        prev_subj = None
+        for a in anchor_idx:
+            # диапазон группы: все куски, владелец которых этот anchor
+            members = [chunks[ci] for ci in range(len(chunks))
+                       if owner.get(ci) == a]
+            gstart = min(cs for cs, _ in members)
+            cs, ce = chunks[a]
+            first_finite = next(k for k in range(cs, ce)
+                                if toks[k]["pos"] == "VERB")
+            subj = _find_subject(gstart, first_finite, cs, ce, prev_subj)
+            anchor_subjects[a] = subj
+            anchor_owner[a] = subj
+            if subj:
+                prev_subj = subj
+
+        def _find_object(vi: int, cs: int, ce: int):
+            # до следующего глагола в том же куске, чтобы не взять объект
+            # соседнего сказуемого
+            stop = ce
+            for k in range(vi + 1, ce):
+                if toks[k]["pos"] in _VERB_POS:
+                    stop = k
+                    break
+            for k in range(vi + 1, stop):
+                t = toks[k]
+                if t["pos"] == "PUNCT":
+                    continue
+                if t["pos"] not in ("NOUN", "NPRO", "Name"):
+                    continue
+                if t["lemma"] in _PRONOUNS:
+                    continue
+                if not _has_case(t, "accs"):
+                    continue
+                if _prep_before(toks, k, cs):
+                    continue
+                if id(t) in _post_subject_ids:
+                    continue
+                if depths[k] > 0:
+                    continue
+                return t["lemma"]
+            return None
+
+        # ── события по глаголам клауз ─────────────────────────────────
+        for ci, (cs, ce) in enumerate(chunks):
+            chunk_verbs = [k for k in range(cs, ce)
+                           if toks[k]["pos"] in _VERB_POS]
+            if not chunk_verbs:
+                continue
+            own_anchor = ci if ci in anchor_idx else owner.get(ci)
+            subjects_lem = list(anchor_subjects.get(own_anchor) or [])
+            if not subjects_lem:
+                continue            # субъект не знаем — не выдумываем
+            # чисто инфинитивные придаточные без сказуемого пропускаем:
+            # у них нет своего подлежащего («нужно пережить период»).
+            has_finite_here = any(toks[k]["pos"] == "VERB"
+                                  for k in chunk_verbs)
+            if not has_finite_here and all(toks[k]["pos"] == "INFN"
+                                           for k in chunk_verbs):
+                continue
+            for vi in chunk_verbs:
+                v = toks[vi]
+                if id(v) in _inf_subject_ids:
+                    continue       # инфинитив-субъект, не событие
+                # инфинитив после существительного-подлежащего в том же
+                # куске — дополнение имени («тяга закурить»), не действие
+                if v["pos"] == "INFN":
+                    has_finite_before = any(
+                        toks[k]["pos"] == "VERB"
+                        for k in range(cs, vi))
+                    if has_finite_before and any(
+                            toks[k]["pos"] in ("NOUN", "Name")
+                            and id(toks[k]) not in _post_subject_ids
+                            for k in range(cs, vi)
+                            if k > max([q for q in range(cs, vi)
+                                        if toks[q]["pos"] == "VERB"]
+                                       or [cs - 1])):
+                        continue
+                vlem = v["lemma"]
+                canon = _canon(vlem)
+                aud = verb_audience.get(id(v), 0)
+                by_audience = base.get("audience_canon", {}).get(canon, {})
+                canon = by_audience.get(str(aud), canon)
+                if canon not in eid:
+                    continue        # глагол вне базы — пропускаем
+                vlem = canon
+                negated = vi > 0 and (
+                    toks[vi - 1]["lemma"] in negation_markers
+                    or toks[vi - 1].get("prcl"))
+                change = _frames.change_sign(vlem)
+                if change is None:
+                    change = _frames.change_sign(v["lemma"])
+                rel = ""
+                sign = 0
+                if change is not None:
+                    sign = int(change)
+                    rel = "INCREASES" if sign > 0 else "DECREASES"
+                else:
+                    frs = _frames.TABLE.get_frames(vlem)
+                    if len(frs) == 1:
+                        rel = frs[0].rel
+                        if rel == "INCREASES":
+                            sign = 1
+                        elif rel == "DECREASES":
+                            sign = -1
+                if negated and sign:
+                    sign = -sign
+                    rel = "INCREASES" if sign > 0 else "DECREASES"
+                sent_modality = _frames.detect_modality(sent)
+
+                recipient = None
+                for k in range(vi + 1, ce):
+                    if (k > 0 and toks[k - 1]["lemma"] == _COMP_PREP
+                            and toks[k]["pos"] in _NOUN_POS
+                            and toks[k]["case"] == "ablt"):
                         recipient = toks[k]["lemma"]
                         break
+                if recipient is None:
+                    for window in (range(vi + 1, ce), range(cs, vi)):
+                        for k in window:
+                            if (k > 0 and toks[k - 1]["lemma"] == _COMP_PREP
+                                    and toks[k]["pos"] == "NPRO"):
+                                for t2 in reversed(toks[:vi]):
+                                    if (t2["pos"] in _NOUN_POS
+                                            and t2["animacy"] == "anim"):
+                                        recipient = t2["lemma"]
+                                        break
+                                break
+                        if recipient is not None:
+                            break
+                if recipient is None:
+                    for k in range(vi + 1, ce):
+                        if (toks[k]["pos"] in _NOUN_POS
+                                and toks[k]["case"] == "datv"
+                                and toks[k]["animacy"] == "anim"):
+                            recipient = toks[k]["lemma"]
+                            break
 
-            # объект: ближайшее сущ. в винительном падеже ПОСЛЕ глагола
-            obj = None
-            for k in range(vi + 1, len(toks)):
-                if (toks[k]["pos"] in _NOUN_POS
-                        and _has_case(toks[k], "accs")):
-                    # предложный падеж: «на всю улицу», «в детали» — это
-                    # обстоятельство, а не прямой объект (не «видит улицу»)
-                    if k > 0 and toks[k - 1]["lemma"] in _PREPOSITIONS:
-                        continue
-                    obj = toks[k]["lemma"]
+                obj = _find_object(vi, cs, ce)
+                for subject in subjects_lem:
+                    ev = {
+                        "subject": _resolve(subject),
+                        "subject_word": subject,
+                        "action": eid[vlem],
+                        "verb_word": v["word"],
+                        "obj": _resolve(obj) if obj else 0,
+                        "recipient": _resolve(recipient) if recipient
+                        else 0,
+                        "about": eid.get(about, 0) if about else 0,
+                        "attribute": eid.get(attribute, 0) if attribute
+                        else 0,
+                        "audience_id": aud,
+                        "mood": list(verb_mood.get(id(v), [])),
+                        "text": sent,
+                        "negated": negated,
+                        "sign": sign,
+                        "rel": rel,
+                        "modality": sent_modality,
+                    }
+                    events.append(ev)
+
+        # ── запомнить тему/упоминания для следующего предложения ─────
+        sent_events = [e for e in events if e.get("text") == sent]
+        topic = None
+        if sent_events:
+            sw = sent_events[0].get("subject_word")
+            if sw:
+                topic = _mention(sw)
+        if topic is None:
+            for i, t in enumerate(toks):
+                if (t["pos"] in ("NOUN", "Name") and _has_case(t, "nomn")
+                        and depths[i] == 0 and not _prep_before(toks, i, 0)
+                        and _resolve(t["lemma"])):
+                    topic = _mention(t["lemma"], t)
                     break
-
-            # событие НА КАЖДОГО участника при координации «и»
-            for subject in subjects:
-                ev = {
-                    "subject": _resolve(subject),   # синоним/категория
-                    "subject_word": subject,  # исходное слово в тексте (для рода)
-                    "action": eid[vlem],
-                    "verb_word": v["word"],  # сырая форма глагола
-                    "obj": _resolve(obj) if obj else 0,
-                    "recipient": _resolve(recipient) if recipient else 0,
-                    "about": eid.get(about, 0) if about else 0,
-                    "attribute": eid.get(attribute, 0) if attribute else 0,
-                    "audience_id": audience_id,
-                    "mood": list(verb_mood.get(id(v), [])),
-                    "text": sent,
-                    "negated": negated,
-                    "sign": sign,
-                    "rel": rel,
-                    "modality": sent_modality,
-                }
-                events.append(ev)
+        if topic:
+            history_topics.append(topic)
+            history_mentions.append(topic)
+        for ev in sent_events:
+            for key in ("subject_word",):
+                sw = ev.get(key)
+                if sw and (not topic or sw != topic.get("lemma")):
+                    m = _mention(sw)
+                    if m:
+                        history_mentions.append(m)
 
     return events
+
+
+def _nearest_verb_index(toks, verb_positions, pos):
+    """Индекс токена ближайшего глагола к позиции pos (для публичности)."""
+    best = None
+    best_d = None
+    for vi in verb_positions:
+        d = abs(vi - pos)
+        if best_d is None or d < best_d:
+            best_d = d
+            best = vi
+    return best if best is not None else -1
 
 
 # ── леммы слов текста (для поиска сущностей в вопросе) ─────────────────
