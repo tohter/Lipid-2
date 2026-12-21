@@ -446,6 +446,27 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
             return f"{who_sel}: данных о зависимостях нет."
         return f"{who_sel}."
 
+    # ── ИЗМЕНЕНИЕ ИЗ СОБЫТИЙ РАССКАЗА: «X падает, потому что A снижает X» ──
+    if struct.get("type") == "change_event":
+        qverb = struct.get("question_verb", "") or ""
+        agent = struct.get("agent", "") or ""
+        agent_word = struct.get("agent_word", "") or agent
+        mod = struct.get("modality") or "must"
+        hedge = {"must": "", "may": "может ",
+                 "probably_not": "обычно не ", "not": "не "}.get(mod, "")
+        if mod == "must":
+            head = f"{who_sel} {_verb_past(qverb, g)}".strip()
+        else:
+            head = f"{who_sel} {hedge}{qverb}".strip()
+        agent_sel = _pick_name(agent, entities) or agent_word
+        ag = _name_gender(agent_sel, agent, entities)
+        cause = f"{agent_sel} {_verb_past(verb, ag)}".strip()
+        if what:
+            cause += f" {_obj_word(what, _obj_case_for(verb))}"
+        prefix = "" if mod == "must" else "возможно, "
+        text = f"{head}, потому что {prefix}{cause}."
+        return text[0].upper() + text[1:]
+
     # ── общий случай: who verb what ──
     ate = _verb_past(verb, g)
     what_a = _obj_word(what, _obj_case_for(verb)) if what else ""

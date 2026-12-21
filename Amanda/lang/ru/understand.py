@@ -26,6 +26,7 @@ _MORPH = MorphAnalyzer()
 # (аудит 19.12.2026, R3: было 5 копий). Фолбэк-дубликата больше нет:
 # при сбое импорта лучше упасть, чем молча жить со своей копией.
 from lang.ru.prepositions import PREPOSITIONS as _PREPOSITIONS
+from lang.ru import frames as _frames
 
 _COMP_PREP = "с"        # «с канарейкой» — соучастник (твор.)
 
@@ -47,12 +48,18 @@ _PRONOUNS = {
 
 
 def _tag(word: str) -> dict:
-    t = _MORPH.parse(word)[0]
+    parses = _MORPH.parse(word)
+    t = parses[0]
+    cases = {p.tag.case for p in parses[:4]
+             if p.tag.POS in _NOUN_POS and p.tag.case}
+    if t.tag.case:
+        cases.add(t.tag.case)
     return {
         "word": word,
         "lemma": t.normal_form,
         "pos": t.tag.POS,
         "case": t.tag.case,
+        "cases": cases,
         "animacy": t.tag.animacy,
         # местоименное прилагательное и его «тотальность» (весь/каждый):
         # «на всю улицу» — всеобщность без списка слов-меток.
@@ -61,6 +68,11 @@ def _tag(word: str) -> dict:
         # частица отрицания (не/ни) — грамматика, а не список предметных слов
         "prcl": "PRCL" in t.tag.grammemes,
     }
+
+
+def _has_case(tok: dict, case: str) -> bool:
+    """Есть ли у токена разбор в падеже `case` (омонимия им./вин.)."""
+    return tok.get("case") == case or case in (tok.get("cases") or set())
 
 
 def _words(text: str) -> List[str]:
@@ -161,6 +173,7 @@ def understand(text: str, base: Dict) -> List[dict]:
                         "lemma": parsed.normal_form,
                         "pos": parsed.tag.POS,
                         "case": parsed.tag.case,
+                        "cases": token.get("cases") or set(),
                         "animacy": parsed.tag.animacy,
                     }
                     break
@@ -253,12 +266,39 @@ def understand(text: str, base: Dict) -> List[dict]:
             vi = toks.index(v)
             negated = vi > 0 and (toks[vi - 1]["lemma"] in negation_markers
                                   or toks[vi - 1].get("prcl"))
+            # ЗНАК и ОТНОШЕНИЕ из языка (рамки/глаголы изменения): «усиливать»
+            # -> INCREASES, «снижать» -> DECREASES, «падать» -> -1. Это не
+            # догадка о мире, а значение глагола; понималка сообщает его
+            # движку, чтобы событие «X снижает Y» несло знак, а не только
+            # имена участников.
+            change = _frames.change_sign(vlem)
+            if change is None:
+                change = _frames.change_sign(v["lemma"])
+            rel = ""
+            sign = 0
+            if change is not None:
+                sign = int(change)
+                rel = "INCREASES" if sign > 0 else "DECREASES"
+            else:
+                frs = _frames.TABLE.get_frames(vlem)
+                if len(frs) == 1:
+                    rel = frs[0].rel
+                    if rel == "INCREASES":
+                        sign = 1
+                    elif rel == "DECREASES":
+                        sign = -1
+            if negated and sign:
+                sign = -sign
+                rel = "INCREASES" if sign > 0 else "DECREASES"
+            # МОДАЛЬНОСТЬ клаузы: «может/обычно/редко/склонен…» — класс из
+            # lang/ru/modality.py (must/may/probably_not), а не ярлык.
+            sent_modality = _frames.detect_modality(sent)
 
             # субъект: ВСЕ им. сущ. в им.падеже ПЕРЕД глаголом
             # (поддержка координации «и»: «кошка и канарейка жили» -> оба)
             pre_idxs = [i for i in range(vi)
                         if toks[i]["pos"] in _NOUN_POS
-                        and toks[i]["case"] == "nomn"]
+                        and _has_case(toks[i], "nomn")]
             pre = [toks[i] for i in pre_idxs]
             anim_pre = [p for p in pre if p["animacy"] == "anim"] or pre
             if len(pre_idxs) >= 2:
@@ -268,6 +308,18 @@ def understand(text: str, base: Dict) -> List[dict]:
                 joined = False
             subjects = [p["lemma"] for p in anim_pre
                         if _resolve(p["lemma"])]  # синонимы и категории
+            # Инфинитив-субъект: «ускоряться снижает точность» — деятель
+            # выражен инфинитивом (рамка условия/изменения), а не именем.
+            if not subjects:
+                for j in range(vi - 1, -1, -1):
+                    if toks[j]["pos"] in ("INFN", "GRND"):
+                        if toks[j]["lemma"] in eid or _canon(
+                                toks[j]["lemma"]) in eid:
+                            subjects = [toks[j]["lemma"]]
+                            joined = True
+                        break
+                    if toks[j]["pos"] == "VERB":
+                        break
             if not subjects:
                 continue            # субъект не знаем — не выдумываем
             if not joined:
@@ -313,7 +365,7 @@ def understand(text: str, base: Dict) -> List[dict]:
             obj = None
             for k in range(vi + 1, len(toks)):
                 if (toks[k]["pos"] in _NOUN_POS
-                        and toks[k]["case"] == "accs"):
+                        and _has_case(toks[k], "accs")):
                     # предложный падеж: «на всю улицу», «в детали» — это
                     # обстоятельство, а не прямой объект (не «видит улицу»)
                     if k > 0 and toks[k - 1]["lemma"] in _PREPOSITIONS:
@@ -336,6 +388,9 @@ def understand(text: str, base: Dict) -> List[dict]:
                     "mood": list(verb_mood.get(id(v), [])),
                     "text": sent,
                     "negated": negated,
+                    "sign": sign,
+                    "rel": rel,
+                    "modality": sent_modality,
                 }
                 events.append(ev)
 

@@ -18,6 +18,7 @@ _AUXILIARIES = {"быть"}
 
 
 def _canonical_terms(text: str, aliases: Dict[str, str]) -> Set[str]:
+    from lang.ru.frames import change_sign
     terms = set()
     for word in _TOKEN_RE.findall((text or "").lower()):
         parsed = _MORPH.parse(word)[0]
@@ -25,6 +26,13 @@ def _canonical_terms(text: str, aliases: Dict[str, str]) -> Set[str]:
         if (parsed.tag.POS not in _CONTENT_POS
                 or lemma in _QUESTION_WORDS
                 or lemma in _AUXILIARIES):
+            continue
+        # ГЛАГОЛЫ ИЗМЕНЕНИЯ: «падает» и «снижает» — один знак (−1), и
+        # вопрос «почему падает X» опирается на текст «снижает X». Знак —
+        # из языка (frames.CHANGE_VERBS), не из списка слов в коде.
+        cs = change_sign(lemma)
+        if cs is not None:
+            terms.add("__change_%+d__" % int(cs))
             continue
         terms.add(aliases.get(lemma, lemma))
     return terms

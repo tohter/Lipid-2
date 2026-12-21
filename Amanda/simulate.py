@@ -709,6 +709,113 @@ def _encyclopedic_answer(qtext: str, question_ir: Optional[dict],
     return None
 
 
+def _question_change(qtext: str):
+    """Глагол изменения в вопросе: (знак, лемма) или (0, '').
+
+    «Почему падает точность?» -> (-1, 'падать'). Словарь глаголов изменения —
+    языковая таблица frames.CHANGE_VERBS (не предметные слова).
+    """
+    from lang.ru.frames import change_sign
+    words = re.findall(r"[а-яёА-ЯЁ]+", qtext or "")
+    if not words:
+        return 0, ""
+    try:
+        from pymorphy3 import MorphAnalyzer
+        morph = MorphAnalyzer()
+    except Exception:
+        return 0, ""
+    for i, w in enumerate(words):
+        try:
+            lemma = morph.parse(w.lower())[0].normal_form
+        except Exception:
+            continue
+        sign = change_sign(lemma)
+        if sign is None:
+            continue
+        if i > 0 and words[i - 1].lower() in ("не", "ни"):
+            sign = -sign
+        return int(sign), lemma
+    return 0, ""
+
+
+def _question_entity_ids(qtext: str, ctx: BaseContext) -> set:
+    """id сущностей базы, упомянутых в вопросе (включая многословные имена)."""
+    from lang.ru.understand import lemmas_of
+    qlemmas = lemmas_of(qtext)
+    ids = set()
+    for lem in qlemmas:
+        cid = ctx.eid.get(ctx.canon_of(lem)) or ctx.eid.get(lem)
+        if cid:
+            ids.add(int(cid))
+
+    def _hit(part: str) -> bool:
+        if part in qlemmas:
+            return True
+        stem = part[:4]
+        return len(stem) >= 4 and any(
+            q[:4] == stem for q in qlemmas if len(q) >= 4)
+
+    for lem, eid in ctx.eid.items():
+        parts = lem.split()
+        if len(parts) > 1 and all(_hit(p) for p in parts):
+            ids.add(int(eid))
+    return ids
+
+
+def _change_event_answer(qtext: str, events: list, ctx: BaseContext):
+    """Ответ «почему X растёт/падает?» из СОБЫТИЙ рассказа со знаком.
+
+    Понималка кладёт в событие знак (sign) и модальность (modality).
+    Если в истории есть событие с тем же знаком, которое вызывает изменение
+    величины X (агентом — другой участник), это и есть причина.
+    Возвращает (struct_причины, видели_ли_само_изменение):
+       * struct — объяснение с агентом и модальностью;
+       * (None, True) — изменение X в истории есть, но причины нет (честный
+         no_reason, а не no_event);
+       * (None, False) — в истории об этом изменении ничего нет.
+    """
+    qsign, qverb = _question_change(qtext)
+    if not qsign or not events:
+        return None, False
+    qids = _question_entity_ids(qtext, ctx)
+    if not qids:
+        return None, False
+    from lang.ru.frames import change_sign
+    seen = False
+    for ev in events:
+        ev_sign = int(ev.get("sign") or 0)
+        action_id = int(ev.get("action") or 0)
+        action_label = ctx.label(action_id) or ""
+        if not ev_sign:
+            cs = change_sign(action_label)
+            if cs is not None:
+                ev_sign = int(cs)
+                if ev.get("negated"):
+                    ev_sign = -ev_sign
+        if ev_sign != qsign:
+            continue
+        obj_id = int(ev.get("obj") or 0)
+        subj_id = int(ev.get("subject") or 0)
+        act_change = change_sign(action_label) is not None
+        target = obj_id or (subj_id if act_change else 0)
+        if target not in qids:
+            continue
+        seen = True
+        if obj_id and subj_id and subj_id != obj_id:
+            return {
+                "type": "change_event",
+                "who": ctx.label(target) or "",
+                "what": ctx.label(target) or "",
+                "verb": action_label,
+                "agent": ctx.label(subj_id) or ev.get("subject_word") or "",
+                "agent_word": ev.get("subject_word") or "",
+                "question_verb": qverb,
+                "modality": ev.get("modality") or "must",
+                "quote": ev.get("text") or "",
+            }, True
+    return None, seen
+
+
 def _honest_answer(qtext: str, events: list, ctx: BaseContext,
                    thought: dict, graph: Graph,
                    question_ir: Optional[dict] = None,
@@ -730,6 +837,16 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
     if "refuse" in (thought.get("flags") or []):
         reason = thought.get("reason") or "no_participants"
         return "no_event", {"reason": reason}
+    # Вопрос о ИЗМЕНЕНИИ («почему X растёт/падает?»): сначала граф (think_why),
+    # потом события рассказа со знаком (понималка кладёт sign и modality).
+    change_sign_q = _question_change(qtext)[0]
+    if change_sign_q:
+        why = _think_why_answer(qtext, base)
+        if why:
+            return "explained", why
+    change_struct, change_seen = _change_event_answer(qtext, events, ctx)
+    if change_struct:
+        return "explained", change_struct
     # Этап 4: определение / способность — раньше сюжетного пути, но только
     # если вопрос НЕ про историю (не было прочитано событий-действий).
     if not events:
@@ -779,8 +896,15 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
         why = _think_why_answer(qtext, base)
         if why:
             return "explained", why
+        if change_sign_q and change_seen:
+            return "no_reason", {"reason": "no_reason",
+                                 "who": who or "", "what": what or "",
+                                 "verb": verb_lem or ""}
         return "no_event", {"reason": "no_participants"}
 
+    if change_sign_q and change_seen:
+        return "no_reason", {"reason": "no_reason", "who": who or "",
+                             "what": what or "", "verb": verb_lem or ""}
     happened = bool(verb_lem and any(
         ctx.label(int(ev.get("action", 0))) == verb_lem for ev in events))
     if not happened:
