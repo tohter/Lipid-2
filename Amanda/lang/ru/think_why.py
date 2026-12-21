@@ -338,6 +338,99 @@ def _why_change(question: str, g: Graph) -> Optional[Dict]:
             "quotes": best["quotes"]}
 
 
+#: Оценочные слова вопроса («почему <A> плохо/хорошо?»). Это грамматика
+#: оценки, не предметные слова: по ним выбирается знак последствия.
+_EVAL_BAD = frozenset({"плохо", "вредно", "опасно", "губительно", "неверно"})
+_EVAL_GOOD = frozenset({"хорошо", "полезно", "важно", "верно", "правильно"})
+
+
+def _subject_object_nouns(toks):
+    """Головы именных групп субъекта и объекта вокруг первого глагола.
+
+    «Нарушение доверия усиливает тревожность»: подлежащее — «нарушение»
+    (не родительный «доверия»), дополнение — «тревожность» после глагола.
+    Возвращает (subject_lemma, object_lemma, verb_token).
+    """
+    verb = None
+    for t in toks:
+        if t["pos"] in _VERB_POS:
+            verb = t
+            break
+    if verb is None:
+        return None, None, None
+    before, after = [], []
+    for t in toks:
+        if t["pos"] != "NOUN" or t["case"] not in ("nomn", "accs", "gent"):
+            continue
+        if t["pos_i"] < verb["pos_i"]:
+            before.append(t)
+        elif t["pos_i"] > verb["pos_i"]:
+            after.append(t)
+    subj = None
+    for t in before:
+        # родительный при именной группе — зависимое, а не голова
+        if t["case"] == "gent":
+            continue
+        subj = t["lemma"]
+        break
+    if subj is None and before:
+        subj = before[0]["lemma"]
+    obj = after[0]["lemma"] if after else None
+    return subj, obj, verb
+
+
+def _why_eval(question: str, g: Graph) -> Optional[Dict]:
+    """«Почему <действие> плохо/хорошо?» — по последствию из ребра.
+
+    «Почему потерять доверие плохо?»: в базе есть «потерять DECREASES
+    доверие» — действие уменьшает доверие, это и есть его последствие.
+    Для «хорошо» — ребро INCREASES. Нет ребра — честно молчим.
+    """
+    sentences = [s.strip() for s in re.split(r"[.!?…]+", question or "")
+                 if s.strip()]
+    if not sentences or "почему" not in sentences[-1].lower():
+        return None
+    toks = _tokens(sentences[-1])
+    eval_tok = None
+    for t in toks:
+        if t["lemma"] in _EVAL_BAD or t["lemma"] in _EVAL_GOOD:
+            eval_tok = t
+            break
+    if eval_tok is None:
+        return None
+    bad = eval_tok["lemma"] in _EVAL_BAD
+    verbs = [t for t in toks if t["pos"] in _VERB_POS]
+    if not verbs:
+        return None
+    verb = verbs[0]
+    action_id = g.id_of.get(verb["lemma"])
+    if not action_id:
+        return None
+    obj_tok = next((t for t in toks
+                    if t["pos"] == "NOUN" and t["pos_i"] > verb["pos_i"]
+                    and t["case"] in ("nomn", "accs", "gent")), None)
+    obj_id = g.id_of.get(obj_tok["lemma"]) if obj_tok else 0
+    rel = "DECREASES" if bad else "INCREASES"
+    edge = None
+    for e in g.edges(action_id, rel, "out"):
+        if obj_id and e["target"] == obj_id:
+            edge = e
+            break
+    if edge is None:
+        return None
+    obj_name = g.name(edge["target"])
+    if not obj_name:
+        return None
+    pred = "уменьшает" if rel == "DECREASES" else "увеличивает"
+    obj_word = _accusative(obj_name, "CAUSES")
+    answer = "потому что %s %s %s" % (verb["lemma"], pred, obj_word)
+    quote = edge.get("quote") or ""
+    return {"found": True, "answer": answer,
+            "chain": {"subject": verb["lemma"], "action": pred,
+                      "rel": rel, "target": obj_name},
+            "quotes": [quote] if quote else []}
+
+
 def _why_link(question: str, g: Graph) -> Optional[Dict]:
     """«Почему A <глагол> B?» — ответ по ребру A —REL→ B из базы.
 
@@ -363,26 +456,21 @@ def _why_link(question: str, g: Graph) -> Optional[Dict]:
             break
     if verb is None:
         return None
+    subj_name, obj_name, verb_tok = _subject_object_nouns(toks)
+    if verb_tok is not None:
+        verb = verb_tok
     rel = _rel_of_verb(verb["lemma"], _fr)
     if rel is None:
         # Глагол вопроса не называет реляцию прямо (например,
         # «провоцировать»). Может быть, он — СРЕДНЕЕ ЗВЕНО цепочки:
         # «близость —REL_CAN_DO→ провоцировать —OBJECT_OF→ симптом».
-        names = []
-        for t in toks:
-            if t["pos"] == "NOUN" and t["case"] in ("nomn", "accs", "gent"):
-                names.append(t["lemma"])
-        if len(names) >= 2:
-            return _why_chain(g, names[0], verb["lemma"], names[1], "",
+        if subj_name and obj_name:
+            return _why_chain(g, subj_name, verb["lemma"], obj_name, "",
                               verb.get("word", ""))
         return None
-    names = []
-    for t in toks:
-        if t["pos"] == "NOUN" and t["case"] in ("nomn", "accs", "gent"):
-            names.append(t["lemma"])
-    if len(names) < 2:
+    # для вопроса о связи нужны обе головы: субъект и объект вокруг глагола
+    if not subj_name or not obj_name:
         return None
-    subj_name, obj_name = names[0], names[1]
     src = g.id_of.get(subj_name)
     dst = g.id_of.get(obj_name)
     if not src or not dst:
@@ -534,19 +622,18 @@ def _is_link_question(question: str, g: Graph) -> bool:
     verbs = [t for t in toks if t["pos"] in _VERB_POS]
     if not verbs or _rel_of_verb(verbs[0]["lemma"], _fr) is None:
         return False
-    names = [t["lemma"] for t in toks
-             if t["pos"] == "NOUN" and t["case"] in ("nomn", "accs", "gent")]
-    if len(names) < 2:
+    subj_name, obj_name, _vt = _subject_object_nouns(toks)
+    if not subj_name or not obj_name:
         return False
-    if names[0] not in g.id_of or names[1] not in g.id_of:
+    if subj_name not in g.id_of or obj_name not in g.id_of:
         return False
     # Два имени из базы и переходный глагол — это вопрос о связи даже
     # для глагола изменения («усиливает тревожность» = A → B, а не «A растёт»).
     from lang.ru.frames import change_sign
     if change_sign(verbs[0]["lemma"]) is not None:
         # если есть ТАКОЕ ребро A→B — это связь; иначе это вопрос о величине
-        src = g.id_of[names[0]]
-        dst = g.id_of[names[1]]
+        src = g.id_of[subj_name]
+        dst = g.id_of[obj_name]
         rel = _rel_of_verb(verbs[0]["lemma"], _fr)
         return any(e["target"] == dst for e in g.edges(src, rel, "out"))
     return True
@@ -577,6 +664,9 @@ def think_why(question: str, base: Dict) -> Dict:
     lk = _why_link(question, g)
     if lk:
         return lk
+    ev = _why_eval(question, g)
+    if ev:
+        return ev
     if _is_link_question(question, g):
         # Вопрос спрашивает про СВЯЗЬ двух понятий — если такой связи нет,
         # ответ — «не знаю», а не перетолковка в «почему величина растёт».
