@@ -212,7 +212,8 @@ def run(base: Dict, *, use_wiki: bool = True,
     q = trust_module.ensure_quarantine(base)
     stats = {"checked": 0, "confirmed": 0, "promoted": 0, "left": 0,
              "web_checked": 0, "web_confirmed": 0, "object_confirmed": 0,
-             "asked": 0}
+             "wd_entity_confirmed": 0, "oa_mention_confirmed": 0,
+             "gramota_prefetched": 0, "asked": 0}
     web = None
     if online:
         try:
@@ -224,6 +225,33 @@ def run(base: Dict, *, use_wiki: bool = True,
                  str(s.get("rel")).upper())
                 for s in base.get("synapses") or []
                 if s.get("source") is not None and s.get("target") is not None}
+
+    # БАТЧ-запрос слов Грамоты: много рёбер карантина делят один глагол
+    # (24 ребра — 4–5 слов). Греем кэш по уникальным словам до цикла, чтобы
+    # длинный прогон не долбил портал и не получал 468.
+    if web is not None and q:
+        try:
+            from tools import gramota_check
+            change_words, object_words = set(), set()
+            for it in q:
+                src_name = ids.get(int(it["source"]), "")
+                if not src_name:
+                    continue
+                if (it.get("source_type") or "").strip().lower() == "encyclopedia":
+                    continue
+                rel_name = str(it.get("rel") or "").upper()
+                if rel_name in ("INCREASES", "DECREASES"):
+                    change_words.add(src_name)
+                elif rel_name == "OBJECT_OF":
+                    object_words.add(src_name)
+            if change_words:
+                stats["gramota_prefetched"] += gramota_check.prefetch(
+                    sorted(change_words), kind="antonyms")
+            if object_words:
+                stats["gramota_prefetched"] += gramota_check.prefetch(
+                    sorted(object_words), kind="objects")
+        except Exception:  # noqa: BLE001 - прогрев вспомогательный
+            pass
 
     keep: List[Dict] = []
     for item in q:
@@ -333,6 +361,32 @@ def run(base: Dict, *, use_wiki: bool = True,
             elif web_kind == "quote" and "web_phrase" not in checks:
                 checks.append("web_phrase")
 
+        # ДВА НОВЫХ СВИДЕТЕЛЬСТВА (только online, после знака и цитаты):
+        #   * wd_entity — оба понятия есть в Wikidata (Q-номера);
+        #   * oa_mention — фраза «A B» встречается в аннотациях OpenAlex.
+        # Оба — фактические (не знак): идут по шагу факта.
+        if (not confirmed and web is not None and src and tgt
+                and web_kind is None):
+            try:
+                if web.wd_entity(src, tgt,
+                                 source_type=item.get("source_type")):
+                    confirmed = True
+                    stats["wd_entity_confirmed"] += 1
+                    if "wd_entity" not in checks:
+                        checks.append("wd_entity")
+            except Exception:  # noqa: BLE001 - внешнее свидетельство вспомогательно
+                pass
+        if (not confirmed and web is not None and src and tgt
+                and web_kind is None):
+            try:
+                if web.oa_mention(src, tgt):
+                    confirmed = True
+                    stats["oa_mention_confirmed"] += 1
+                    if "oa_mention" not in checks:
+                        checks.append("oa_mention")
+            except Exception:  # noqa: BLE001
+                pass
+
         item["checks"] = checks
         if confirmed:
             stats["confirmed"] += 1
@@ -351,7 +405,8 @@ def run(base: Dict, *, use_wiki: bool = True,
             # это ОДНО знание, считаем его группой.
             signs = sum(1 for c in checks if c in ("web", "gramota"))
             signs = 1 if signs else 0
-            facts = sum(1 for c in checks if c in ("wiki", "rwn", "object"))
+            facts = sum(1 for c in checks if c in (
+                "wiki", "rwn", "object", "wd_entity", "oa_mention"))
             repeats = max(0, int(item.get("evidence", 1)) - 1)
             conf = round(min(1.0, conf + step_sign * signs
                             + step_fact * facts + step_repeat * repeats), 4)
@@ -386,7 +441,8 @@ def run(base: Dict, *, use_wiki: bool = True,
         for item in keep:
             if "web" in (item.get("checks") or []) or \
                     any(c in (item.get("checks") or [])
-                            for c in ("wiki", "rwn", "repeat", "object")):
+                            for c in ("wiki", "rwn", "repeat", "object",
+                                      "wd_entity", "oa_mention")):
                 continue
             key = (int(item["source"]), int(item["target"]),
                    str(item.get("rel") or "").upper())

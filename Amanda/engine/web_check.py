@@ -39,6 +39,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UA = "Amanda/0.2 (meaning engine research; offline-first)"
 WIKI_API = "https://ru.wikipedia.org/w/api.php"
 OPENALEX_API = "https://api.openalex.org/works"
+WIKIDATA_API = "https://www.wikidata.org/w/api.php"
 
 #: Правило частоты (заказчик): не больше 4 запросов в минуту → 15 с между
 #: запросами (Википедия отдаёт 429 при частых). OpenAlex — тем же темпом.
@@ -47,6 +48,18 @@ OPENALEX_DELAY = 15.0
 
 #: Перевес одной из сторон для знака: раз в порог — и знак признан.
 SIGN_RATIO = 3
+
+#: Кэши ответов (слова/фразы повторяются у разных рёбер карантина).
+_COUNT_CACHE: Dict[str, int] = {}
+_ENTITY_CACHE: Dict[str, Optional[str]] = {}
+_MENTION_CACHE: Dict[str, bool] = {}
+
+
+def reset_cache() -> None:
+    """Очистить кэши сети (для тестов)."""
+    _COUNT_CACHE.clear()
+    _ENTITY_CACHE.clear()
+    _MENTION_CACHE.clear()
 
 #: Словарь номинализаций живёт в языке, не в движке (страж R1).
 from lang.ru import nominalisations as _nom  # noqa: E402
@@ -114,15 +127,73 @@ def wiki_phrase(a: str, b: str, limit: int = 2) -> Optional[str]:
 
 
 def abstract_count(phrase: str) -> int:
-    """Число русских аннотаций OpenAlex с точной фразой."""
+    """Число русских аннотаций OpenAlex с точной фразой (с кэшем)."""
     if offline() or not phrase:
         return 0
-    flt = 'language:ru,abstract.search:"%s"' % phrase.replace('"', "")
+    key = " ".join(phrase.strip().lower().split())
+    if key in _COUNT_CACHE:
+        return _COUNT_CACHE[key]
+    flt = 'language:ru,abstract.search:"%s"' % key.replace('"', "")
     url = OPENALEX_API + "?filter=" + urllib.parse.quote(flt) + "&per-page=1"
     data = _http_get(url)
-    if not data:
-        return 0
-    return int((data.get("meta") or {}).get("count") or 0)
+    value = int((data.get("meta") or {}).get("count") or 0) if data else 0
+    _COUNT_CACHE[key] = value
+    return value
+
+
+def wikidata_entity(word: str) -> Optional[str]:
+    """Q-номер сущности Wikidata по слову (или None). С кэшем по слову."""
+    if offline() or not (word or "").strip():
+        return None
+    key = " ".join(word.strip().lower().split())
+    if key in _ENTITY_CACHE:
+        return _ENTITY_CACHE[key]
+    params = urllib.parse.urlencode({
+        "action": "wbsearchentities", "search": key, "language": "ru",
+        "uselang": "ru", "format": "json", "limit": 1})
+    data = _http_get(WIKIDATA_API + "?" + params)
+    qid = None
+    if data:
+        hits = data.get("search") or []
+        if hits and isinstance(hits[0], dict):
+            qid = hits[0].get("id")
+    _ENTITY_CACHE[key] = qid
+    return qid
+
+
+def wd_entity(source: str, target: str,
+              source_type: Optional[str] = None) -> bool:
+    """Фактическое свидетельство: оба понятия есть в Wikidata (Q-номера).
+
+    Слабая проверка существования понятий (не связи), поэтому в сне идёт по
+    шагу факта. Энциклопедия (Википедия) сама себя не подтверждает.
+    """
+    if offline():
+        return False
+    if (source_type or "").strip().lower() == "encyclopedia":
+        return False
+    a, b = (source or "").strip().lower(), (target or "").strip().lower()
+    if not a or not b:
+        return False
+    return bool(wikidata_entity(a) and wikidata_entity(b))
+
+
+def oa_mention(source: str, target: str) -> bool:
+    """Фактическое свидетельство: фраза «A B» встречается в аннотациях
+    OpenAlex (русский корпус). Не про знак — только про употребление."""
+    if offline():
+        return False
+    a, b = (source or "").strip().lower(), (target or "").strip().lower()
+    if not a or not b:
+        return False
+    phrase = "{} {}".format(a, b)
+    if phrase in _MENTION_CACHE:
+        return _MENTION_CACHE[phrase]
+    count = abstract_count(phrase)
+    # темп OpenAlex: после запроса пауза (как у sign_by_nominalisation)
+    time.sleep(OPENALEX_DELAY)
+    _MENTION_CACHE[phrase] = count > 0
+    return _MENTION_CACHE[phrase]
 
 
 def sign_by_nominalisation(verb: str, noun: str) -> Optional[int]:

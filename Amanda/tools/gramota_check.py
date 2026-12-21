@@ -34,7 +34,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional
 
 UA = "Amanda/0.2 (meaning engine research; offline-first)"
 POISK = "https://gramota.ru/poisk"
@@ -68,9 +68,33 @@ def _strip_accents(raw: str) -> str:
     return re.sub(r"\s+", " ", text)
 
 
-def _get(word: str, mode: str = "slovari") -> Optional[str]:
-    if offline():
-        return None
+#: Кэш ответов по словам: один и тот же глагол проверяется у многих
+#: рёбер карантина (24 ребра — 4–5 слов). Без кэша длинный прогон
+#: долбит портал и получает 468.
+_CACHE: Dict[tuple, Optional[str]] = {}
+_LAST_REQUEST: float = 0.0
+
+
+def reset_cache() -> None:
+    """Очистить кэш слов и метку последнего запроса (для тестов)."""
+    global _LAST_REQUEST
+    _CACHE.clear()
+    _LAST_REQUEST = 0.0
+
+
+def _wait_turn(delay: float = None) -> None:
+    """Не чаще одного запроса за DELAY секунд (общий темп портала)."""
+    global _LAST_REQUEST
+    gap = DELAY if delay is None else float(delay)
+    now = time.monotonic()
+    wait = gap - (now - _LAST_REQUEST)
+    if _LAST_REQUEST and wait > 0:
+        time.sleep(wait)
+    _LAST_REQUEST = time.monotonic()
+
+
+def _fetch(word: str, mode: str = "slovari") -> Optional[str]:
+    """Сырой запрос к порталу (без кэша; темп соблюдает _get)."""
     url = POISK + "?" + urllib.parse.urlencode({"query": word, "mode": mode})
     for attempt in range(2):
         try:
@@ -87,6 +111,48 @@ def _get(word: str, mode: str = "slovari") -> Optional[str]:
         except (urllib.error.URLError, OSError):
             return None
     return None
+
+
+def _get(word: str, mode: str = "slovari") -> Optional[str]:
+    """Ответ словаря по слову с кэшем и общим темпом запросов."""
+    if offline():
+        return None
+    key = (" ".join((word or "").strip().lower().split()), mode)
+    if key in _CACHE:
+        return _CACHE[key]
+    _wait_turn()
+    result = _fetch(key[0], mode)
+    _CACHE[key] = result
+    return result
+
+
+def prefetch(words: Iterable[str], mode: str = "slovari",
+             kind: str = "antonyms") -> int:
+    """Прогреть кэш по пачке слов: каждый уникальный глагол — один запрос.
+
+    Возвращает число уникальных слов, для которых вызван словарь. В
+    офлайне ничего не делает. После прогрева check_edge/object_words/
+    confirms_object читают _CACHE без сети. kind: antonyms | objects |
+    direct.
+    """
+    if offline():
+        return 0
+    if isinstance(words, str):
+        words = [words]
+    unique = []
+    for w in words or ():
+        key = (" ".join((w or "").strip().lower().split()), mode)
+        if key[0] and key not in _CACHE and key[0] not in unique:
+            unique.append(key[0])
+    for w in unique:
+        if kind == "antonyms":
+            # через antonyms: он умеет отсылку сов. вида и кладёт в _CACHE
+            antonyms(w)
+        elif kind == "objects":
+            object_words(w)
+        else:
+            _get(w, mode)
+    return len(unique)
 
 
 def antonyms(word: str, depth: int = 1) -> List[str]:
