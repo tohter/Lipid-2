@@ -85,9 +85,11 @@ KINDS = {"entity", "class", "action", "attribute", "adverb",
 # Поля ящика (initial/minimum/maximum/…) читает BoxHandler — значит они
 # часть словаря карточки, а не мусор.
 KNOWN_FIELDS = {"id", "kind", "description", "synonyms", "parent", "can_do",
-                "properties", "relate", "attribute_of", "variants", "animated",
+                "properties", "relate", "relate_meta", "attribute_of",
+                "variants", "animated",
                 "key_box", "synapses", "box", "scope_fields", "scope_bindings",
                 "result_relation", "parent_confidence", "parent_source",
+                "parent_quote",
                 "initial", "minimum", "maximum", "activation_flags",
                 "scope_inherit_about", "source_field", "target_field",
                 "about_field", "semantic", "audience_canon", "bare_public",
@@ -396,6 +398,69 @@ class AmandaWriter:
                     syn["modality"] = "may"
         self.draft["synapses"].append(syn)
 
+    def add_relate(self, source, target, weight: int = 120,
+                   quote: str = "", source_type: str = "",
+                   condition: str = "", origin: str = "") -> bool:
+        """Записать ассоциативную/контекстную связь в поле карточки `relate`.
+
+        В отличие от направленного синапса (`PREVENTS`, `CAUSES`…), `relate`
+        — ненаправленная близость: контекст, соседство, антоним, ассоциация.
+        Список `relate` хранит леммы (обратная совместимость), а провенанс
+        каждого ребра лежит рядом в `relate_meta[цель]`:
+        `{quote, source_type, condition, weight, origin}`. Так каждое ребро
+        проверяемо фактом, как и синапс.
+
+        source/target — id или лемма/синоним существующей сущности.
+        """
+        def _canon(ref):
+            if isinstance(ref, int):
+                return self.id_to_lemmas().get(ref, "")
+            lemma = str(ref or "").strip().lower()
+            if not lemma:
+                return ""
+            canon, ex = self.find_existing(lemma)
+            if ex is None:
+                if lemma in self._entity_cache:
+                    return lemma
+                return ""
+            return canon
+
+        a, b = _canon(source), _canon(target)
+        if not a or not b or a == b:
+            return False
+        card = self._entity_cache.get(a)
+        if not isinstance(card, dict):
+            return False
+        target_card = self._entity_cache.get(b)
+        if not isinstance(target_card, dict):
+            return False
+        rel_list = card.setdefault("relate", [])
+        if not isinstance(rel_list, list):
+            rel_list = []
+            card["relate"] = rel_list
+        if b not in rel_list:
+            rel_list.append(b)
+        q = (quote if quote is not None else "") or getattr(
+            self, "cur_sentence", "") or ""
+        st = (source_type or getattr(self, "cur_source_type", "")
+              or "text")
+        meta_map = card.setdefault("relate_meta", {})
+        if not isinstance(meta_map, dict):
+            meta_map = {}
+            card["relate_meta"] = meta_map
+        rec = meta_map.get(b)
+        if not isinstance(rec, dict):
+            rec = {}
+        rec["quote"] = (rec.get("quote") or str(q))[:400]
+        rec["source_type"] = rec.get("source_type") or str(st)
+        rec["condition"] = (rec.get("condition") or str(condition))[:200]
+        rec.setdefault("weight", int(weight))
+        if origin and not rec.get("origin"):
+            rec["origin"] = str(origin)
+        meta_map[b] = rec
+        self._write_back(a, card)
+        return True
+
     def _mirror_edge(self, source: int, target: int, rel: str,
                      weight: int, modality: str) -> None:
         """Отправить связь в карантин по ярлыкам текущей клаузы.
@@ -500,7 +565,18 @@ class AmandaWriter:
                         continue
                     cur.append(item)
             elif isinstance(v, dict):
-                existing.setdefault(k, {}).update(v)
+                cur = existing.setdefault(k, {})
+                if not isinstance(cur, dict):
+                    existing[k] = dict(v)
+                    continue
+                for dk, dv in v.items():
+                    if (isinstance(dv, dict) and isinstance(cur.get(dk), dict)):
+                        sub = cur[dk]
+                        for sk, sv in dv.items():
+                            if not sub.get(sk):
+                                sub[sk] = sv
+                    elif dk not in cur or not cur[dk]:
+                        cur[dk] = dv
             else:
                 # не затираем известное значимое значение
                 if k not in existing or not existing[k]:

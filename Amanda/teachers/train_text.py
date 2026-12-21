@@ -2078,7 +2078,9 @@ class TextTeacher:
         self._link_object_of(verb, obj, substantive=True)
         c, v, o = self._id_of(subj), self._id_of(verb), self._id_of(obj)
         if c and v and o and c != o:
-            self.writer.add_synapse(c, o, "RELATED", 160)
+            # Контекстная связь (признак при действии) — не направленный
+            # синапс, а поле relate с провенансом (цитата/источник).
+            self.writer.add_relate(c, o, weight=160)
             stats["substantive_object"] = \
                 stats.get("substantive_object", 0) + 1
             stats["entities"] += 3

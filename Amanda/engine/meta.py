@@ -166,8 +166,11 @@ class BaseContext:
         # родственные действия (не синонимы): поле relate, «значение где-то рядом»
         relate = {}
         for lem, meta in self.base["entities"].items():
-            for rl in meta.get("relate", []):
-                relate.setdefault(lem, []).append(rl)
+            for rl in meta.get("relate", []) or []:
+                if isinstance(rl, dict):
+                    rl = rl.get("target") or rl.get("lemma") or ""
+                if rl:
+                    relate.setdefault(lem, []).append(rl)
         return {"eid": eid, "key_box_words": key_box_words,
                 "comm_verbs": comm_verbs, "variants": variants,
                 "synonyms": synonyms, "parents": parents,

@@ -8,8 +8,10 @@
   1. ТЕКСТ.      TextTeacher читает текст: понятия, определения, связи,
                  запрет -> PREVENTS, субстантивированное прилагательное.
   2. RuWordNet.  Для КАЖДОГО понятия текста (не для списка слов в коде):
-                 гипероним -> parent + IS_A, синонимы, связанные (RELATED),
+                 гипероним -> parent + IS_A, синонимы, связанные (relate),
                  домен (DOMAIN); пара понятий -> кратчайший путь (≤depth).
+  2b. Викисловарь. Локальный индекс: толкование понятия (description) и
+                 упоминание других понятий в толковании -> relate с цитатой.
   3. Википедия.  Для каждой ПАРЫ понятий: локальный индекс -> статьи, где
                  оба слова в заголовке/lead -> полный текст (дамп, один
                  проход по индексу) -> ПРЕДЛОЖЕНИЯ с обоими словами ->
@@ -148,8 +150,46 @@ def _attach_quotes(teacher, quotes: List[str]) -> int:
     return n
 
 
+def _already_related(writer, ia, ib) -> bool:
+    """Есть ли уже связь между двумя id (синапс или relate в любую сторону)."""
+    ia, ib = int(ia), int(ib)
+    for s in writer.draft.get("synapses", []):
+        pair = (int(s.get("source") or 0), int(s.get("target") or 0))
+        if pair in ((ia, ib), (ib, ia)):
+            return True
+    ents = writer.draft.get("entities", {})
+    for card in ents.values():
+        if not isinstance(card, dict):
+            continue
+        if int(card.get("id") or 0) == ia:
+            names = card.get("relate") or []
+            if any(isinstance(x, dict) and x.get("target") == ib
+                   for x in names):
+                return True
+            for x in names:
+                if not isinstance(x, str):
+                    continue
+                for name, other in ents.items():
+                    if isinstance(other, dict) and int(other.get("id") or 0) == ib:
+                        if x == name:
+                            return True
+        if int(card.get("id") or 0) == ib:
+            names = card.get("relate") or []
+            if any(isinstance(x, dict) and x.get("target") == ia
+                   for x in names):
+                return True
+            for x in names:
+                if not isinstance(x, str):
+                    continue
+                for name, other in ents.items():
+                    if isinstance(other, dict) and int(other.get("id") or 0) == ia:
+                        if x == name:
+                            return True
+    return False
+
+
 def _link_cooccur(mw, concepts, quotes, writer, log, min_count: int = 2):
-    """RELATED для понятий, которые сходятся в предложениях Википедии."""
+    """relate для понятий, которые сходятся в предложениях Википедии."""
     items = mw.cooccur(concepts, quotes, min_count=min_count)
     n = 0
     for it in items:
@@ -160,25 +200,119 @@ def _link_cooccur(mw, concepts, quotes, writer, log, min_count: int = 2):
         if not ia or not ib or ia == ib:
             continue
         # уже связано любым ребром — не дублируем
-        have = set()
-        for s in writer.draft.get("synapses", []):
-            have.add((int(s.get("source") or 0), int(s.get("target") or 0)))
-            have.add((int(s.get("target") or 0), int(s.get("source") or 0)))
-        if (int(ia), int(ib)) in have:
+        if _already_related(writer, ia, ib):
             continue
         weight = min(200, 100 + 20 * int(it["count"]))
-        writer.add_synapse(int(ia), int(ib), "RELATED", weight)
-        for s in writer.draft.get("synapses", []):
-            if (int(s.get("source") or 0) == int(ia)
-                    and int(s.get("target") or 0) == int(ib)
-                    and s.get("rel") == "RELATED"):
-                s.setdefault("quote", (it.get("quote") or "")[:240])
-                s.setdefault("source_type", "wiki")
-        n += 1
+        if writer.add_relate(int(ia), int(ib), weight=weight,
+                             quote=(it.get("quote") or "")[:240],
+                             source_type="wiki",
+                             condition="cooccur:%d" % int(it["count"]),
+                             origin="wiki"):
+            n += 1
     if n:
-        log("   совместная встреча: +%d связей RELATED (из %d пар)" %
+        log("   совместная встреча: +%d связей relate (из %d пар)" %
             (n, len(items)))
     return n
+
+
+def _link_wikt(writer, concepts, log):
+    """Локальный Викисловарь: толкования и упоминания понятий в них -> relate."""
+    path = os.path.join(_ROOT, "data", "wiktionary_index.sqlite")
+    if not os.path.exists(path):
+        return 0
+    import sqlite3
+    conn = None
+    try:
+        conn = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+        leads = {}
+        for c in concepts:
+            variants = {c.lower(), c.lower().replace("ё", "е"),
+                        c.lower().replace("е", "ё")}
+            row = None
+            for v in variants:
+                row = conn.execute(
+                    "SELECT title, lead FROM article WHERE lower(title) = ?",
+                    (v,)).fetchone()
+                if row:
+                    break
+            if row and (row[1] or "").strip():
+                leads[c] = (row[0], row[1].strip())
+        # толкование в пустую карточку — знание из словаря
+        n_desc = 0
+        for c, (_title, lead) in leads.items():
+            card = writer._entity_cache.get(c) or {}
+            if not card.get("description"):
+                writer.add_entity(c, {"description": lead[:220]})
+                n_desc += 1
+        # упоминание другого понятия в толковании — контекстная связь relate
+        n_rel = 0
+        cset = list(concepts)
+        for c, (_title, lead) in leads.items():
+            low = lead.lower()
+            ca = writer._entity_cache.get(c) or {}
+            ia = ca.get("id")
+            if not ia:
+                continue
+            for other in cset:
+                if other == c:
+                    continue
+                stem = other.lower()
+                if len(stem) > 5:
+                    stem = stem[:-1]
+                if len(stem) < 4 or stem not in low:
+                    continue
+                cb = writer._entity_cache.get(other) or {}
+                ib = cb.get("id")
+                if not ib or _already_related(writer, ia, ib):
+                    continue
+                if writer.add_relate(int(ia), int(ib), weight=90,
+                                     quote=lead[:240], source_type="wikt",
+                                     condition="definition_mention",
+                                     origin="wikt"):
+                    n_rel += 1
+        if leads:
+            log("   Викисловарь: толкований %d (новых %d), связей relate %d" %
+                (len(leads), n_desc, n_rel))
+        return n_rel
+    except Exception:  # noqa: BLE001 - слой источника вспомогательный
+        return 0
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _prune_orphan_actions(writer, log) -> int:
+    """Убрать из черновика карточки-действия, не участвующие ни в одной связи."""
+    ents = writer.draft.get("entities", {}) or {}
+    id2lem = {int(m["id"]): k for k, m in ents.items()
+              if isinstance(m, dict) and "id" in m}
+    used = set()
+    for s in writer.draft.get("synapses", []) or []:
+        used.add(id2lem.get(int(s.get("source") or 0), ""))
+        used.add(id2lem.get(int(s.get("target") or 0), ""))
+    for k, m in ents.items():
+        if not isinstance(m, dict):
+            continue
+        for rl in m.get("relate") or []:
+            target = rl.get("target") if isinstance(rl, dict) else rl
+            if target in ents:
+                used.add(k)
+                used.add(str(target).lower())
+    drop = []
+    for name, card in ents.items():
+        if not isinstance(card, dict) or card.get("kind") != "action":
+            continue
+        if name in used:
+            continue
+        if card.get("relate") or card.get("parent"):
+            continue
+        drop.append(name)
+    for name in drop:
+        ents.pop(name, None)
+        writer._entity_cache.pop(name, None)
+    if drop:
+        log("   гигиена: убрано голых действий %d" % len(drop))
+    return len(drop)
 
 
 def build(text: str, out_path: str, depth: int = 1,
@@ -208,8 +342,38 @@ def build(text: str, out_path: str, depth: int = 1,
         (len(writer.draft.get("entities", {})),
          len(writer.draft.get("synapses", []))))
 
-    concepts = [c for c in writer.draft.get("entities", {})
-                if writer.draft["entities"][c].get("kind") != "class"]
+    def _used_in_text(cards, syns) -> set:
+        """Имена/ id, реально участвующие в связях текстового слоя."""
+        id2lem = {int(m["id"]): k for k, m in cards.items()
+                  if isinstance(m, dict) and "id" in m}
+        used = set()
+        for s in syns:
+            used.add(id2lem.get(int(s.get("source") or 0), ""))
+            used.add(id2lem.get(int(s.get("target") or 0), ""))
+        for k, m in cards.items():
+            if not isinstance(m, dict):
+                continue
+            for rl in m.get("relate") or []:
+                target = rl.get("target") if isinstance(rl, dict) else rl
+                if target in cards:
+                    used.add(k)
+                    used.add(str(target).lower())
+        used.discard("")
+        return used
+
+    # В RWN идём только за понятиями, которые уже участвуют в знании текста
+    # (или не являются голым глаголом): карточка-действие без единой связи
+    # («подъехал» рядом с остановкой) — шум, плодящий случайных родителей.
+    text_used = _used_in_text(writer.draft.get("entities", {}),
+                              writer.draft.get("synapses", []))
+    concepts = []
+    for c in writer.draft.get("entities", {}):
+        card = writer.draft["entities"][c]
+        if not isinstance(card, dict) or card.get("kind") == "class":
+            continue
+        if card.get("kind") == "action" and c.lower() not in text_used:
+            continue
+        concepts.append(c)
     log("   понятий текста: %d  %s" % (len(concepts), concepts[:12]))
 
     # ── слой 2: RuWordNet ────────────────────────────────────────────
@@ -221,6 +385,10 @@ def build(text: str, out_path: str, depth: int = 1,
     # понятия ПОСЛЕ RWN: текст + найденные соседи («светофор» и т.п.)
     rwn_concepts = [c for c in writer.draft.get("entities", {})
                     if writer.draft["entities"][c].get("kind") != "class"]
+
+    # ── слой 2b: Викисловарь (локальный индекс) ──────────────────────
+    if rwn_concepts:
+        _link_wikt(writer, rwn_concepts, log)
 
     # ── слой 3: Википедия ────────────────────────────────────────────
     if wiki and len(concepts) >= 1:
@@ -295,12 +463,18 @@ def build(text: str, out_path: str, depth: int = 1,
                 _attach_quotes(teacher, quotes + extra_quotes)
                 # СОВМЕСТНАЯ ВСТРЕЧА: понятия, которые в Википедии раз за
                 # разом стоят в ОДНОМ предложении (12 раз «красный» и
-                # «светофор»), — связь RELATED по голосу источника.
-                _link_cooccur(mw, rwn_concepts, quotes + extra_quotes, writer, log)
+                # «светофор»), — связь `relate` по голосу источника.
+                # Только устойчивый костяк понятий (текст + RWN-соседи):
+                # все слова из случайных цитат дают 90+ ложных пар.
+                _link_cooccur(mw, rwn_concepts, quotes + extra_quotes,
+                              writer, log)
             writer.draft.setdefault("wiki_quotes", []).extend(
                 dict.fromkeys(quotes))
             _LAST_QUOTES[:] = list(dict.fromkeys(quotes))
 
+    # ГИГИЕНА: голое действие без единой связи (карточка, рождённая
+    # разбором случайного глагола из цитаты) — шум, в базу не идёт.
+    _prune_orphan_actions(writer, log)
     writer.save()
     from teachers.amanda_writer import merge_learned
     merge_learned(base_path=base_path, draft_path=draft_path, store=store)

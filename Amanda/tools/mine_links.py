@@ -18,10 +18,12 @@
 
 Что добываем (все виды — из самого графа RuWordNet, без выдумки):
   1. РОДИТЕЛЬ (`IS_A`): гипероним синсета -> parent карточки + синапс IS_A.
-  2. РОДСТВО (`RELATED`): related в обе стороны.
+  2. РОДСТВО (`relate`): related в обе стороны — контекстная близость
+     в поле карточки `relate` с провенансом (`relate_meta`), не синапс.
   3. ДОМЕН (`DOMAIN`): синсет -> его домен (напр. автомобиль -> АВТОМОБИЛЬНЫЙ ТРАНСПОРТ)
-     -> это синапс DOMAIN. Общий домен двух понятий становится их RELATED.
-  4. ЦЕПОЧКА ДО N ШАГОВ: путь между понятиями (link_table.path) -> RELATED
+     -> это направленный синапс DOMAIN. Общий домен двух понятий становится
+     их связью `relate`.
+  4. ЦЕПОЧКА ДО N ШАГОВ: путь между понятиями (link_table.path) -> `relate`
      с цитатой-путём, weight по длине.
 
 Запуск:
@@ -149,23 +151,46 @@ def _id_of(writer, lemma: str) -> int:
 
 def _syn(writer, a: str, b: str, rel: str, weight: int,
          quote: str = "", source: str = "rwn") -> bool:
-    """Записать синапс a -[rel]-> b с цитатой-источником."""
+    """Записать направленный синапс a -[rel]-> b с цитатой-источником."""
     if writer is None:
         return False
     sa, sb = _id_of(writer, a), _id_of(writer, b)
     if not sa or not sb or sa == sb:
         return False
     writer.add_synapse(sa, sb, rel, weight)
-    # цитата — на ребро в черновике (проверяемость: любой вывод — фактом)
+    # цитата — на ребро в черновике (проверяемость: любой вывод — фактом).
+    # Источник инструмента (rwn) сильнее случайного состояния учителя
+    # (cur_sentence/cur_source_type от прошлого текста), поэтому явно
+    # переписываем провенанс, а не только заполняем пустое.
     for s in writer.draft.get("synapses", []):
         if (int(s.get("source")) == sa and int(s.get("target")) == sb
                 and s.get("rel") == rel):
-            if quote and not s.get("quote"):
+            if quote:
                 s["quote"] = quote[:240]
-            if source and not s.get("source_type"):
+            if source:
                 s["source_type"] = source
+            s.setdefault("condition", "")
+            s.setdefault("origin", "rwn")
             break
     return True
+
+
+def _relate(writer, a: str, b: str, weight: int, quote: str = "",
+            source: str = "rwn", condition: str = "") -> bool:
+    """Записать ассоциативную связь a ~ b в поле карточки `relate`.
+
+    Провенанс (quote/source_type/condition) кладётся рядом в `relate_meta`;
+    направленного ребра-синапса с именем RELATED больше не плодим.
+    """
+    if writer is None:
+        return False
+    sa, sb = _id_of(writer, a), _id_of(writer, b)
+    if not sa or not sb or sa == sb:
+        return False
+    ok = writer.add_relate(sa, sb, weight=weight, quote=quote,
+                           source_type=source, condition=condition,
+                           origin="rwn")
+    return bool(ok)
 
 
 def mine(concepts: List[str], writer=None, depth: int = 2,
@@ -191,6 +216,9 @@ def mine(concepts: List[str], writer=None, depth: int = 2,
             fields["synonyms"] = syn[:8]
             stats["synonyms"] += 1
         parent = f["hypernyms"][0] if f["hypernyms"] else ""
+        if parent:
+            fields["parent_source"] = "rwn"
+            fields["parent_quote"] = "hypernym: %s -> %s" % (c, parent)
         _add(c, fields, parent=parent or None)
         if parent:
             stats["parents"] += 1
@@ -216,9 +244,11 @@ def mine(concepts: List[str], writer=None, depth: int = 2,
                 continue
             if not dry and writer is not None and not _id_of(writer, rl):
                 _add(rl, {"kind": "entity"})
-            if _syn(writer, c, rl, "RELATED", 150,
-                    quote="related(%s) = %s" % (c, r)):
+            if _relate(writer, c, rl, 150,
+                       quote="related(%s) = %s" % (c, r),
+                       source="rwn", condition="rwn:related"):
                 stats["related"] += 1
+                stats["relate"] = stats.get("relate", 0) + 1
 
     # 3. DOMAIN: понятие -> его домен (общий класс-место, где оно живёт)
     #    Но если слово слишком полисемично, домены — сборная солянка из
@@ -244,8 +274,10 @@ def mine(concepts: List[str], writer=None, depth: int = 2,
             p = rwn_pair(a, b, depth=depth)
             if p:
                 stats["paths"] += 1
-                _syn(writer, a, b, "RELATED", _rel_weight(p["length"]),
-                     quote=p["quote"])
+                if _relate(writer, a, b, _rel_weight(p["length"]),
+                           quote=p["quote"], source="rwn_path",
+                           condition="path:%d" % p["length"]):
+                    stats["relate"] = stats.get("relate", 0) + 1
 
     # 5. ОБЩИЙ ДОМЕН двух понятий — тоже связь (соседство по месту)
     for i, a in enumerate(concepts):
@@ -253,8 +285,10 @@ def mine(concepts: List[str], writer=None, depth: int = 2,
             dom = lt.via_domain(a, b)
             if dom:
                 stats["shared_domain"] += 1
-                _syn(writer, a, b, "RELATED", 120,
-                     quote="общий домен: %s" % dom)
+                if _relate(writer, a, b, 120,
+                           quote="общий домен: %s" % dom, source="rwn_domain",
+                           condition="shared_domain"):
+                    stats["relate"] = stats.get("relate", 0) + 1
     return {"stats": stats, "facts": facts}
 
 

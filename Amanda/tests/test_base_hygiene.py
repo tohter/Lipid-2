@@ -76,9 +76,43 @@ def test_key_chain_is_in_the_base(base):
 
     assert ("остановиться", "красный", "OBJECT_OF") in rev
     assert ("светофор", "движение", "PREVENTS") in rev
-    # признак «красный» связан со светофором (RELATED в любую сторону)
-    assert ("красный", "светофор", "RELATED") in rev or \
-           ("светофор", "красный", "RELATED") in rev
+    # признак «красный» связан со светофором через поле карточки `relate`
+    # (в любую сторону) и связь несёт провенанс.
+    def _relate(a, b):
+        card = base["entities"].get(a) or {}
+        for tgt in card.get("relate", []) or []:
+            name = tgt.get("target") if isinstance(tgt, dict) else tgt
+            if str(name).lower() == b:
+                meta = (card.get("relate_meta") or {}).get(name, {})
+                if isinstance(tgt, dict):
+                    meta = tgt
+                return meta
+        return None
+
+    meta = _relate("красный", "светофор") or _relate("светофор", "красный")
+    assert meta is not None, "нет связи relate красный ~ светофор"
+    assert meta.get("quote"), "у связи relate нет цитаты"
+    assert meta.get("source_type"), "у связи relate нет источника"
+
+
+def test_related_lives_in_relate_not_synapses(base):
+    """§29: ассоциативная близость — не синапс RELATED, а поле relate."""
+    assert not [s for s in base["synapses"] if s.get("rel") == "RELATED"]
+
+
+def test_all_relate_links_have_provenance(base):
+    """Каждая связь relate проверяема: цитата, источник, условие."""
+    bad = []
+    for name, card in base["entities"].items():
+        if not isinstance(card, dict) or not card.get("relate"):
+            continue
+        meta_map = card.get("relate_meta") or {}
+        for tgt in card.get("relate", []) or []:
+            target = tgt.get("target") if isinstance(tgt, dict) else tgt
+            meta = tgt if isinstance(tgt, dict) else meta_map.get(target, {})
+            if not meta.get("quote") or not meta.get("source_type"):
+                bad.append((name, target))
+    assert not bad, "связей relate без цитаты/источника: %d" % len(bad)
 
 
 # ── шум, зафиксированный поимённо ───────────────────────────────────────

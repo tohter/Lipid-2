@@ -65,6 +65,71 @@ class Graph:
             self.out.setdefault(src, []).append(rec)
             self.inc.setdefault(dst, []).append(rec)
 
+        # Ассоциативное/контекстное поле карточек `relate` (с провенансом
+        # в `relate_meta`) и иерархия `parent`. Синапсы остаются отдельной
+        # таблицей out/inc: направленные рёбра не смешиваются с близостью.
+        self.relate_adj: Dict[int, List[Dict]] = {}
+        self.parent_adj: Dict[int, List[Dict]] = {}
+
+        def _resolve(ref) -> int:
+            if ref is None:
+                return 0
+            if isinstance(ref, int):
+                return ref if ref in self.name_of else 0
+            name = str(ref).strip().lower()
+            if not name:
+                return 0
+            if name in self.id_of:
+                return self.id_of[name]
+            for k, v in self.id_of.items():
+                if k.strip().lower() == name:
+                    return v
+            return 0
+
+        for name, card in self.entities.items():
+            if not isinstance(card, dict) or "id" not in card:
+                continue
+            eid = int(card["id"])
+            meta_map = card.get("relate_meta")
+            if not isinstance(meta_map, dict):
+                meta_map = {}
+            for item in card.get("relate") or []:
+                if isinstance(item, dict):
+                    tname = (item.get("target") or item.get("lemma")
+                             or item.get("name") or "")
+                    meta = item
+                else:
+                    tname = str(item)
+                    meta = meta_map.get(tname) or meta_map.get(
+                        str(tname).lower()) or {}
+                tid = _resolve(tname)
+                if not tid or tid == eid:
+                    continue
+                if not isinstance(meta, dict):
+                    meta = {}
+                rec = {"source": eid, "target": tid, "rel": "RELATE",
+                       "weight": meta.get("weight", 100),
+                       "quote": meta.get("quote") or "",
+                       "source_type": meta.get("source_type") or "",
+                       "condition": meta.get("condition") or ""}
+                self.relate_adj.setdefault(eid, []).append(rec)
+                rev = dict(rec)
+                rev["source"], rev["target"] = tid, eid
+                self.relate_adj.setdefault(tid, []).append(rev)
+            par = card.get("parent")
+            pid = _resolve(par)
+            if pid and pid != eid:
+                prec = {"source": eid, "target": pid, "rel": "PARENT",
+                        "weight": 80,
+                        "quote": card.get("parent_quote") or
+                        "parent(%s) = %s" % (name, par),
+                        "source_type": card.get("parent_source") or "card",
+                        "condition": ""}
+                self.parent_adj.setdefault(eid, []).append(prec)
+                rev = dict(prec)
+                rev["source"], rev["target"] = pid, eid
+                self.parent_adj.setdefault(pid, []).append(rev)
+
     def name(self, eid: int) -> str:
         return self.name_of.get(int(eid), "")
 
@@ -76,15 +141,51 @@ class Graph:
                 if e["rel"] == rel.upper()]
 
     def neighbours(self, eid: int, rel: str) -> List[int]:
-        """Все концы рёбер данного типа в ОБЕ стороны (RELATED и т.п.)."""
+        """Все концы рёбер данного типа в ОБЕ стороны (RELATED и т.п.).
+
+        Для RELATED дополнительно читается поле карточки `relate`: старые
+        базы с синапсом RELATED и новые с `relate` понимаются одинаково.
+        """
         res = [e["target"] for e in self.edges(eid, rel, "out")]
         res += [e["source"] for e in self.edges(eid, rel, "inc")]
-        return res
+        if (rel or "").upper() == RELATED:
+            for rec in self.relate_adj.get(int(eid), []):
+                res.append(rec["target"])
+        seen = set()
+        out = []
+        for x in res:
+            if x not in seen:
+                seen.add(x)
+                out.append(x)
+        return out
+
+    def relate_neighbours(self, eid: int) -> List[Dict]:
+        """Записи relate понятия (с цитатой/источником/условием)."""
+        seen = set()
+        out = []
+        for rec in self.relate_adj.get(int(eid), []):
+            other = rec["target"]
+            if other in seen:
+                continue
+            seen.add(other)
+            out.append(rec)
+        return out
 
     def quote_of(self, src: int, dst: int, rel: str) -> str:
         for e in self.edges(src, rel, "out"):
             if e["target"] == int(dst):
                 return e["quote"]
+        if (rel or "").upper() in (RELATED, "RELATE"):
+            for rec in self.relate_adj.get(int(src), []):
+                if rec["target"] == int(dst):
+                    return rec.get("quote") or ""
+            for rec in self.relate_adj.get(int(dst), []):
+                if rec["target"] == int(src):
+                    return rec.get("quote") or ""
+        if (rel or "").upper() == "PARENT":
+            for rec in self.parent_adj.get(int(src), []):
+                if rec["target"] == int(dst):
+                    return rec.get("quote") or ""
         return ""
 
     def card(self, name: str) -> Dict:
@@ -689,51 +790,60 @@ def think_why(question: str, base: Dict) -> Dict:
     if not g.edges(subject, CAN_DO, "out"):
         pass
 
+    from lang.ru.context_engine import find_forbidders, context_path_names
+
     chains = []
     quotes = []
     for c in causes:
         c_name = g.name(c)
-        # 3. Кто/что относится к признаку C: C -[RELATED]- X
-        candidates = g.neighbours(c, RELATED)
-        for x in candidates:
+        # 3-4. Контекстный поиск запретчика: сначала синапсы (RELATED и
+        # т.п.), затем relate, затем parent; ближние раньше дальних.
+        # C -[...]-> X -[PREVENTS]-> M
+        seen_chain = set()
+        for cand in find_forbidders(g, c, subject_id=subject, max_depth=3):
+            x = cand["forbidder"]
             x_name = g.name(x)
-            if not x_name or x == subject:
+            if not x_name:
                 continue
-            # 4. X запрещает/препятствует M
-            for e in g.edges(x, PREVENTS, "out"):
-                m = e["target"]
-                m_name = g.name(m)
-                chains.append({
-                    "subject": subj_name, "action": act_name,
-                    "attribute": c_name, "forbidder": x_name,
-                    "forbidden": m_name,
-                    "quotes": [q for q in (
-                        g.quote_of(subject, action, CAN_DO),
-                        g.quote_of(action, c, OBJECT_OF),
-                        g.quote_of(x, m, PREVENTS),
-                        g.quote_of(x, c, RELATED) or
-                        g.quote_of(c, x, RELATED)) if q],
-                })
-                quotes.extend(chains[-1]["quotes"])
+            e = cand["edge"]
+            m = e["target"]
+            m_name = g.name(m)
+            key_chain = (x, m)
+            if key_chain in seen_chain:
+                continue
+            seen_chain.add(key_chain)
+            path = cand["path"]
+            qs = [q for q in (
+                g.quote_of(subject, action, CAN_DO),
+                g.quote_of(action, c, OBJECT_OF)) if q]
+            qs += [q for q in (p.get("quote") for p in path) if q]
+            if e.get("quote"):
+                qs.append(e["quote"])
+            # уникальные цитаты сохраняют порядок шагов
+            uniq = list(dict.fromkeys(qs))
+            chains.append({
+                "subject": subj_name, "action": act_name,
+                "attribute": c_name, "forbidder": x_name,
+                "forbidden": m_name,
+                "distance": cand["depth"],
+                "cost": cand["cost"],
+                "context": context_path_names(g, path),
+                "via": [p.get("rel", "") for p in path],
+                "quotes": uniq,
+            })
+            quotes.extend(uniq)
 
-    if not chains:
-        # Более короткий путь: сам признак запрещает (C -[PREVENTS]-> M)
-        for c in causes:
-            for e in g.edges(c, PREVENTS, "out"):
-                chains.append({
-                    "subject": subj_name, "action": act_name,
-                    "attribute": g.name(c), "forbidder": g.name(c),
-                    "forbidden": g.name(e["target"]),
-                    "quotes": [q for q in (
-                        g.quote_of(subject, action, CAN_DO),
-                        g.quote_of(action, c, OBJECT_OF),
-                        e["quote"]) if q]})
     if not chains:
         return {"found": False, "answer": "", "chain": [], "quotes": []}
 
+    # Цитата-факт важнее пути без улики; при прочих равных — короче/сильнее.
+    chains.sort(key=lambda c: (0 if c.get("quotes") else 1,
+                               c.get("distance", 0),
+                               c.get("cost", 0)))
     best = chains[0]
     return {"found": True, "answer": _phrase(best),
-            "chain": best, "chains": chains, "quotes": quotes}
+            "chain": best, "chains": chains,
+            "quotes": list(dict.fromkeys(quotes))}
 
 
 def _phrase(chain: Dict) -> str:
