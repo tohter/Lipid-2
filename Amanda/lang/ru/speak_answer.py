@@ -364,6 +364,32 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
             return f"{who_sel} — это {about}"
         return f"{who_sel} — это {about}."
 
+    # ── КОНВЕРГЕНЦИЯ: «что такое X?» без description — понятие, к
+    #    которому сходится больше всего рёберных дуг (видение
+    #    пользователя). Имя конвергентного понятия содержит X; вычтем
+    #    само X — остаток и есть ответ: «красный» -> «сигнал
+    #    красный» -> «красный — это сигнал». ──
+    if struct.get("type") == "convergence":
+        concept = (struct.get("concept") or "").strip()
+        # Вычесть из имени понятия само определяемое слово (who_sel),
+        # если оно в нём есть; иначе оставить имя понятия целиком.
+        remainder = concept
+        if who_sel:
+            cw = who_sel.lower().split()
+            kw = concept.lower().split()
+            out = []
+            ci = 0
+            for w in kw:
+                if ci < len(cw) and w == cw[ci]:
+                    ci += 1
+                    continue
+                out.append(w)
+            if ci == len(cw) and out:
+                remainder = " ".join(out)
+        if remainder.endswith((".", "…", "!")):
+            return f"{who_sel} — это {remainder}"
+        return f"{who_sel} — это {remainder}."
+
     # ── IS_A-проверка: «X — это Y?» ──
     if struct.get("type") == "is_a":
         what2 = struct.get("what", "") or ""

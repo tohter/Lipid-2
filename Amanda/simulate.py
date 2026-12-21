@@ -249,6 +249,53 @@ def _action_hits_object(graph: Graph, action_id: int, obj_id: int) -> bool:
     return False
 
 
+def _convergence_concept(word: str, ctx: BaseContext) -> Optional[str]:
+    """Конвергенция путей: понятие, к которому сходится больше всего дуг.
+
+    Видение пользователя: правильный ответ на «что такое/подразумевается
+    X» — то понятие, имя которого содержит X и к которому привязано
+    больше всего рёберных дуг (конвергенция), а не ближайший сосед.
+    При равенстве дуг побеждает понятие, НЕ совпадающее со словом (иначе
+    «X — это X»), а из равных — более общее имя (меньше слов): «сигнал
+    зелёный» общнее «сигнал зелёный мигать».
+    """
+    word_lower = (word or "").lower().strip()
+    if not word_lower:
+        return None
+    word_parts = word_lower.split()
+    # Считаем дуги (входящие + исходящие) для каждой сущности. Синапсы
+    # живут в бинарном графе (ctx.graph), а не в ctx.base (там только
+    # метаданные-карточки), поэтому обходим граф: у каждой синаптической
+    # записи графа target — фактический id, источник — ключ entities.
+    arc_counts = {}
+    graph = ctx.graph
+    if graph is not None:
+        for eid, ent in graph.entities.items():
+            for tgt, _rel, _layer, _weight in ent.synapses:
+                arc_counts[eid] = arc_counts.get(eid, 0) + 1
+                arc_counts[tgt] = arc_counts.get(tgt, 0) + 1
+    candidates = []
+    for lem, meta in ctx.base["entities"].items():
+        if not isinstance(meta, dict) or not meta.get("id"):
+            continue
+        lem_parts = lem.lower().split()
+        # Имя понятия содержит все слова вопроса?
+        if all(p in lem_parts for p in word_parts):
+            eid = int(meta["id"])
+            # is_self: имя понятия совпадает со словом вопроса — такое
+            # понятие не даёт ответа «X — это X», поэтому исключается из
+            # конвергенции (если есть другие кандидаты).
+            is_self = lem_parts == word_parts
+            candidates.append((lem, arc_counts.get(eid, 0), len(lem_parts), is_self))
+    if not candidates:
+        return None
+    # Конвергенция: больше дуг — сильнее; при равенстве — НЕ само слово;
+    # из равных — более общее имя (меньше слов): «сигнал зелёный» общнее
+    # «сигнал зелёный мигать».
+    candidates.sort(key=lambda c: (-c[1], c[3], c[2]))
+    return candidates[0][0]
+
+
 def _definition_or_capability_answer(qtext: str, question_ir: Optional[dict],
                                      ctx: BaseContext, graph: Graph):
     """Этап 4: ответы на определения и способности прямо из базы.
@@ -320,7 +367,16 @@ def _definition_or_capability_answer(qtext: str, question_ir: Optional[dict],
             if int(meta.get("id") or 0) == eid and meta.get("description"):
                 return {"type": "definition", "who": lem,
                         "about": meta["description"]}
-        # нет description -> честный отказ: не знаем определения.
+        # нет description -> конвергентный анализ (видение пользователя):
+        # правильный ответ на «что такое X» — то понятие, имя которого
+        # содержит X и к которому привязано больше всего рёберных дуг
+        # (конвергенция путей), а не ближайший сосед. Учитель нашёл X
+        # в учебнике (контекст нормы «КРАСНЫЙ СИГНАЛ ... запрещает»).
+        word = ctx.label(eid) or ""
+        conv = _convergence_concept(word, ctx)
+        if conv and conv != word:
+            return {"type": "convergence", "who": word, "concept": conv}
+        # конвергенции нет -> честный отказ: не знаем определения.
         # None -> движок скажет «не знаю», а не пустое «X — это .»
         return None
 

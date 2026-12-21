@@ -21,12 +21,16 @@ CASE = ("Автомобиль подъехал к перекрёстку и ос
 
 
 def test_ask_uses_think_why_for_why_question():
-    """«Почему» -> ответ думалки по графу базы."""
+    """«Почему» -> ответ думалки по графу базы.
+
+    Ключевое звено новой базы (ПДД) — «сигнал красный», а не «светофор»
+    (старая база из Википедии): п.6.2 «КРАСНЫЙ СИГНАЛ ... запрещает движение».
+    """
     import simulate
     res = simulate.ask(CASE)
     assert res["answer_status"] == "explained"
     low = res["answer"].lower()
-    assert "светофор" in low and "движение" in low
+    assert "сигнал" in low and "движение" in low
 
 
 def test_simulate_does_not_name_case_words():
