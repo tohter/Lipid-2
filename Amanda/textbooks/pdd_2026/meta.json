@@ -1,0 +1,43 @@
+{
+ "title": "Правила дорожного движения Российской Федерации",
+ "slug": "pdd_2026",
+ "source_type": "rules",
+ "authority": "reliable",
+ "note": "КонсультантПлюс, Постановление Правительства РФ от 23.10.1993 N 1090 (ред. от 28.08.2026), https://www.consultant.ru/document/cons_doc_LAW_2709/",
+ "lang": "ru",
+ "uris": [
+  "https://www.consultant.ru/document/cons_doc_LAW_2709/5894b193fda5648afe1c1a5e70c028f25cd29099/",
+  "https://www.consultant.ru/document/cons_doc_LAW_2709/4b7a10a56ed37080fc96999db5f3db6f3aa58cc6/",
+  "https://www.consultant.ru/document/cons_doc_LAW_2709/74cbe820904f4f8ce76047ddbd81d14c8b953d3e/"
+ ],
+ "chapters": [
+  {
+   "id": "pdd_2026:1",
+   "number": "1",
+   "title": "1. Общие положения",
+   "file": "01_1.txt",
+   "lines": 80,
+   "chars": 19990,
+   "sha1": "66f508675c54d4fa"
+  },
+  {
+   "id": "pdd_2026:6",
+   "number": "6",
+   "title": "6. Сигналы светофора и регулировщика",
+   "file": "02_6.txt",
+   "lines": 48,
+   "chars": 8474,
+   "sha1": "f01c6b532c9342ee"
+  },
+  {
+   "id": "pdd_2026:13",
+   "number": "13",
+   "title": "13. Проезд перекрестков",
+   "file": "03_13.txt",
+   "lines": 20,
+   "chars": 4532,
+   "sha1": "5c06cbfbe6ce0767"
+  }
+ ],
+ "fetched_at": "2026-12-21 20:11:56"
+}

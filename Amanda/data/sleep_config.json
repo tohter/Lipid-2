@@ -10,6 +10,10 @@
       "weight": 1.0,
       "trust": 0.9
     },
+    "rules": {
+      "weight": 1.0,
+      "trust": 0.95
+    },
     "textbook": {
       "weight": 1.0,
       "trust": 0.85

@@ -86,6 +86,28 @@ INCREASES/DECREASES из имён смыслов — только при язы�
 создать/создавать/возникновение/появление/обретение/возбудить/вызвать →
 CAUSES) — различать «увеличить» и «вызвать».
 
+## §31 (закрыт 21.12.2026): учебник ПДД как надёжный источник
+* **Конвейер учебника:** `tools/textbook_fetch.py` (чистит HTML →
+  `textbooks/<slug>/chapters/NN_*.txt` + `meta.json`),
+  `tools/textbook_index.py` (клаузы/леммы/FTS5),
+  `tools/textbook_learn.py` (определения → description + IS_A; нормы
+  `запрещает/разрешает/обязан/считается` → PREVENTS/REL_CAN_DO/REQUIRES/
+  HAS_PROPERTY; капитальные термины и родительные зависимости → `relate`;
+  всё с провенансом цитаты и номера пункта). `data/sleep_config.json`:
+  `source_types.rules` (weight 1.0, trust 0.95) — рёбра `rules` в базу.
+* **Язык:** `lang/ru/frames.py` (`запрещать` → PREVENTS, `разрешать` →
+  REL_CAN_DO); `lang/ru/question_ir.py` (многословные имена по леммам);
+  `lang/ru/think_why.py` (составное имя «прил+сущ» в графе);
+  `lang/ru/context_engine.py` (`find_forbidders` смотрит и на составное
+  имя `сигнал красный`, когда запрет записан на нём).
+* **Проверки:** pytest 262 passed, 1 skipped; imports OK; hardcode 7
+  (базовый хвост); structure R1–R6=0. Новый `tests/test_textbook.py`
+  (6 тестов, включая прогон на настоящих ПДД).
+* **Открыто:** «Что такое светофор?»/«сигнал светофора» — нет определения
+  в учебнике; согласование «транспортный средство»; ждёт ресурс
+  классификатора иерархии для `tools/load_ontology.py`.
+  Детали — `TASK_LOG.md` §31.
+
 ## §30 (закрыт 21.12.2026): social/encyclopedia + чистый учитель
 * **Режимы/флаги:** `lang/ru/social_mode.py` — `social` только при двух
   разных одушевлённых, общающихся/взаимодействующих между собой

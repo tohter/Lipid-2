@@ -562,6 +562,22 @@ def _why_link(question: str, g: Graph) -> Optional[Dict]:
     subj_name, obj_name, verb_tok = _subject_object_nouns(toks)
     if verb_tok is not None:
         verb = verb_tok
+    # Прилагательное-определение перед субъектом — часть ИМЕНИ признака
+    # («красный сигнал» → «сигнал красный», так его хранит база). Если такое
+    # имя есть в графе, берём его, а не голый субъект: иначе вопрос про
+    # красный сигнал ответил бы связью общего «сигнала».
+    if verb_tok is not None and subj_name:
+        vpos = verb_tok.get("pos_i", 0)
+        adjs = [_t["lemma"] for _t in toks
+                if _t["pos"] in ("ADJF", "ADJS", "PRTF", "PRTS")
+                and _t["pos_i"] < vpos and _t.get("case") in ("nomn", "accs", None)]
+        for adj in adjs:
+            cand = "%s %s" % (subj_name, adj)
+            if cand in g.id_of:
+                subj_name = cand
+                break
+        if subj_name != _subject_object_nouns(toks)[0]:
+            pass
     rel = _rel_of_verb(verb["lemma"], _fr)
     if rel is None:
         # Глагол вопроса не называет реляцию прямо (например,
@@ -634,9 +650,18 @@ def _why_link(question: str, g: Graph) -> Optional[Dict]:
     obj_word = _accusative(obj_name, rel, verb.get("lemma", ""))
     answer = _w.ANSWER_CAUSE_LINK_FMT % (subj_name, verb["word"].lower(),
                                         obj_word)
-    return {"found": True, "answer": answer,
-            "chain": {"subject": subj_name, "action": verb["lemma"],
-                      "rel": rel, "target": obj_name},
+    chain = {"subject": subj_name, "action": verb["lemma"],
+             "rel": rel, "target": obj_name}
+    if rel == "PREVENTS":
+        # имя «сигнал красный» (признак в постпозиции) — в ответе
+        # естественный порядок «красный сигнал»
+        parts = subj_name.split()
+        if len(parts) == 2 and obj_name:
+            answer = _w.ANSWER_PREVENTS_FMT % (
+                "%s %s" % (parts[1], parts[0]), obj_name)
+            chain.update({"forbidder": parts[0], "attribute": parts[1],
+                          "forbidden": obj_name})
+    return {"found": True, "answer": answer, "chain": chain,
             "quotes": [quote] if quote else []}
     return None
 
@@ -858,7 +883,13 @@ def _phrase(chain: Dict) -> str:
     forbidder = chain.get("forbidder") or ""
     forbidden = chain.get("forbidden") or ""
     if attr and forbidder and attr != forbidder:
-        subj = "%s %s" % (attr, forbidder)
+        parts = forbidder.split()
+        if attr in parts and len(parts) >= 2:
+            # «сигнал красный» → «красный сигнал» (естественный порядок)
+            rest = [p for p in parts if p != attr]
+            subj = "%s %s" % (attr, " ".join(rest))
+        else:
+            subj = "%s %s" % (attr, forbidder)
     else:
         subj = forbidder or attr
     if not subj or not forbidden:

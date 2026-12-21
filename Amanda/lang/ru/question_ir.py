@@ -28,6 +28,48 @@ def _entity_index(entities: Dict) -> Dict[str, int]:
     return index
 
 
+def _lemma_of(word: str) -> str:
+    """Лемма слова вопроса (pymorphy)."""
+    word = (word or "").strip().lower()
+    if not word:
+        return ""
+    try:
+        return _MORPH.parse(word)[0].normal_form.lower()
+    except Exception:  # noqa: BLE001
+        return word
+
+
+def _match_phrase(tokens, parts, skip=None):
+    """Найти последовательность лемм `parts` в `tokens` (любые ненужные
+    слова между — определения/предлоги, но не разрыв в 4+ слова).
+
+    Возвращает (индекс_начала, индекс_конца) в `tokens` или None.
+    """
+    skip = skip or set()
+    lemmas = [_lemma_of(t["word"]) for t in tokens]
+    k = 0
+    while k < len(lemmas):
+        if k in skip:
+            k += 1
+            continue
+        i, j = k, 0
+        found = []
+        while i < len(lemmas) and j < len(parts) and i < k + 6:
+            if i in skip:
+                i += 1
+                continue
+            if lemmas[i] == parts[j]:
+                found.append(i)
+                j += 1
+                i += 1
+            else:
+                i += 1
+        if j == len(parts):
+            return found[0], found[-1]
+        k += 1
+    return None
+
+
 def question_to_ir(question: str, entities: Dict) -> dict:
     """Преобразовать вопрос в числовой IR сущностей, глаголов и ролей."""
     entity_index = _entity_index(entities or {})
@@ -78,24 +120,37 @@ def question_to_ir(question: str, entities: Dict) -> dict:
                 })
 
         # многословные имена («лесной пожар», «транспортное средство»):
-        # если соседние токены дают фразу из entity_index, заменить их одним
-        # участником. Это данные (ключи базы с пробелом), не хардкод.
-        for i in range(len(tokens) - 1):
-            phrase = f"{tokens[i]['word']} {tokens[i+1]['word']}"
-            peid = entity_index.get(phrase, 0)
-            if not peid:
+        # ищем в вопросе ЛЕММЫ фразы-ключа базы (порядок и пропуски
+        # определений допускаются): «транспортное средство» = «транспортный
+        # средство». Ключи — данные (нужна лемма каждого слова фразы).
+        keys = sorted(
+            ((k, v) for k, v in entity_index.items() if " " in k),
+            key=lambda kv: -len(kv[0].split()))
+        covered = set()
+        for key, peid in keys:
+            parts = [_lemma_of(p) for p in key.split()]
+            parts = [x for x in parts if x]
+            if len(parts) < 2:
                 continue
-            tok_i = tokens[i]
-            tok_j = tokens[i+1]
-            # убрать оба одиночных упоминания, добавить одно составное
+            span = _match_phrase(tokens, parts,
+                                 skip={p for s_ in covered for p in (s_,)})
+            if not span:
+                continue
+            lo, hi = span
+            pos_lo = tokens[lo]["position"]
+            pos_hi = tokens[hi]["position"]
+            covered.update(range(lo, hi + 1))
             mentions[:] = [m for m in mentions
-                           if m["position"] not in (tok_i["position"], tok_j["position"])]
-            mentions.append({"id": peid, "position": tok_i["position"]})
-            # события: если составной субъект/объект, переписать id
+                           if not (pos_lo <= m["position"] <= pos_hi)]
+            mentions.append({"id": peid, "position": pos_lo})
             for ev in query_events:
-                if ev["subject"] == tok_j["id"]:
+                if ev["subject"] and any(
+                        pos_lo <= t["position"] <= pos_hi
+                        and t["id"] == ev["subject"] for t in tokens):
                     ev["subject"] = peid
-                if ev["object"] == tok_j["id"]:
+                if ev["object"] and any(
+                        pos_lo <= t["position"] <= pos_hi
+                        and t["id"] == ev["object"] for t in tokens):
                     ev["object"] = peid
         # после склейки держим mentions в порядке появления в тексте
         mentions.sort(key=lambda m: int(m["position"]))

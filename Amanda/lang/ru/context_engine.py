@@ -146,22 +146,38 @@ def find_forbidders(g, start: int, subject_id: int = 0,
     """
     max_depth = max(0, int(max_depth))
     out: List[Dict] = []
+    start_name = g.name(start) if hasattr(g, "name") else ""
+
+    def _emit(source, step, e):
+        path = step["path"]
+        quotes = [q for q in ([p.get("quote") for p in path] +
+                              [e.get("quote")]) if q]
+        out.append({
+            "forbidder": source,
+            "edge": e,
+            "depth": step["depth"],
+            "cost": step["cost"],
+            "path": path,
+            "quotes": quotes,
+        })
+
     for step in iter_context(g, start, max_depth=max_depth):
         x = step["id"]
         if subject_id and x == int(subject_id):
             continue
-        for e in g.edges(x, "PREVENTS", "out"):
-            path = step["path"]
-            quotes = [q for q in ([p.get("quote") for p in path] +
-                                  [e.get("quote")]) if q]
-            out.append({
-                "forbidder": x,
-                "edge": e,
-                "depth": step["depth"],
-                "cost": step["cost"],
-                "path": path,
-                "quotes": quotes,
-            })
+        x_name = g.name(x) if hasattr(g, "name") else ""
+        # Составное имя «признак + сущность» («сигнал красный»): запрет
+        # может стоять на нём, а не на голом общем понятии.
+        composed = []
+        if start_name and x_name and x != start:
+            for cand in ("%s %s" % (x_name, start_name),
+                         "%s %s" % (start_name, x_name)):
+                cid = g.id_of.get(cand) if hasattr(g, "id_of") else None
+                if cid and cid not in (x, start):
+                    composed.append(cid)
+        for source in [x] + composed:
+            for e in g.edges(source, "PREVENTS", "out"):
+                _emit(source, step, e)
     return out
 
 

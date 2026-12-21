@@ -182,6 +182,28 @@ class FramesTable:
                 description=f"«{verb}» → HAS_PART"
             ))
         
+        # «запрещать», «запрещаться» → PREVENTS (субъект запрещает объект)
+        for verb in ["запрещать", "запрещаться", "запретить"]:
+            self._add(Frame(
+                pattern=verb,
+                rel="PREVENTS",
+                obj_case="accs",
+                direction="src->dst",
+                frame_type=FrameType.DECREASE,
+                description=f"«{verb}» → PREVENTS"
+            ))
+
+        # «разрешать», «разрешаться» → REL_CAN_DO (разрешение = возможность)
+        for verb in ["разрешать", "разрешаться", "разрешить"]:
+            self._add(Frame(
+                pattern=verb,
+                rel="REL_CAN_DO",
+                obj_case="accs",
+                direction="src->dst",
+                frame_type=FrameType.INCREASE,
+                description=f"«{verb}» → REL_CAN_DO"
+            ))
+
         # «требовать» → REQUIRES
         self._add(Frame(
             pattern="требовать",
