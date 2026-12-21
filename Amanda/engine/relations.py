@@ -126,6 +126,17 @@ class RelationsRegistry:
         self._add(Relation(0x26, "RELATED", inverse="RELATED_INV",
                            transitive=False, sign=0,
                            description="соседство: X СВЯЗАН С Y (участие, обстановка)"))
+        # Рёбра, которые учитель уже писал, а реестр не знал (§27 п.3):
+        # думалка читала их строками; теперь единый реестр.
+        self._add(Relation(0x27, "OBJECT_OF", inverse="OBJECT_OF_INV",
+                           transitive=False, sign=0,
+                           description="действие -> его объект: остановиться OBJECT_OF красный"))
+        self._add(Relation(0x28, "MENTIONS", inverse="MENTIONED_BY",
+                           transitive=False, sign=0,
+                           description="источник упоминает понятие (Википедия/словарь)"))
+        self._add(Relation(0x29, "DOMAIN", inverse="DOMAIN_OF",
+                           transitive=False, sign=0,
+                           description="понятие -> предметная область (RuWordNet domain)"))
 
         # Алиасы: короткие имена внешних эталонов на те же отношения.
         self.add_alias("CAN_DO", "REL_CAN_DO")
