@@ -67,8 +67,8 @@ _NORM_RE = re.compile(r"\b(запрещает|запрещается|запре�
 _OBLIG_RE = re.compile(r"\b(обязан|обязана|обязаны|должен|должна|"
                        r"должны|следует|считается|считаются|"
                        r"имеет преимущество|имеют преимущество)\b", re.I)
-_CAP_RE = re.compile(r"^([А-ЯЁ][А-ЯЁ\s\-]+?)\s+(СИГНАЛ|ЗНАК|РАЗМЕТКА|СВЕТОФОР|"
-                     r"ПОЛОСА|ЛИНИЯ|ЗОНА|ПЕРЕХОД)\b")
+#: Термин набран заглавными — признак ФОРМЫ текста, а не список слов.
+_CAPS_POS = ("ADJF", "ADJS", "PRTF", "PRTS")
 
 
 def _clean(s: str) -> str:
@@ -403,15 +403,75 @@ def _next_infinitive(toks, verb_i: int) -> Optional[int]:
     return None
 
 
+def _condition_links(toks, main_vi: int) -> List[Tuple[str, str]]:
+    """Связки-условия при сказуемом «считается X»: (имя, глагол).
+
+    В придаточной части перед сказуемым-свойством (например, «Перекресток,
+    где … ОПРЕДЕЛЯЕТСЯ сигналами светофора или регулировщика, СЧИТАЕТСЯ
+    регулируемым») берём существительные ПОСЛЕ зависимого глагола до
+    ближайшей пунктуации. Это синтаксическая позиция дополнения/орудия
+    («чем определяется X»), а не список предметных слов. Возвращает пары
+    (лемма-дополнение, лемма-глагол).
+    """
+    start = 0
+    for j in range(main_vi - 1, -1, -1):
+        t = toks[j]
+        if (t.get("pos") == "PUNCT"
+                and (t.get("raw") or "") in ".!?;"):
+            start = j + 1
+            break
+    out: List[Tuple[str, str]] = []
+    seen = set()
+    for i in range(start, main_vi):
+        t = toks[i]
+        if t.get("pos") != "VERB":
+            continue
+        vlemma = (t.get("lemma") or "").lower()
+        if not vlemma or "счита" in vlemma:
+            continue
+        j = i + 1
+        while j < len(toks):
+            nxt = toks[j]
+            if nxt.get("pos") == "PUNCT":
+                break
+            if nxt.get("pos") == "NOUN":
+                lem = (nxt.get("lemma") or nxt.get("raw") or "").lower()
+                if lem and lem not in seen:
+                    seen.add(lem)
+                    out.append((lem, vlemma))
+            j += 1
+    return out
+
+
 # ── нормы ─────────────────────────────────────────────────────────────
 
 def _capital_term(raw: str) -> Optional[Tuple[str, str]]:
-    """«КРАСНЫЙ СИГНАЛ …» → (прилагательное, существительное) в леммах."""
-    m = _CAP_RE.match(_clean(raw))
-    if not m:
+    """Термин из заглавных слов → (признаки, существительное) в леммах.
+
+    Первая серия слов ЗАГЛАВНЫМИ должна быть именной группой: одно или
+    несколько согласованных определений (ADJF/PRTF) + существительное-голова.
+    Список предметных слов не используется — только форма записи и разбор
+    морфологии. «КРАСНЫЙ СИГНАЛ, …» подходит, «РУКА ПОДНЯТА ВВЕРХ:»
+    (последнее слово не существительное) — нет.
+    """
+    line = _clean(raw)
+    if not line:
         return None
-    adj = _lemma(m.group(1).strip().lower())
-    noun = _lemma(m.group(2).lower())
+    toks = _teacher()._tokens_with_morph(line, keep_punct=True)
+    run = []
+    for t in toks:
+        if t.get("pos") == "PUNCT":
+            break
+        r = t.get("raw") or ""
+        if not (r and r.isupper() and any(ch.isalpha() for ch in r)):
+            break
+        run.append(t)
+    if len(run) < 2 or run[-1].get("pos") != "NOUN":
+        return None
+    if not all(t.get("pos") in _CAPS_POS for t in run[:-1]):
+        return None
+    adj = _lemma(" ".join((t.get("raw") or "").lower() for t in run[:-1]))
+    noun = _lemma((run[-1].get("raw") or "").lower())
     if not adj or not noun:
         return None
     return adj, noun
@@ -489,6 +549,13 @@ def _learn_norms(writer, clauses, source_type: str, doc: str,
                     add(subj, adj, "HAS_PROPERTY", raw, c["number"])
                     stats["is_a"] += 1
                     stats["norms"] += 1
+                if subj:
+                    head = _lemma(subj)
+                    for dep, vlem in _condition_links(toks, vi):
+                        if dep and dep != head:
+                            relates.setdefault(head, []).append(
+                                (dep, raw, c["number"],
+                                 "свойство; " + vlem))
                 continue
             if "преимуществ" in verb:
                 obj = _prepositional_object(toks, vi, "перед")
@@ -574,7 +641,7 @@ def _clause_features(c: Dict) -> Dict:
     toks = tt._tokens_with_morph(line, keep_punct=True)
     info = {"id": c["id"], "clause": c, "raw": raw, "line": line,
             "def_term": "", "cap": None,
-            "subject": "", "object": "",
+            "subject": "", "object": "", "links": [],
             "has_norm": False, "is_header": line.rstrip().endswith(":")}
     m = _QUOTE_RE.match(line)
     if m:
@@ -602,7 +669,11 @@ def _clause_features(c: Dict) -> Dict:
                 subj = _topic_of(line)
             info["subject"] = _lemma(subj or "")
             if "счита" in vt["lemma"]:
-                pass                      # свойство при субъекте
+                # свойство при субъекте + условия из придаточной части
+                head = info["subject"]
+                for dep, vlem in _condition_links(toks, vi):
+                    if head and dep and dep != head:
+                        info["links"].append((head, dep, vlem))
             elif "преимуществ" in vt["lemma"]:
                 info["object"] = _lemma(
                     _prepositional_object(toks, vi, "перед") or "")
@@ -665,6 +736,11 @@ def _info_concepts(info: Dict) -> set:
         val = (info.get(key) or "").strip()
         if val and len(val.split()) <= 3:
             out.add(val)
+    for head, dep, _vlem in info.get("links") or []:
+        for val in (head, dep):
+            val = (val or "").strip()
+            if val and len(val.split()) <= 3:
+                out.add(val)
     return out
 
 

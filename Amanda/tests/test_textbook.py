@@ -110,6 +110,15 @@ def test_learn_definitions_and_norms(tmp_path):
     assert not base.get("quarantine")
 
 
+def test_capital_term_uses_morphology_not_word_list():
+    """§35: капс-термин распознаётся по форме и ПОС, а не по списку слов."""
+    from tools import textbook_learn as tl
+    # слова нет в прежнем списке терминов — всё равно распознано
+    assert tl._capital_term("СИНИЙ ОГОНЬ гаснет.") == ("синий", "огонь")
+    # капс-предложение, а не именная группа: последнее слово не существительное
+    assert tl._capital_term("РУКА ПОДНЯТА ВВЕРХ:") is None
+
+
 def test_multiword_question_ir_by_lemma():
     from lang.ru.question_ir import question_to_ir
     ents = {"транспортный средство": {"id": 10, "kind": "entity"},
@@ -217,6 +226,14 @@ def test_relevant_learning_from_story(tmp_path):
     sig = ents["сигнал"]
     assert "светофор" in (sig.get("relate") or [])
     assert (sig.get("relate_meta") or {}).get("светофор", {}).get("quote")
+    # цепочка из п.13.3: регулируемый перекрёсток определяется сигналами
+    # светофора или регулировщика (только грамматика, без списка слов)
+    per = ents["перекрёсток"]
+    assert {"регулировщик", "светофор", "сигнал"} <= set(
+        per.get("relate") or [])
+    per_meta = per.get("relate_meta") or {}
+    assert (per_meta.get("регулировщик") or {}).get("quote")
+    assert "регулировщик" in ents and ents["регулировщик"].get("description")
     # карточка источника — название из meta.json (ПДД)
     src = [k for k, v in ents.items() if isinstance(v, dict)
            and "Правила дорожного движения" in (v.get("description") or "")]
