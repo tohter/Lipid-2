@@ -4,12 +4,15 @@
 
 Учитель (`TextTeacher`) разбирает конструкции текста («X запрещает Y»,
 «X — это Y»…), но юридический текст ПДД — это нумерованные пункты с
-ссылками, капитальными заголовками («КРАСНЫЙ СИГНАЛ …, запрещает
-движение»), вставками «в том числе …», пассивом («Запрещается выезжать…»).
-Часть таких фраз рамки учителя не понимают. Здесь — отдельный слой
-**нормативного чтения** по ФОРМЕ пункта, без предметных слов:
+ссылками, заголовками («КРАСНЫЙ СИГНАЛ …, запрещает движение»),
+вставками «в том числе …», пассивом («Запрещается выезжать…»), а
+обычный справочник пишет то же самое прозой без капса и кавычек
+(«Тревожность — устойчивое состояние…», «Тревожность повышает
+напряжение»). Часть таких фраз рамки учителя не понимают. Здесь —
+отдельный слой **чтения учебника по грамматике пункта**, без списков
+предметных слов:
 
-  1. **Определения** «"Термин" — определение» (кавычки + тире) →
+  1. **Определения** «Термин — определение» (в кавычках или без них) →
      карточка `термин` с `description` (цитата пункта) и `IS_A` к
      родовому понятию через синтаксис именной группы.
   2. **Нормы** — глаголы языковых классов (запрет/разрешение/обязанность/
@@ -19,11 +22,14 @@
      - «X считается Y» → X HAS_PROPERTY Y (Y — прилагательное);
      - «X обязан/должен Y» → X REQUIRES Y (обязанность);
      - «X имеет преимущество перед Y» → X PREVENTS Y.
-  3. **Акцентные термины** «КРАСНЫЙ СИГНАЛ …» → карточка «сигнал» +
-     relate к признаку «красный» (провенанс пункта). Связь нормы пишется
-     на ТЕРМИН («красный сигнал» → «сигнал красный»), чтобы пары
-     «красный сигнал» / «жёлтый сигнал» различались, а не сливались в
-     один «сигнал».
+  3. **Прозаические связи** — обычные глаголы учебника через
+     грамматические рамки языка: «повышает/снижает» → INCREASES/
+     DECREASES, «вызывает/влияет» → CAUSES, «связана с/зависит от» →
+     DEPENDS_ON. Участники — именные группы; согласованные признаки
+     подлежащего (ADJF/PRTF) находятся морфологией, поэтому «красный
+     сигнал запрещает…» и «КРАСНЫЙ СИГНАЛ запрещает…» дают одну и ту же
+     роль «сигнал красный», а признак пишется в `relate` карточки
+     головы (`сигнал ~ красный`) с провенансом пункта.
 
 Каждое ребро несёт провенанс: `quote`, `source_type` из `meta.json`,
 `condition` = «п.номер», `document` = slug. Источник надёжный — порог
@@ -36,12 +42,15 @@
 
 РЕЛЕВАНТНОСТЬ. Если задан текст обучения (`--text`), учитель НЕ читает
 учебник целиком: из текста извлекаются понятия (тем же TextTeacher),
-затем по индексу отбираются только пункты-определения этих понятий и
-нормы, где понятие — участник (подлежащее), плюс заголовки пунктов
-(контекст вроде «Круглые сигналы светофора имеют следующие значения:»).
-Сужение области идёт по языковым признакам (определение/норма/заголовок),
-без списков предметных слов. Если текста нет — читается весь учебник
-(прежний режим для справочной сборки).
+затем отбираются только пункты, где понятие — термин определения,
+подлежащее/дополнение или участник связи (норма или прозаическая связь);
+плюс пункт, где два разных понятия текста стоят рядом в одной фразе.
+Из найденных пунктов берутся новые понятия, и до трёх шагов
+подтягиваются их определения. Заголовки пунктов («Круглые сигналы
+светофора имеют следующие значения:») дают связи-контекст. Сужение идёт
+по леммам, морфологии и грамматическим ролям, без списков предметных
+слов и без опоры на заглавные буквы. Если текста нет — читается весь
+учебник (прежний режим для справочной сборки).
 """
 from __future__ import annotations
 
@@ -67,8 +76,8 @@ _NORM_RE = re.compile(r"\b(запрещает|запрещается|запре�
 _OBLIG_RE = re.compile(r"\b(обязан|обязана|обязаны|должен|должна|"
                        r"должны|следует|считается|считаются|"
                        r"имеет преимущество|имеют преимущество)\b", re.I)
-#: Термин набран заглавными — признак ФОРМЫ текста, а не список слов.
-_CAPS_POS = ("ADJF", "ADJS", "PRTF", "PRTS")
+_PLAIN_DEF_RE = re.compile(
+    r"^([А-ЯЁа-яё][А-ЯЁа-яё\-\s]{0,80}?)\s+[—–-]\s+(.+)$")
 
 
 def _clean(s: str) -> str:
@@ -81,6 +90,38 @@ def _strip_refs(s: str) -> str:
     s = re.sub(r"\([^)]*ГОСТ[^)]*\)", " ", s)
     s = re.sub(r"<[^>]*>", " ", s)
     return re.sub(r"\s+", " ", s).strip()
+
+
+def _definition_of(line: str) -> Optional[Tuple[str, str]]:
+    """Определение «термин — …» в кавычках или без них: (термин, текст).
+
+    Кавычки — только один из способов оформления определения. Учебник может
+    писать «Тревожность — устойчивое состояние…» без кавычек. Термин
+    проверяется морфологически: это именная группа (существительное +
+    согласованные определения), а не предложение с глаголом/предлогом.
+    """
+    line = _clean(line)
+    m = _QUOTE_RE.match(line)
+    if m:
+        raw_term = m.group(1).strip()
+        term = re.split(r"\s*\(", raw_term)[0].strip()
+        return term, m.group(2).strip()
+    m = _PLAIN_DEF_RE.match(line)
+    if not m:
+        return None
+    term = m.group(1).strip()
+    definition = re.sub(r"^это\s+", "", m.group(2).strip(), flags=re.I)
+    if not term or not definition or len(term.split()) > 4:
+        return None
+    toks = _teacher()._tokens_with_morph(term, keep_punct=True)
+    if not toks:
+        return None
+    if any(t.get("pos") not in ("NOUN", "ADJF", "ADJS", "PRTF", "PRTS")
+           for t in toks):
+        return None
+    if not any(t.get("pos") == "NOUN" for t in toks):
+        return None
+    return term, definition
 
 
 def _lemma(name: str) -> str:
@@ -207,12 +248,10 @@ def _learn_definitions(writer, clauses, source_type: str, doc: str,
     facts: List[Dict] = []
     for c in clauses:
         line = c["text"]
-        m = _QUOTE_RE.match(line)
-        if not m:
+        parsed = _definition_of(line)
+        if not parsed:
             continue
-        term_raw = m.group(1).strip()
-        definition = m.group(2).strip()
-        term_name = re.split(r"\s*\(", term_raw)[0].strip()
+        term_name, definition = parsed
         term = _lemma(term_name)
         if not term or len(term) > 60:
             continue
@@ -347,6 +386,31 @@ def _topic_of(line: str) -> Optional[str]:
     return None
 
 
+def _topic_parts(line: str):
+    """Тема строки: (именная группа, согласованные признаки слова темы)."""
+    from teachers import syntax_uvod
+    toks = _teacher()._tokens_with_morph(line, keep_punct=True)
+    for i, t in enumerate(toks):
+        if t["pos"] == "NOUN" and t.get("case") == "nomn":
+            if i > 0 and toks[i - 1]["pos"] == "PREP":
+                continue
+            ng = syntax_uvod.noun_group(toks, i)
+            base = _group_name(toks, ng)
+            if not base:
+                continue
+            mods = []
+            for j in (ng or []):
+                if j >= i:
+                    break
+                tk = toks[j]
+                if tk.get("pos") in ("ADJF", "ADJS", "PRTF", "PRTS"):
+                    lem = _lemma(tk.get("lemma") or tk.get("raw") or "")
+                    if lem:
+                        mods.append(lem.lower())
+            return base, mods
+    return None
+
+
 def _verb_index(toks, pattern: re.Pattern):
     for i, t in enumerate(toks):
         if t["pos"] in ("VERB", "INFN", "PRTS", "PRTF", "ADJS") and pattern.search(
@@ -443,38 +507,126 @@ def _condition_links(toks, main_vi: int) -> List[Tuple[str, str]]:
     return out
 
 
+def _prose_links(line: str) -> List[Tuple[str, str, str]]:
+    """Смысловые связи обычной прозы: [(субъект, отношение, объект)].
+
+    Учебник не обязан писать законами: в справочнике по психологии связи
+    выражены обычными глаголами («тревожность повышает напряжение»,
+    «тревожность связана с напряжением»). Берём их из грамматических рамок
+    TextTeacher (таблицы языка, без списков предметных слов). Возвращаем
+    леммы, уникальные по (субъект, отношение, объект).
+    """
+    tt = _teacher()
+    out: List[Tuple[str, str, str]] = []
+    seen = set()
+
+    def add(subj, rel, obj):
+        a = _norm_word(_lemma(subj or ""))
+        b = _norm_word(_lemma(obj or ""))
+        rel = (rel or "").strip()
+        if not a or not b or a == b or not rel:
+            return
+        key = (a, b, rel)
+        if key not in seen:
+            seen.add(key)
+            out.append(key)
+
+    for subj, obj, rel, _direction in (tt._analyze_science_link(line) or []):
+        add(subj, rel, obj)
+    lv = tt._analyze_link_verb(line)
+    if lv:
+        add(lv[0], lv[2], lv[1])
+    es = tt._analyze_enum_subject(line)
+    if es:
+        subjects, rel, obj = es
+        for subj in subjects or []:
+            add(subj, rel, obj)
+    ib = tt._analyze_influenced_by(line)
+    if ib:
+        target, sources = ib
+        for src in sources or []:
+            add(src, "CAUSES", target)
+    dp = tt._analyze_depends_on(line)
+    if dp:
+        target, factors = dp
+        for factor in factors or []:
+            add(target, "DEPENDS_ON", factor)
+    pc = tt._analyze_passive_cause(line)
+    if pc:
+        add(pc[0], "CAUSES", pc[1])
+    cs = tt._analyze_causes(line)
+    if cs:
+        add(cs[0], "CAUSES", cs[1])
+    return out
+
+
 # ── нормы ─────────────────────────────────────────────────────────────
 
-def _capital_term(raw: str) -> Optional[Tuple[str, str]]:
-    """Термин из заглавных слов → (признаки, существительное) в леммах.
+def _participant_left_parts(toks, verb_i: int):
+    """Подлежащее слева от глагола: (именная группа, согласованные признаки).
 
-    Первая серия слов ЗАГЛАВНЫМИ должна быть именной группой: одно или
-    несколько согласованных определений (ADJF/PRTF) + существительное-голова.
-    Список предметных слов не используется — только форма записи и разбор
-    морфологии. «КРАСНЫЙ СИГНАЛ, …» подходит, «РУКА ПОДНЯТА ВВЕРХ:»
-    (последнее слово не существительное) — нет.
+    Голова — первое существительное в именительном (без предлога) в своей
+    клаузе. Согласованные прилагательные/причастия слева возвращаются
+    отдельно: из «красный сигнал запрещает…» и «КРАСНЫЙ СИГНАЛ запрещает…»
+    получается одна и та же группа «сигнал + красный» — без опоры на
+    регистр букв.
     """
-    line = _clean(raw)
-    if not line:
+    from teachers import syntax_uvod
+    if verb_i is None or verb_i == 0:
         return None
-    toks = _teacher()._tokens_with_morph(line, keep_punct=True)
-    run = []
-    for t in toks:
-        if t.get("pos") == "PUNCT":
+    start, _ = syntax_uvod.clause_bounds(toks, verb_i)
+    head = None
+    for k in range(start, verb_i):
+        t = toks[k]
+        if t["pos"] in ("NOUN", "Name") and t.get("case") == "nomn" and not (
+                k > 0 and toks[k - 1]["pos"] == "PREP"):
+            head = k
             break
-        r = t.get("raw") or ""
-        if not (r and r.isupper() and any(ch.isalpha() for ch in r)):
+    if head is None:
+        for k in range(start, verb_i):
+            t = toks[k]
+            if t["pos"] in ("NOUN", "Name") and not (
+                    k > 0 and toks[k - 1]["pos"] == "PREP"):
+                head = k
+                break
+    if head is None:
+        return None
+    ng = syntax_uvod.noun_group(toks, head, stop=verb_i)
+    base = _group_name(toks, ng)
+    if not base:
+        return None
+    mods = []
+    for i in (ng or []):
+        if i >= head:
             break
-        run.append(t)
-    if len(run) < 2 or run[-1].get("pos") != "NOUN":
-        return None
-    if not all(t.get("pos") in _CAPS_POS for t in run[:-1]):
-        return None
-    adj = _lemma(" ".join((t.get("raw") or "").lower() for t in run[:-1]))
-    noun = _lemma((run[-1].get("raw") or "").lower())
-    if not adj or not noun:
-        return None
-    return adj, noun
+        t = toks[i]
+        if t.get("pos") in ("ADJF", "ADJS", "PRTF", "PRTS"):
+            lem = _lemma(t.get("lemma") or t.get("raw") or "")
+            if lem:
+                mods.append(lem.lower())
+    return base, mods
+
+
+def _subject_parts(toks, verb_i: int, line: str):
+    """Подлежащее нормы с запасным вариантом через тему строки."""
+    parts = _participant_left_parts(toks, verb_i)
+    if parts is not None:
+        return parts
+    if any(t.get("pos") != "PUNCT" for t in toks[:verb_i]):
+        topic = _topic_parts(line)
+        if topic is not None:
+            return topic
+    return None, []
+
+
+def _subject_full(base: str, mods: List[str]) -> Tuple[str, str]:
+    """Полное имя подлежащего «голова + признаки» и строка признаков."""
+    if not base:
+        return "", ""
+    uniq = list(dict.fromkeys(m for m in (mods or []) if m))
+    mod = " ".join(uniq)
+    full = ("%s %s" % (base, mod)).strip() if mod else base
+    return full, mod
 
 
 def _learn_norms(writer, clauses, source_type: str, doc: str,
@@ -493,14 +645,14 @@ def _learn_norms(writer, clauses, source_type: str, doc: str,
 
     for c in clauses:
         raw = c["text"]
-        line = _strip_refs(raw)
+        line = _clean(_strip_refs(raw))
         if not line:
             continue
-        # строка-определение («"Термин" — …») — не норма: глаголы внутри
-        # определения («не считаются…») не должны создавать свойства термина.
-        if _QUOTE_RE.match(line):
+        # строка-определение («"Термин" — …» или «Термин — …») — не норма:
+        # глаголы внутри определения («не считаются…») не должны создавать
+        # свойства термина.
+        if _definition_of(line):
             continue
-        cap = _capital_term(raw)
         tt = _teacher()
         toks = tt._tokens_with_morph(line, keep_punct=True)
 
@@ -511,20 +663,24 @@ def _learn_norms(writer, clauses, source_type: str, doc: str,
                 relates.setdefault(parts[0], []).append(
                     (parts[1], raw, c["number"], "родительный"))
 
+        def _subject_links(subj_base, mods):
+            """Согласованные признаки подлежащего → relate голова ~ признак."""
+            if not subj_base or not mods:
+                return
+            head_lem = _lemma((subj_base or "").split()[0])
+            mod = " ".join(dict.fromkeys(m for m in mods if m))
+            if head_lem and mod:
+                relates.setdefault(head_lem, []).append(
+                    (mod, raw, c["number"], "признак"))
+
+        handled = False
         vi, vt = _verb_index(toks, _NORM_RE)
         if vi is not None:
             verb = vt["lemma"]
-            subj = _participant_left(toks, vi)
-            if subj is None and any(t.get("pos") != "PUNCT"
-                                    for t in toks[:vi]):
-                subj = _topic_of(line)
-            _genitive_links(subj)
-            if cap:
-                # «КРАСНЫЙ СИГНАЛ … запрещает» — термин с признаком
-                adj, noun = cap
-                subj = "%s %s" % (noun, adj)
-                relates.setdefault(noun, []).append(
-                    (adj, raw, c["number"], "признак"))
+            subj_base, mods = _subject_parts(toks, vi, line)
+            _genitive_links(subj_base)
+            _subject_links(subj_base, mods)
+            subj, _mod = _subject_full(subj_base, mods)
             obj = _participant_right(toks, vi)
             if subj and obj:
                 if "запрещ" in verb:
@@ -534,15 +690,15 @@ def _learn_norms(writer, clauses, source_type: str, doc: str,
                     stats["allow"] += int(add(subj, obj, "REL_CAN_DO", raw,
                                               c["number"]))
                 stats["norms"] += 1
+                handled = True
                 continue
         vi, vt = _verb_index(toks, _OBLIG_RE)
         if vi is not None:
             verb = vt["lemma"]
-            subj = _participant_left(toks, vi)
-            if subj is None and any(t.get("pos") != "PUNCT"
-                                    for t in toks[:vi]):
-                subj = _topic_of(line)
-            _genitive_links(subj)
+            subj_base, mods = _subject_parts(toks, vi, line)
+            _genitive_links(subj_base)
+            _subject_links(subj_base, mods)
+            subj, _mod = _subject_full(subj_base, mods)
             if "счита" in verb:
                 adj = _predicative_adjective(toks, vi)
                 if subj and adj:
@@ -550,12 +706,13 @@ def _learn_norms(writer, clauses, source_type: str, doc: str,
                     stats["is_a"] += 1
                     stats["norms"] += 1
                 if subj:
-                    head = _lemma(subj)
+                    head = _lemma(subj_base)
                     for dep, vlem in _condition_links(toks, vi):
                         if dep and dep != head:
                             relates.setdefault(head, []).append(
                                 (dep, raw, c["number"],
                                  "свойство; " + vlem))
+                handled = True
                 continue
             if "преимуществ" in verb:
                 obj = _prepositional_object(toks, vi, "перед")
@@ -564,6 +721,7 @@ def _learn_norms(writer, clauses, source_type: str, doc: str,
                         condition="имеет преимущество")
                     stats["prevent"] += 1
                     stats["norms"] += 1
+                handled = True
                 continue
             inf_i = _next_infinitive(toks, vi)
             obj = None
@@ -575,6 +733,16 @@ def _learn_norms(writer, clauses, source_type: str, doc: str,
                     condition="обязанность")
                 stats["obligation"] += 1
                 stats["norms"] += 1
+            handled = True
+            continue
+
+        # обычная проза учебника: «тревожность повышает напряжение»,
+        # «тревожность связана с напряжением» — связь из грамматики
+        if not handled:
+            for subj, obj, rel in _prose_links(line):
+                if add(subj, obj, rel, raw, c["number"]):
+                    stats["prose"] = stats.get("prose", 0) + 1
+                    stats["norms"] += 1
 
     if stats["norms"]:
         log("   нормы: %d (запрет %d, разрешение %d, обязанность %d, "
@@ -633,44 +801,58 @@ def _text_concepts(text: str) -> set:
     return concepts
 
 
+def _norm_word(s: str) -> str:
+    return (s or "").strip().lower().replace("ё", "е")
+
+
+def _clause_lemmas(line: str) -> set:
+    """Леммы содержательных слов пункта (для поиска по смыслу)."""
+    return {_norm_word(x) for x in ti.lemmas(line, ti._stop_words())
+            if _norm_word(x)}
+
+
 def _clause_features(c: Dict) -> Dict:
-    """Языковые признаки пункта: определение, норма, участники, заголовок."""
+    """Языковые признаки пункта: определение, норма/связь, участники, тема."""
     raw = c["text"]
-    line = _strip_refs(raw)
+    line = _clean(_strip_refs(raw))
     tt = _teacher()
     toks = tt._tokens_with_morph(line, keep_punct=True)
     info = {"id": c["id"], "clause": c, "raw": raw, "line": line,
-            "def_term": "", "cap": None,
-            "subject": "", "object": "", "links": [],
+            "def_term": "", "subject": "", "subject_base": "",
+            "modifiers": [], "object": "", "links": [],
             "has_norm": False, "is_header": line.rstrip().endswith(":")}
-    m = _QUOTE_RE.match(line)
-    if m:
-        term_name = re.split(r"\s*\(", m.group(1).strip())[0].strip()
-        info["def_term"] = _lemma(term_name)
-    cap = _capital_term(raw)
-    if cap:
-        info["cap"] = cap
+    parsed = _definition_of(line)
+    if parsed:
+        # Определение — отдельный жанр пункта: внутренние глаголы описания
+        # («…создает угрозу…» в определении опасности) не считаем нормой
+        # или связью; в отборе оно участвует как def_term.
+        info["def_term"] = _lemma(parsed[0])
+        info["lemmas"] = _clause_lemmas(line)
+        info["roles"] = []
+        info["role_lemmas"] = set()
+        return info
 
     vi, vt = _verb_index(toks, _NORM_RE)
     if vi is not None:
         info["has_norm"] = True
-        subj = _participant_left(toks, vi)
-        if subj is None and any(t.get("pos") != "PUNCT" for t in toks[:vi]):
-            subj = _topic_of(line)
-        info["subject"] = _lemma(subj or "")
+        subj_base, mods = _subject_parts(toks, vi, line)
+        info["subject_base"] = _lemma(subj_base or "")
+        info["modifiers"] = list(mods or [])
+        full, _mod = _subject_full(subj_base, mods)
+        info["subject"] = _lemma(full)
         info["object"] = _lemma(_participant_right(toks, vi) or "")
     else:
         vi, vt = _verb_index(toks, _OBLIG_RE)
         if vi is not None:
             info["has_norm"] = True
-            subj = _participant_left(toks, vi)
-            if subj is None and any(t.get("pos") != "PUNCT"
-                                    for t in toks[:vi]):
-                subj = _topic_of(line)
-            info["subject"] = _lemma(subj or "")
+            subj_base, mods = _subject_parts(toks, vi, line)
+            info["subject_base"] = _lemma(subj_base or "")
+            info["modifiers"] = list(mods or [])
+            full, _mod = _subject_full(subj_base, mods)
+            info["subject"] = _lemma(full)
             if "счита" in vt["lemma"]:
                 # свойство при субъекте + условия из придаточной части
-                head = info["subject"]
+                head = info["subject_base"]
                 for dep, vlem in _condition_links(toks, vi):
                     if head and dep and dep != head:
                         info["links"].append((head, dep, vlem))
@@ -683,87 +865,120 @@ def _clause_features(c: Dict) -> Dict:
                        if inf_i is not None else None)
                 obj = obj or _participant_right(toks, vi)
                 info["object"] = _lemma(obj or "")
+        else:
+            # обычная проза: «тревожность повышает напряжение» — участники
+            # связи тоже роли пункта, по ним работает отбор по смыслу
+            for subj, obj, rel in _prose_links(line):
+                info["has_norm"] = True
+                if not info["subject"]:
+                    info["subject"] = _lemma(subj)
+                if not info["object"]:
+                    info["object"] = _lemma(obj)
+                info["links"].append((_lemma(subj), _lemma(obj), rel))
+
+    lemmas = _clause_lemmas(line)
+    info["lemmas"] = lemmas
+    roles = []
+    for key in ("subject", "object"):
+        val = (info.get(key) or "").strip()
+        if val:
+            roles.append(val)
+    for head, dep, _vlem in info.get("links") or []:
+        roles.extend([head, dep])
+    info["roles"] = roles
+    role_words = set()
+    for val in roles:
+        for w in re.split(r"\s+", _norm_word(val)):
+            if w:
+                role_words.add(w)
+    info["role_lemmas"] = role_words
     return info
 
 
-def _feature_hit(concept: str, info: Dict, expansion: bool) -> str:
-    """Как понятие задевает пункт.
+def _word_matches(cw: str, lw: str) -> bool:
+    cw, lw = _norm_word(cw), _norm_word(lw)
+    if not cw or not lw:
+        return False
+    return cw == lw or _stem_related(cw, lw)
 
-    Для сида текста: определение (точно или однокоренное), признак
-    капс-термина («КРАСНЫЙ СИГНАЛ»), подлежащее/дополнение нормы.
-    Для связанного понятия (expansion): только определение или
-    отличительный признак капс-термина — чтобы общий термин «сигнал»
-    не вытащил нормы про все цвета и про железнодорожный переезд.
+
+def _concept_in_set(concept: str, lemmas: set,
+                    stem: bool = True) -> bool:
+    """Все слова понятия нашлись в наборе лемм (однокоренные — по флагу)."""
+    parts = [p for p in re.split(r"\s+", _norm_word(concept)) if p]
+    if not parts or not lemmas:
+        return False
+    if stem:
+        return all(any(_word_matches(p, l) for l in lemmas) for p in parts)
+    return all(p in lemmas for p in parts)
+
+
+def _term_matches(concept: str, term: str) -> bool:
+    """Понятие и термин — одно имя целиком (с точностью до однокоренности).
+
+    «остановиться» ~ «остановка» — да; «автомобиль» vs «гибридный
+    автомобиль» — разные имена, широкое совпадение по слову не берём.
     """
-    cn = (concept or "").strip().lower()
-    if not cn:
-        return ""
-    dt = info.get("def_term") or ""
-    if dt and (dt == cn or _stem_related(dt, cn)):
-        return "definition"
-    cap = info.get("cap")
-    if cap:
-        adj, noun = cap
-        if adj == cn:
-            return "capital-feature"
-        if not expansion and noun == cn:
-            return "capital-noun"
-    if expansion:
-        # Связанное понятие ищет только своё определение или отличительный
-        # признак капс-термина: общий термин «сигнал» иначе вытянул бы
-        # нормы про все цвета и про железнодорожный переезд.
-        return ""
-    if (info.get("subject") or "") == cn:
-        return "subject"
-    if (info.get("subject") or "") and (info.get("object") or "") == cn:
-        return "object"
-    return ""
+    a, b = _norm_word(concept), _norm_word(term)
+    if not a or not b:
+        return False
+    return a == b or _stem_related(a, b)
 
 
 def _info_concepts(info: Dict) -> set:
-    """Новые понятия, которые пункт вводит для дальнейшего поиска."""
+    """Понятия, которые пункт вводит для дальнейшего поиска по смыслу."""
     out = set()
-    if info.get("def_term"):
-        out.add(info["def_term"])
-    cap = info.get("cap")
-    if cap:
-        adj, noun = cap
-        if adj:
-            out.add(adj)
-        if noun:
-            out.add(noun)
-    for key in ("subject", "object"):
-        val = (info.get(key) or "").strip()
+
+    def add(val: str):
+        # храним лемму как в базе (ё не заменяем): по этим именам
+        # _learn_source ищет карточки; для сравнения _norm_word нужен
+        # только в отборе пунктов
+        val = (val or "").strip().lower()
         if val and len(val.split()) <= 3:
             out.add(val)
+
+    if info.get("def_term"):
+        add(info["def_term"])
+    if info.get("subject_base"):
+        add(info["subject_base"])
+    for mod in info.get("modifiers") or []:
+        add(mod)
+    if info.get("subject"):
+        add(info["subject"])
+    if info.get("object"):
+        add(info["object"])
     for head, dep, _vlem in info.get("links") or []:
-        for val in (head, dep):
-            val = (val or "").strip()
-            if val and len(val.split()) <= 3:
-                out.add(val)
+        add(head)
+        add(dep)
     return out
 
 
 def _select_relevant_clauses(textbook_dir: str, clauses: List[Dict],
                              text: str, log) -> Tuple[List[Dict], List[Dict], set]:
-    """Отобрать пункты учебника, нужные для текста обучения.
+    """Найти в учебнике пункты, нужные для текста обучения, ПО СМЫСЛУ.
 
-    Возвращает (пункты для обучения, заголовки-контекст, сид-понятия).
-    Алгоритм:
-      1. сид — понятия, извлечённые учителем из текста;
-      2. пункт попадает в выборку, если сид — его определение, признак
-         капс-термина или участник нормы (подлежащее/дополнение);
-      3. из выбранных пунктов берутся новые понятия (напр. «красный» →
-         «сигнал» из «КРАСНЫЙ СИГНАЛ»), и цикл повторяется (до 3 шагов);
+    Слова из текста (сид) сопоставляются с леммами и смысловыми ролями
+    пункта — без опоры на заглавные буквы, кавычки или список предметных
+    слов. Алгоритм:
+      1. сид — понятия, извлечённые учителем из текста обучения;
+      2. пункт попадает в выборку, если понятие текста — определение,
+         подлежащее/дополнение, признак при существительном или участник
+         выученной связи; а также если два разных понятия текста стоят
+         рядом в одной фразе (лексическое соседство);
+      3. из выбранных пунктов берутся новые понятия (напр. из условия
+         «определяется сигналами светофора или регулировщика» появляются
+         сигнал/светофор/регулировщик), и цикл до 3 шагов ищет их
+         определения, не размывая выборку упоминаниями общих слов;
       4. к выбранному пункту добавляются заголовки того же номера
          («6.2. Круглые сигналы светофора имеют следующие значения:») —
          они дают связь «сигнал ~ светофор» без лишних норм.
     """
     seeds = _text_concepts(text)
+    seeds_n = {_norm_word(s) for s in seeds}
     infos = [_clause_features(c) for c in clauses]
     selected: Dict[int, Dict] = {}
-    known = set(seeds)
-    frontier = set(seeds)
+    known = set(seeds_n)
+    frontier = set(seeds_n)
     depth = 0
     while frontier and depth < 3:
         expansion = depth > 0
@@ -772,16 +987,28 @@ def _select_relevant_clauses(textbook_dir: str, clauses: List[Dict],
         for info in infos:
             if info["id"] in selected:
                 continue
-            for concept in frontier:
-                hit = _feature_hit(concept, info, expansion=expansion)
-                if not hit:
+            dt = info.get("def_term") or ""
+            def_hit = any(_term_matches(c, dt) for c in frontier) if dt else False
+            if expansion:
+                if not def_hit:
                     continue
-                selected[info["id"]] = info
-                hits += 1
-                new_concepts |= _info_concepts(info)
-                break
-        frontier = new_concepts - known
-        known |= new_concepts
+            else:
+                role_hit = def_hit or any(
+                    _concept_in_set(c, info["role_lemmas"])
+                    for c in frontier)
+                # лексическое соседство: два РАЗНЫХ понятия текста дословно
+                # (по леммам) в одной фразе
+                lex_hits = [c for c in frontier
+                            if _concept_in_set(c, info["lemmas"],
+                                               stem=False)]
+                if not role_hit and len(lex_hits) < 2:
+                    continue
+            selected[info["id"]] = info
+            hits += 1
+            new_concepts |= _info_concepts(info)
+        new_norm = {_norm_word(c) for c in new_concepts}
+        frontier = new_norm - known
+        known |= new_norm
         depth += 1
         log("   отбор, шаг %d: понятий-%s %d, пунктов +%d" % (
             depth, "сид" if depth == 1 else "связка",
@@ -881,15 +1108,7 @@ def _learn_source(writer, meta: Dict, selected_infos: List[Dict],
     sid = writer._entity_cache[name]["id"]
     concepts = set()
     for info in selected_infos:
-        if info.get("def_term"):
-            concepts.add(info["def_term"])
-        cap = info.get("cap")
-        if cap and cap[1]:
-            concepts.add(cap[1])
-        for key in ("subject", "object"):
-            val = (info.get(key) or "").strip()
-            if val and len(val.split()) <= 2:
-                concepts.add(val)
+        concepts |= _info_concepts(info)
     n = 0
     for concept in sorted(concepts):
         canon, card = writer.find_existing(concept)

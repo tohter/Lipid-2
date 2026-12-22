@@ -73,6 +73,38 @@ def test_fetch_cleans_html():
     assert lines == ["13.3. Перекресток считается регулируемым."]
 
 
+def _mini_psychology(tmp_path):
+    """Крошечный «учебник» без заглавных терминов (обычная проза).
+
+    Проверяем, что поиск и извлечение связей не зависят от капса и от
+    кавычек: определения даны через тире, связи — обычными глаголами.
+    """
+    from tools import textbook_fetch as tf
+    slug = "mini_psychology"
+    chapters = [
+        ("1", "1. Основные понятия", "\n".join([
+            "1.1. Тревожность — устойчивое состояние беспокойства.",
+            "1.2. Напряжение — состояние повышенной нагрузки.",
+            "1.3. Внимание — сосредоточенность сознания на объекте.",
+            "1.4. Релаксация — глубокое расслабление организма.",
+        ])),
+        ("2", "2. Связи явлений", "\n".join([
+            "2.1. Тревожность повышает напряжение.",
+            "2.2. Хроническое напряжение снижает внимание.",
+            "2.3. Стресс вызывает тревожность.",
+            "2.4. Мотивация побуждает деятельность.",
+        ])),
+    ]
+    meta = {"title": "Справочник по психологии", "slug": slug,
+            "source_type": "textbook", "authority": "reliable",
+            "lang": "ru"}
+    tf.save_source(slug, meta, chapters, root=str(tmp_path))
+    d = os.path.join(str(tmp_path), slug)
+    from tools import textbook_index as ti
+    st = ti.build_index(d)
+    return d, st
+
+
 def test_index_and_search_by_lemmas(tmp_path):
     from tools import textbook_index as ti
     d, st = _mini_pdd(tmp_path)
@@ -110,13 +142,29 @@ def test_learn_definitions_and_norms(tmp_path):
     assert not base.get("quarantine")
 
 
-def test_capital_term_uses_morphology_not_word_list():
-    """§35: капс-термин распознаётся по форме и ПОС, а не по списку слов."""
+def test_grammar_without_caps_and_plain_definitions():
+    """§36: роль в предложении и прозаические связи — по грамматике.
+
+    Субъект с согласованным определением («красный сигнал») находится по
+    морфологии, а не по регистру букв; определение и связь понимаются и в
+    обычной прозе без кавычек и капса.
+    """
     from tools import textbook_learn as tl
-    # слова нет в прежнем списке терминов — всё равно распознано
-    assert tl._capital_term("СИНИЙ ОГОНЬ гаснет.") == ("синий", "огонь")
-    # капс-предложение, а не именная группа: последнее слово не существительное
-    assert tl._capital_term("РУКА ПОДНЯТА ВВЕРХ:") is None
+    red = tl._clause_features({
+        "id": 1, "number": "6.2",
+        "text": "Красный сигнал запрещает движение."})
+    assert red["subject_base"] == "сигнал"
+    assert red["modifiers"] == ["красный"]
+    assert red["subject"] == "сигнал красный"
+    assert red["object"] == "движение"
+    # те же роли, хотя в учебнике нет ни одного слова заглавными
+    assert tl._definition_of(
+        "Тревожность — устойчивое состояние беспокойства.") == (
+        "Тревожность", "устойчивое состояние беспокойства.")
+    assert tl._prose_links("Тревожность повышает напряжение.") == [
+        ("тревожность", "напряжение", "INCREASES")]
+    assert tl._prose_links("Тревожность связана с напряжением.") == [
+        ("тревожность", "напряжение", "DEPENDS_ON")]
 
 
 def test_multiword_question_ir_by_lemma():
@@ -257,3 +305,48 @@ def test_relevant_learning_from_story(tmp_path):
         assert "место пересечения" in r3["answer"].lower()
     finally:
         simulate.DATA = old
+
+
+def test_non_caps_textbook_learned_by_meaning_and_grammar(tmp_path):
+    """§36: обычный справочник без капса и кавычек учится так же.
+
+    В тексте обучения — только «тревожность» и «сосредоточиться» (без
+    предметных подсказок). Учитель находит по смыслу определение
+    тревожности, связи «тревожность повышает напряжение» и «стресс
+    вызывает тревожность», а через найденную связь — определение
+    напряжения. Чужие пункты (мотивация, релаксация) в базу не попадают.
+    """
+    from tools import textbook_learn as tl
+    d, _st = _mini_psychology(tmp_path)
+    out = str(tmp_path / "psy.json")
+    story = "Тревожность мешает сосредоточиться."
+    tl.learn(d, out, text=story, log=lambda *a: None)
+    base = json.load(open(out, encoding="utf-8"))
+    ents = base["entities"]
+    for name in ("тревожность", "напряжение", "стресс"):
+        assert name in ents, "нет найденного понятия: %s" % name
+    for name in ("мотивация", "деятельность", "релаксация", "организм"):
+        assert name not in ents, "попало чужое понятие: %s" % name
+    assert "устойчивое состояние беспокойства" in \
+        (ents["тревожность"].get("description") or "")
+    id2 = {v["id"]: k for k, v in ents.items()
+           if isinstance(v, dict) and v.get("id")}
+    edges = {(id2.get(s["source"]), id2.get(s["target"]), s["rel"]): s
+             for s in base["synapses"]}
+    inc = edges[("тревожность", "напряжение", "INCREASES")]
+    assert "повышает" in inc["quote"]
+    assert inc["condition"] == "п.2.1"
+    assert inc["source_type"] == "textbook"
+    cause = edges[("стресс", "тревожность", "CAUSES")]
+    assert cause["condition"] == "п.2.3"
+    isa = edges[("тревожность", "устойчивый состояние беспокойство",
+                 "IS_A")]
+    assert isa["condition"] == "п.1.1"
+    # определение напряжения подтянулось через связь с тревожностью
+    assert ("напряжение", "состояние нагрузка", "IS_A") in edges
+    # карточка источника — название учебника, не предметное слово
+    src = [k for k, v in ents.items()
+           if isinstance(v, dict)
+           and v.get("description") == "Справочник по психологии"]
+    assert src
+    assert "тревожность" in (ents[src[0]].get("relate") or [])
