@@ -89,6 +89,28 @@ INCREASES/DECREASES из имён смыслов — только при язы�
 создать/создавать/возникновение/появление/обретение/возбудить/вызвать →
 CAUSES) — различать «увеличить» и «вызвать».
 
+## §37 (закрыт 22.12.2026): «в каких случаях …?» — перечень с провенансом
+* `tools/textbook_learn.py`: `_CASE_FRAME_RE` — языковая рамка перечня
+  «…в следующих случаях:»; `_case_header_subject` — субъект перечня из
+  ТЕМЫ строки-заголовка (`_topic_parts`), а не из клаузы нормы (она рвётся
+  союзом «или» и давала «цвет»); в `_select_relevant_clauses` строки-пункты
+  перечня подтягиваются вместе с заголовком (граница — орфографическое
+  правило: со строчной буквы, первая с заглавной заканчивает); `_learn_cases`
+  пишет поле `cases` карточки субъекта (имя — ГОЛОВА) как `{text, quote,
+  condition: п.N}` — каждый пункт с провенансом.
+* `teachers/amanda_writer.py`: `cases` в `KNOWN_FIELDS`; `question_forms.py`:
+  `_CASES_RE` + ветка `cases`; `simulate.py`: `_cases_answer` +
+  `_question_verb_lemma`, ветка `qkind == "cases"` в `_honest_answer`
+  (нет данных — честный отказ `no_cases`); `speak_answer.py`: рендер
+  `cases` (глагол вопроса согласуется с субъектом: «маячок используется
+  в следующих случаях: …»).
+* Тесты: `test_cases_from_pdd_textbook` (6 случаев п.3.4 + провенанс +
+  ответ `simulate.ask`), `test_cases_honest_without_data` (car-база —
+  отказ), `test_cases_synthetic_textbook_no_subject_words` (синтетический
+  справочник: перечень учится по рамке без предметных слов).
+* Проверки: pytest **286 passed, 1 skipped**; hardcode 7 (baseline);
+  structure R1–R6=0; imports OK. Детали — `TASK_LOG.md` §37.
+
 ## §36 (закрыт 22.12.2026): поиск по смыслу без капса
 * `tools/textbook_learn.py`: `_capital_term` удалён. Роли норм — из
   синтаксиса (подлежащее в им. падеже + согласованные ADJF/PRTF →

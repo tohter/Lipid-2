@@ -8,7 +8,8 @@
  "uris": [
   "https://www.consultant.ru/document/cons_doc_LAW_2709/5894b193fda5648afe1c1a5e70c028f25cd29099/",
   "https://www.consultant.ru/document/cons_doc_LAW_2709/4b7a10a56ed37080fc96999db5f3db6f3aa58cc6/",
-  "https://www.consultant.ru/document/cons_doc_LAW_2709/74cbe820904f4f8ce76047ddbd81d14c8b953d3e/"
+  "https://www.consultant.ru/document/cons_doc_LAW_2709/74cbe820904f4f8ce76047ddbd81d14c8b953d3e/",
+  "https://www.consultant.ru/document/cons_doc_LAW_2709/367c97a177672081a40df5256f7b2150d8ff81c6/"
  ],
  "chapters": [
   {
@@ -17,8 +18,8 @@
    "title": "1. Общие положения",
    "file": "01_1.txt",
    "lines": 80,
-   "chars": 19990,
-   "sha1": "66f508675c54d4fa"
+   "chars": 19966,
+   "sha1": "56872ac499c2a9d8"
   },
   {
    "id": "pdd_2026:6",
@@ -26,8 +27,8 @@
    "title": "6. Сигналы светофора и регулировщика",
    "file": "02_6.txt",
    "lines": 48,
-   "chars": 8474,
-   "sha1": "f01c6b532c9342ee"
+   "chars": 8470,
+   "sha1": "c5bf7cde69a9406f"
   },
   {
    "id": "pdd_2026:13",
@@ -37,7 +38,16 @@
    "lines": 20,
    "chars": 4532,
    "sha1": "5c06cbfbe6ce0767"
+  },
+  {
+   "id": "pdd_2026:3",
+   "number": "3",
+   "title": "3. Применение специальных сигналов",
+   "file": "04_3.txt",
+   "lines": 24,
+   "chars": 7783,
+   "sha1": "f89f4202bc34a937"
   }
  ],
- "fetched_at": "2026-12-21 20:11:56"
+ "fetched_at": "2026-12-22 16:03:39"
 }

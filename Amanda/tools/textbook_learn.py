@@ -78,6 +78,12 @@ _OBLIG_RE = re.compile(r"\b(обязан|обязана|обязаны|долж�
                        r"имеет преимущество|имеют преимущество)\b", re.I)
 _PLAIN_DEF_RE = re.compile(
     r"^([А-ЯЁа-яё][А-ЯЁа-яё\-\s]{0,80}?)\s+[—–-]\s+(.+)$")
+# Языковая рамка перечня случаев: «…в следующих случаях:». Это грамматическая
+# рамка (как «имеют следующие значения:»), а не предметное слово: субъект
+# перечня берётся из темы самого пункта, а не из этих слов.
+_CASE_FRAME_RE = re.compile(
+    r"\bв\s+(?:следующих|указанных|перечисленных|нижеследующих|"
+    r"нижеперечисленных|всех|данных|этих|таких)\s+случаях\s*:\s*$", re.I)
 
 
 def _clean(s: str) -> str:
@@ -411,6 +417,19 @@ def _topic_parts(line: str):
     return None
 
 
+def _case_header_subject(line: str):
+    """Субъект строки-заголовка перечня случаев («…в следующих случаях:»).
+
+    Тема всей строки («Проблесковый маячок …» → маячок + проблесковый), а
+    не подлежащее клаузы нормы: она рвётся союзом «или» («…желтого ИЛИ
+    оранжевого цвета…») и даёт ошибочный «цвет». None — если строка не
+    заголовок перечня или темы нет.
+    """
+    if not _CASE_FRAME_RE.search(line):
+        return None
+    return _topic_parts(line)
+
+
 def _verb_index(toks, pattern: re.Pattern):
     for i, t in enumerate(toks):
         if t["pos"] in ("VERB", "INFN", "PRTS", "PRTF", "ADJS") and pattern.search(
@@ -677,7 +696,8 @@ def _learn_norms(writer, clauses, source_type: str, doc: str,
         vi, vt = _verb_index(toks, _NORM_RE)
         if vi is not None:
             verb = vt["lemma"]
-            subj_base, mods = _subject_parts(toks, vi, line)
+            parts = _case_header_subject(line)
+            subj_base, mods = parts if parts else _subject_parts(toks, vi, line)
             _genitive_links(subj_base)
             _subject_links(subj_base, mods)
             subj, _mod = _subject_full(subj_base, mods)
@@ -695,7 +715,8 @@ def _learn_norms(writer, clauses, source_type: str, doc: str,
         vi, vt = _verb_index(toks, _OBLIG_RE)
         if vi is not None:
             verb = vt["lemma"]
-            subj_base, mods = _subject_parts(toks, vi, line)
+            parts = _case_header_subject(line)
+            subj_base, mods = parts if parts else _subject_parts(toks, vi, line)
             _genitive_links(subj_base)
             _subject_links(subj_base, mods)
             subj, _mod = _subject_full(subj_base, mods)
@@ -876,6 +897,19 @@ def _clause_features(c: Dict) -> Dict:
                     info["object"] = _lemma(obj)
                 info["links"].append((_lemma(subj), _lemma(obj), rel))
 
+    # Заголовок-перечень случаев («…в следующих случаях:»): отмечаем флаг и
+    # берём субъект из темы всей строки (_case_header_subject) — клауза нормы
+    # рвётся союзом «или» и даёт ошибочный «цвет».
+    if _CASE_FRAME_RE.search(line):
+        info["is_case_header"] = True
+        parts = _case_header_subject(line)
+        if parts:
+            subj_base, mods = parts
+            info["subject_base"] = _lemma(subj_base or "")
+            info["modifiers"] = list(mods or [])
+            full, _mod = _subject_full(subj_base, mods)
+            info["subject"] = _lemma(full)
+
     lemmas = _clause_lemmas(line)
     info["lemmas"] = lemmas
     roles = []
@@ -1016,6 +1050,37 @@ def _select_relevant_clauses(textbook_dir: str, clauses: List[Dict],
         if hits == 0 and depth > 1:
             break
 
+    # Перечень случаев: строки-пункты после заголовка-перечня («…в следующих
+    # случаях:») подтягиваются ВМЕСТЕ с заголовком — в них нет слов вопроса
+    # дословно, отдельный отбор по леммам их не найдёт. Граница перечня —
+    # орфографическое правило (не синтаксис): строка-пункт начинается со
+    # строчной буквы; первая строка с заглавной (например, «Включенный
+    # проблесковый маячок … не дает преимущества…») заканчивает перечень.
+    header_nums = {info["clause"].get("number")
+                   for info in selected.values()
+                   if info.get("is_case_header")}
+    if header_nums:
+        by_num: Dict[str, List[Dict]] = {}
+        for info in infos:
+            num = info["clause"].get("number")
+            if num in header_nums:
+                by_num.setdefault(num, []).append(info)
+        pulled = 0
+        for _num, group in by_num.items():
+            group.sort(key=lambda x: x["clause"].get("line_no") or 0)
+            for gi, info in enumerate(group):
+                if not info.get("is_case_header"):
+                    continue
+                for nxt in group[gi + 1:]:
+                    line = nxt["line"]
+                    if not line or not line[0].islower():
+                        break  # конец перечня: строка с заглавной буквы
+                    if nxt["id"] not in selected:
+                        selected[nxt["id"]] = nxt
+                        pulled += 1
+        if pulled:
+            log("   перечень случаев: подтянуто строк-пунктов %d" % pulled)
+
     # заголовки-контекст: строки того же номера, кончающиеся двоеточием,
     # не являющиеся определением или нормой (например, шапка п.6.2)
     numbers = {info["clause"].get("number") for info in selected.values()}
@@ -1070,6 +1135,63 @@ def _learn_context(writer, context_infos: List[Dict], source_type: str,
                        info["clause"].get("number", ""), source_type, doc,
                        condition="родительный"):
                 n += 1
+    return n
+
+
+def _learn_cases(writer, clauses: List[Dict], source_type: str, doc: str,
+                 log) -> int:
+    """Перечень случаев: заголовок «…в следующих случаях:» + строки-пункты.
+
+    Субъект перечня — тема заголовка («Проблесковый маячок …» → «маячок»);
+    строки-пункты пишутся в поле `cases` карточки субъекта с провенансом
+    пункта (цитата + номер). Перечень заканчивается на первой строке с
+    заглавной буквы (орфографическое правило, не синтаксис).
+    """
+    n = 0
+    for idx, c in enumerate(clauses):
+        line = _clean(_strip_refs(c["text"]))
+        if not line:
+            continue
+        parts = _case_header_subject(line)
+        if not parts:
+            continue
+        subj_base, mods = parts
+        # имя карточки субъекта — ГОЛОВА («маячок»), а не полное имя с
+        # признаками («маячок проблесковый»): вопрос спрашивает про голову,
+        # признаки живут в relate карточки
+        subj = _lemma(subj_base)
+        if not subj:
+            continue
+        num = c.get("number")
+        items: List[str] = []
+        for cj in clauses[idx + 1:]:
+            if cj.get("number") != num:
+                break
+            lj = _clean(_strip_refs(cj["text"]))
+            if not lj or not lj[0].islower():
+                break  # конец перечня: строка с заглавной буквы
+            items.append(lj)
+        if not items:
+            continue
+        canon, card = writer.find_existing(subj)
+        if card is None:
+            card = writer.add_entity(subj, {"kind": "entity"}, parent=None)
+            canon = subj
+        cases = card.setdefault("cases", [])
+        seen = {str(x.get("text", "")).lower() for x in cases
+                if isinstance(x, dict)}
+        added = 0
+        for t in items:
+            if t.lower() in seen:
+                continue
+            cases.append({"text": t, "quote": t,
+                          "condition": ("п.%s" % num) if num else ""})
+            added += 1
+        if added:
+            writer._write_back(canon, card)
+            n += added
+    if n:
+        log("   перечень случаев: записано случаев %d" % n)
     return n
 
 
@@ -1183,6 +1305,9 @@ def learn(textbook_dir: str, out_path: str, text: str = "",
                                            slug, log)
     nstats, norm_facts, relates = _learn_norms(writer, clauses, source_type,
                                                slug, log)
+    # перечень случаев («…в следующих случаях:» + строки-пункты) — поле
+    # `cases` на карточке субъекта с провенансом каждого пункта
+    n_cases = _learn_cases(writer, clauses, source_type, slug, log)
     # относится «признак — термин» (красный ~ сигнал) с провенансом
     for noun, items in relates.items():
         for adj, raw, number, condition in items:
@@ -1227,7 +1352,7 @@ def learn(textbook_dir: str, out_path: str, text: str = "",
     return {"entities": len(data.get("entities", {})),
             "synapses": len(data.get("synapses", [])),
             "added": n_added, "definitions": dstats, "norms": nstats,
-            "text_stats": stats}
+            "cases": n_cases, "text_stats": stats}
 
 
 def main(argv: Optional[List[str]] = None) -> int:

@@ -1156,6 +1156,58 @@ def _permission_answer(qtext: str, question_ir: Optional[dict],
             "quotes": cand.get("quotes", [])}
 
 
+def _question_verb_lemma(qtext: str) -> str:
+    """Лемма глагола-действия вопроса (первый глагольный токен).
+
+    «В каких случаях используются проблесковые маячки?» -> «использоваться».
+    Говорилка согласует его с субъектом ( русский слой): «маячок
+    используется в следующих случаях: …». Пустая строка — если в вопросе
+    нет глагола (тогда говорилка оформит перечень нейтрально).
+    """
+    from pymorphy3 import MorphAnalyzer
+    morph = MorphAnalyzer()
+    verb_pos = {"VERB", "INFN", "PRTF", "GRND", "PRTS"}
+    for word in re.findall(r"[а-яё\-]+", (qtext or "").lower()):
+        try:
+            parsed = morph.parse(word)[0]
+        except Exception:  # noqa: BLE001
+            continue
+        if parsed.tag.POS in verb_pos:
+            return parsed.normal_form.lower()
+    return ""
+
+
+def _cases_answer(qtext: str, question_ir: Optional[dict],
+                  ctx: BaseContext, graph: Graph,
+                  base: Optional[dict]) -> Optional[dict]:
+    """«В каких случаях …?»: список случаев из поля `cases` карточки субъекта.
+
+    Субъект — упомянутая в вопросе сущность, у которой в базе есть поле
+    cases (перечень случаев с провенансом пункта: цитата + номер). Движок
+    не знает предметных слов — всё из данных. Нет данных — честный отказ.
+    """
+    if not base or not question_ir:
+        return None
+    mids = []
+    for clause in question_ir.get("clauses", []) or []:
+        for m in clause.get("entities", []) or []:
+            mid = int(m.get("id") or 0)
+            if mid and mid not in mids:
+                mids.append(mid)
+    if not mids:
+        return None
+    for mid in mids:
+        for lem, meta in ctx.base["entities"].items():
+            if not isinstance(meta, dict):
+                continue
+            if int(meta.get("id") or 0) != mid:
+                continue
+            cases = meta.get("cases") or []
+            if cases:
+                return {"type": "cases", "who": lem, "cases": cases}
+    return None
+
+
 def _honest_answer(qtext: str, events: list, ctx: BaseContext,
                    thought: dict, graph: Graph,
                    question_ir: Optional[dict] = None,
@@ -1214,6 +1266,16 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
             if ans:
                 return "explained", ans
             return "no_event", {"reason": "no_relation"}
+        if qkind == "cases":
+            # «в каких случаях …?» — список случаев из поля cases карточки
+            # субъекта (учитель собрал его из учебника). Нет данных — честно.
+            ans = _cases_answer(qtext, question_ir, ctx, graph, base)
+            if ans:
+                # глагол вопроса («используются», «проявляется») — в struct:
+                # говорилка согласует его с субъектом
+                ans["verb"] = _question_verb_lemma(qtext)
+                return "explained", ans
+            return "no_event", {"reason": "no_cases"}
         etapa = _definition_or_capability_answer(qtext, question_ir, ctx, graph)
         if not etapa:
             # Этап 5: энциклопедический (справочный) режим без сюжета:

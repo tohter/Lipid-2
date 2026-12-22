@@ -350,3 +350,125 @@ def test_non_caps_textbook_learned_by_meaning_and_grammar(tmp_path):
            and v.get("description") == "Справочник по психологии"]
     assert src
     assert "тревожность" in (ents[src[0]].get("relate") or [])
+
+
+@pytest.mark.skipif(not os.path.isdir(PDD_DIR),
+                    reason="нет textbooks/pdd_2026 (скачивается tools/textbook_fetch.py)")
+def test_cases_from_pdd_textbook(tmp_path):
+    """§37: «в каких случаях …?» — компактная база по тексту обучения.
+
+    Учитель строит базу по вопросу «В каких случаях используются
+    проблесковые маячки?»: заголовок-перечень п.3.4 («…в следующих
+    случаях:») + строки-пункты со строчной буквы. Граница перечня —
+    орфографическое правило (не синтаксис): первая строка с заглавной
+    («Включенный проблесковый маячок … не дает преимущества…») заканчивает
+    перечень. Случаи записываются в поле cases карточки субъекта с
+    провенансом пункта (цитата + номер).
+    """
+    from tools import textbook_learn as tl
+    out = str(tmp_path / "cases.json")
+    tl.learn(PDD_DIR, out,
+             text="В каких случаях используются проблесковые маячки?",
+             log=lambda *a: None)
+    base = json.load(open(out, encoding="utf-8"))
+    m = base["entities"].get("маячок")
+    assert m, "нет карточки маячок"
+    cases = m.get("cases") or []
+    assert len(cases) == 6
+    texts = [c["text"] for c in cases]
+    assert any("крупногабаритных" in t for t in texts)
+    assert any("группы детей" in t for t in texts)
+    # провенанс каждого пункта: цитата + номер
+    for c in cases:
+        assert c["condition"] == "п.3.4"
+        assert c["quote"] == c["text"]
+    # строка с заглавной («Включенный проблесковый маячок …») НЕ в перечне
+    assert not any("преимущества" in t for t in texts)
+    # ответ через simulate: список случаев из данных
+    import simulate
+    old = simulate.DATA
+    try:
+        simulate.DATA = out
+        r = simulate.ask("В каких случаях используются проблесковые маячки?")
+        assert r["answer_status"] == "explained"
+        low = r["answer"].lower()
+        assert "маячок используется в следующих случаях" in low
+        assert "крупногабаритных" in low
+        assert "группы детей" in low
+    finally:
+        simulate.DATA = old
+
+
+def test_cases_honest_without_data():
+    """§37: нет данных о случаях — честный отказ, а не выдумка.
+
+    Рабочая база собрана по автомобилю: понятия «маячок» в ней нет,
+    поэтому вопрос «в каких случаях …» получает честный отказ.
+    """
+    import simulate
+    old = simulate.DATA
+    try:
+        simulate.DATA = os.path.join(ROOT, "data", "lipid_base.json")
+        r = simulate.ask("В каких случаях используются проблесковые маячки?")
+        assert r["answer_status"] == "no_event"
+        assert "нет данных о случаях" in r["answer"]
+    finally:
+        simulate.DATA = old
+
+
+def test_cases_synthetic_textbook_no_subject_words(tmp_path):
+    """§37: синтетический справочник — перечень учится по грамматической
+    рамке «…в следующих случаях:», без предметных подсказок.
+
+    В учебнике нет заглавных терминов и кавычек: заголовок-перечень +
+    строки-пункты со строчной. Текст обучения — сам вопрос; учитель сам
+    находит субъект (тема строки-заголовка) и записывает случаи с
+    провенансом. Строка с заглавной заканчивает перечень.
+    """
+    from tools import textbook_fetch as tf
+    slug = "mini_cases"
+    chapters = [("1", "1. Когда проявляется тревожность", "\n".join([
+        "1.1. Тревожность проявляется в следующих случаях:",
+        "сильный стресс или длительная нагрузка;",
+        "неопределённость ситуации;",
+        "недостаток сна.",
+        "Тревожность не является болезнью сама по себе.",
+    ])),
+    ]
+    meta = {"title": "Мини-справочник", "slug": slug,
+            "source_type": "textbook", "authority": "reliable", "lang": "ru"}
+    tf.save_source(slug, meta, chapters, root=str(tmp_path))
+    d = os.path.join(str(tmp_path), slug)
+    from tools import textbook_index as ti
+    ti.build_index(d)
+    from tools import textbook_learn as tl
+    out = str(tmp_path / "cases_synth.json")
+    tl.learn(d, out, text="В каких случаях проявляется тревожность?",
+             log=lambda *a: None)
+    base = json.load(open(out, encoding="utf-8"))
+    m = base["entities"].get("тревожность")
+    assert m, "нет карточки тревожность"
+    cases = m.get("cases") or []
+    assert len(cases) == 3
+    texts = [c["text"] for c in cases]
+    assert any("стресс" in t for t in texts)
+    assert any("сна" in t for t in texts)
+    # строка с заглавной («Тревожность не является болезнью…») — вне перечня
+    assert not any("болезнью" in t for t in texts)
+    # провенанс: цитата пункта + номер
+    for c in cases:
+        assert c["condition"] == "п.1.1"
+        assert c["quote"] == c["text"]
+    # ответ через simulate
+    import simulate
+    old = simulate.DATA
+    try:
+        simulate.DATA = out
+        r = simulate.ask("В каких случаях проявляется тревожность?")
+        assert r["answer_status"] == "explained"
+        low = r["answer"].lower()
+        assert "тревожность проявляется в следующих случаях" in low
+        assert "стресс" in low
+        assert "сна" in low
+    finally:
+        simulate.DATA = old

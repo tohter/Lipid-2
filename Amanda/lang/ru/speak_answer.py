@@ -203,6 +203,8 @@ def _refusal(struct: Optional[dict], verb_lem: str, status: str) -> str:
         return "В вопросе не нашлось двух участников из истории."
     if s == "no_relation":
         return "В базе не нашлось связи, объясняющей это."
+    if s == "no_cases":
+        return "В базе нет данных о случаях для этого понятия."
     if s == "no_anaphora":
         return ("Не могу определить, к кому относится местоимение «он/она/оно»: "
                 "в истории несколько подходящих участников (или ни одного). "
@@ -371,6 +373,36 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
         if about.endswith((".", "…", "!")):
             return f"{who_sel} — {about}"
         return f"{who_sel} — {about}."
+
+    # ── ПЕРЕЧЕНЬ СЛУЧАЕВ: «в каких случаях …?» — список из поля cases
+    #    карточки субъекта (учитель собрал его из учебника: цитаты-пункты).
+    #    Говорилка только оформляет данные в речь, смысл — из базы. ──
+    if struct.get("type") == "cases":
+        cases = struct.get("cases") or []
+        items = []
+        for c in cases:
+            if isinstance(c, dict):
+                t = (c.get("text") or "").strip()
+            else:
+                t = str(c or "").strip()
+            # пункты учебника идут со своей конечной пунктуацией («…;»,
+            # «….») — снимаем её, разделитель уже проставит говорилка
+            t = t.rstrip(" ,;:").strip()
+            if t:
+                items.append(t)
+        if not items:
+            return _refusal(struct, verb_lem, "no_event")
+        # глагол вопроса («используются», «проявляется») согласуем с
+        # субъектом: русский слой знает грамматику, смысл — из данных
+        verb = struct.get("verb") or verb_lem or ""
+        if verb:
+            act = _verb_present(verb)
+            head = f"{who_sel} {act} в следующих случаях: "
+        else:
+            head = f"{who_sel}: в следующих случаях: "
+        if len(items) == 1:
+            return head + items[0] + "."
+        return head + "; ".join(items) + "."
 
     # ── ЗНАЧЕНИЕ: «что означает X?» — цитата правила из источника ──
     if struct.get("type") == "meaning":
