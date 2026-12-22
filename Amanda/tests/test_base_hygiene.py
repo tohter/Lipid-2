@@ -29,8 +29,8 @@ BASE = os.path.join(ROOT, "data", "lipid_base.json")
 # а не из свободного текста Википедии: карточки и связи не «шум», а выписаны
 # из пунктов Правил с цитатами. Числа ниже — потолок размера: рост за них
 # означал бы, что в базу просочился мусор.
-MAX_NOISE = 125       # всего карточек-сущностей в базе
-MAX_NOISE_LINKS = 72  # всего связей
+MAX_NOISE = 17       # всего карточек-сущностей в базе
+MAX_NOISE_LINKS = 7   # всего связей
 
 # Понятия тестового случая: их присутствие обязательно.
 CORE = ("автомобиль", "перекрёсток", "красный", "остановиться", "светофор")
@@ -52,6 +52,38 @@ def _names(base):
 def test_core_concepts_present(base):
     for name in CORE:
         assert name in base["entities"], "нет понятия %s" % name
+
+
+def test_no_unrelated_concepts_after_story(base):
+    """В базе из рассказа про автомобиль нет чужих понятий учебника.
+
+    Раньше учитель впихивал весь текст ПДД — и в базу приезжали обочина,
+    железнодорожный переезд, пассажир, маячок. Теперь отбор идёт по
+    понятиям рассказа и их связкам; проверяем, что лишнего нет.
+    """
+    for name in ("обочина", "железнодорожный переезд", "пассажир",
+                 "маячок"):
+        assert name not in base["entities"], "лишнее понятие в базе: %s" % name
+
+
+def test_source_and_svetofor_connected(base):
+    """Учитель сам подключил источник (ПДД) и светофор к рассказу."""
+    assert "светофор" in base["entities"]
+    # карточка источника с названием из meta.json
+    src = [name for name in base["entities"]
+           if "пдд" in name.lower()
+           and any("пдд" in str(x).lower()
+                   for x in base["entities"][name].get("synonyms", []))]
+    if not src:
+        src = [name for name in base["entities"]
+               if "правил" in name.lower()
+               and "дорожн" in name.lower()]
+    assert src, "нет карточки источника (ПДД)"
+    card = base["entities"][src[0]]
+    assert "Правила дорожного движения" in (card.get("description") or "")
+    # светофор связан с сигналом через relate (п.6.2, заголовок)
+    sig = base["entities"].get("сигнал") or {}
+    assert "светофор" in (sig.get("relate") or [])
 
 
 def test_all_links_have_provenance(base):

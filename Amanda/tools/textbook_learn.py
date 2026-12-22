@@ -33,6 +33,15 @@
   python tools/textbook_learn.py textbooks/pdd_2026 --out /tmp/base.json
   python tools/textbook_learn.py textbooks/pdd_2026 --out ... \\
       --text "Автомобиль подъехал к перекрёстку и остановился на красный."
+
+РЕЛЕВАНТНОСТЬ. Если задан текст обучения (`--text`), учитель НЕ читает
+учебник целиком: из текста извлекаются понятия (тем же TextTeacher),
+затем по индексу отбираются только пункты-определения этих понятий и
+нормы, где понятие — участник (подлежащее), плюс заголовки пунктов
+(контекст вроде «Круглые сигналы светофора имеют следующие значения:»).
+Сужение области идёт по языковым признакам (определение/норма/заголовок),
+без списков предметных слов. Если текста нет — читается весь учебник
+(прежний режим для справочной сборки).
 """
 from __future__ import annotations
 
@@ -427,6 +436,10 @@ def _learn_norms(writer, clauses, source_type: str, doc: str,
         line = _strip_refs(raw)
         if not line:
             continue
+        # строка-определение («"Термин" — …») — не норма: глаголы внутри
+        # определения («не считаются…») не должны создавать свойства термина.
+        if _QUOTE_RE.match(line):
+            continue
         cap = _capital_term(raw)
         tt = _teacher()
         toks = tt._tokens_with_morph(line, keep_punct=True)
@@ -441,7 +454,10 @@ def _learn_norms(writer, clauses, source_type: str, doc: str,
         vi, vt = _verb_index(toks, _NORM_RE)
         if vi is not None:
             verb = vt["lemma"]
-            subj = _participant_left(toks, vi) or _topic_of(line)
+            subj = _participant_left(toks, vi)
+            if subj is None and any(t.get("pos") != "PUNCT"
+                                    for t in toks[:vi]):
+                subj = _topic_of(line)
             _genitive_links(subj)
             if cap:
                 # «КРАСНЫЙ СИГНАЛ … запрещает» — термин с признаком
@@ -462,7 +478,10 @@ def _learn_norms(writer, clauses, source_type: str, doc: str,
         vi, vt = _verb_index(toks, _OBLIG_RE)
         if vi is not None:
             verb = vt["lemma"]
-            subj = _participant_left(toks, vi) or _topic_of(line)
+            subj = _participant_left(toks, vi)
+            if subj is None and any(t.get("pos") != "PUNCT"
+                                    for t in toks[:vi]):
+                subj = _topic_of(line)
             _genitive_links(subj)
             if "счита" in verb:
                 adj = _predicative_adjective(toks, vi)
@@ -496,6 +515,318 @@ def _learn_norms(writer, clauses, source_type: str, doc: str,
                               stats["allow"], stats["obligation"],
                               stats["is_a"]))
     return stats, facts, relates
+
+
+# ── релевантность: что из учебника нужно тексту обучения ────────────
+
+def _stem_related(a: str, b: str) -> bool:
+    """Однокоренные ли слова (для связи текста с термином учебника).
+
+    Чисто поверхностная морфология: общий префикс не короче 5 букв и не
+    меньше 60% длины более короткого слова. «остановиться» ~ «остановка»,
+    но «автомобиль» не тянет «гибридный автомобиль» (сравниваются целые
+    имена, а не отдельные слова в многословном термине).
+    """
+    a = (a or "").lower().replace("ё", "е")
+    b = (b or "").lower().replace("ё", "е")
+    if not a or not b or a == b:
+        return False
+    short = min(len(a), len(b))
+    if short < 5:
+        return False
+    n = 0
+    for ca, cb in zip(a, b):
+        if ca != cb:
+            break
+        n += 1
+    return n >= 5 and n >= 0.6 * short
+
+
+def _text_concepts(text: str) -> set:
+    """Понятия, извлечённые учителем из текста обучения (сид отбора).
+
+    Прогоняем TextTeacher на временном черновике: его карточки и есть
+    то, что учитель понял из рассказа (слова-сущности и действия), без
+    списков предметных слов. Если учитель ничего не извлёк — берём
+    леммы текста как запасной сид.
+    """
+    if not (text or "").strip():
+        return set()
+    try:
+        import contextlib
+        import io
+        probe = _make_teacher()
+        with contextlib.redirect_stdout(io.StringIO()):
+            probe.train(text)
+        concepts = set((probe.writer.draft.get("entities") or {}).keys())
+    except Exception:  # noqa: BLE001 - отбор не должен ронять обучение
+        concepts = set()
+    if not concepts:
+        concepts = set(ti.lemmas(text, ti._stop_words()))
+    return concepts
+
+
+def _clause_features(c: Dict) -> Dict:
+    """Языковые признаки пункта: определение, норма, участники, заголовок."""
+    raw = c["text"]
+    line = _strip_refs(raw)
+    tt = _teacher()
+    toks = tt._tokens_with_morph(line, keep_punct=True)
+    info = {"id": c["id"], "clause": c, "raw": raw, "line": line,
+            "def_term": "", "cap": None,
+            "subject": "", "object": "",
+            "has_norm": False, "is_header": line.rstrip().endswith(":")}
+    m = _QUOTE_RE.match(line)
+    if m:
+        term_name = re.split(r"\s*\(", m.group(1).strip())[0].strip()
+        info["def_term"] = _lemma(term_name)
+    cap = _capital_term(raw)
+    if cap:
+        info["cap"] = cap
+
+    vi, vt = _verb_index(toks, _NORM_RE)
+    if vi is not None:
+        info["has_norm"] = True
+        subj = _participant_left(toks, vi)
+        if subj is None and any(t.get("pos") != "PUNCT" for t in toks[:vi]):
+            subj = _topic_of(line)
+        info["subject"] = _lemma(subj or "")
+        info["object"] = _lemma(_participant_right(toks, vi) or "")
+    else:
+        vi, vt = _verb_index(toks, _OBLIG_RE)
+        if vi is not None:
+            info["has_norm"] = True
+            subj = _participant_left(toks, vi)
+            if subj is None and any(t.get("pos") != "PUNCT"
+                                    for t in toks[:vi]):
+                subj = _topic_of(line)
+            info["subject"] = _lemma(subj or "")
+            if "счита" in vt["lemma"]:
+                pass                      # свойство при субъекте
+            elif "преимуществ" in vt["lemma"]:
+                info["object"] = _lemma(
+                    _prepositional_object(toks, vi, "перед") or "")
+            else:
+                inf_i = _next_infinitive(toks, vi)
+                obj = (_participant_right(toks, inf_i)
+                       if inf_i is not None else None)
+                obj = obj or _participant_right(toks, vi)
+                info["object"] = _lemma(obj or "")
+    return info
+
+
+def _feature_hit(concept: str, info: Dict, expansion: bool) -> str:
+    """Как понятие задевает пункт.
+
+    Для сида текста: определение (точно или однокоренное), признак
+    капс-термина («КРАСНЫЙ СИГНАЛ»), подлежащее/дополнение нормы.
+    Для связанного понятия (expansion): только определение или
+    отличительный признак капс-термина — чтобы общий термин «сигнал»
+    не вытащил нормы про все цвета и про железнодорожный переезд.
+    """
+    cn = (concept or "").strip().lower()
+    if not cn:
+        return ""
+    dt = info.get("def_term") or ""
+    if dt and (dt == cn or _stem_related(dt, cn)):
+        return "definition"
+    cap = info.get("cap")
+    if cap:
+        adj, noun = cap
+        if adj == cn:
+            return "capital-feature"
+        if not expansion and noun == cn:
+            return "capital-noun"
+    if expansion:
+        # Связанное понятие ищет только своё определение или отличительный
+        # признак капс-термина: общий термин «сигнал» иначе вытянул бы
+        # нормы про все цвета и про железнодорожный переезд.
+        return ""
+    if (info.get("subject") or "") == cn:
+        return "subject"
+    if (info.get("subject") or "") and (info.get("object") or "") == cn:
+        return "object"
+    return ""
+
+
+def _info_concepts(info: Dict) -> set:
+    """Новые понятия, которые пункт вводит для дальнейшего поиска."""
+    out = set()
+    if info.get("def_term"):
+        out.add(info["def_term"])
+    cap = info.get("cap")
+    if cap:
+        adj, noun = cap
+        if adj:
+            out.add(adj)
+        if noun:
+            out.add(noun)
+    for key in ("subject", "object"):
+        val = (info.get(key) or "").strip()
+        if val and len(val.split()) <= 3:
+            out.add(val)
+    return out
+
+
+def _select_relevant_clauses(textbook_dir: str, clauses: List[Dict],
+                             text: str, log) -> Tuple[List[Dict], List[Dict], set]:
+    """Отобрать пункты учебника, нужные для текста обучения.
+
+    Возвращает (пункты для обучения, заголовки-контекст, сид-понятия).
+    Алгоритм:
+      1. сид — понятия, извлечённые учителем из текста;
+      2. пункт попадает в выборку, если сид — его определение, признак
+         капс-термина или участник нормы (подлежащее/дополнение);
+      3. из выбранных пунктов берутся новые понятия (напр. «красный» →
+         «сигнал» из «КРАСНЫЙ СИГНАЛ»), и цикл повторяется (до 3 шагов);
+      4. к выбранному пункту добавляются заголовки того же номера
+         («6.2. Круглые сигналы светофора имеют следующие значения:») —
+         они дают связь «сигнал ~ светофор» без лишних норм.
+    """
+    seeds = _text_concepts(text)
+    infos = [_clause_features(c) for c in clauses]
+    selected: Dict[int, Dict] = {}
+    known = set(seeds)
+    frontier = set(seeds)
+    depth = 0
+    while frontier and depth < 3:
+        expansion = depth > 0
+        new_concepts = set()
+        hits = 0
+        for info in infos:
+            if info["id"] in selected:
+                continue
+            for concept in frontier:
+                hit = _feature_hit(concept, info, expansion=expansion)
+                if not hit:
+                    continue
+                selected[info["id"]] = info
+                hits += 1
+                new_concepts |= _info_concepts(info)
+                break
+        frontier = new_concepts - known
+        known |= new_concepts
+        depth += 1
+        log("   отбор, шаг %d: понятий-%s %d, пунктов +%d" % (
+            depth, "сид" if depth == 1 else "связка",
+            len(seeds) if depth == 1 else len(new_concepts), hits))
+        if hits == 0 and depth > 1:
+            break
+
+    # заголовки-контекст: строки того же номера, кончающиеся двоеточием,
+    # не являющиеся определением или нормой (например, шапка п.6.2)
+    numbers = {info["clause"].get("number") for info in selected.values()}
+    context: List[Dict] = []
+    for info in infos:
+        if info["id"] in selected:
+            continue
+        if not info.get("is_header"):
+            continue
+        if info["clause"].get("number") not in numbers:
+            continue
+        if info.get("def_term") or info.get("has_norm"):
+            continue
+        if info["line"].rstrip().endswith(":"):
+            context.append(info)
+    chosen = sorted(selected.values(),
+                    key=lambda x: (x["clause"].get("number") or "",
+                                   x["clause"].get("line_no") or 0))
+    log("   релевантно: пунктов %d (+контекст %d) из %d" % (
+        len(chosen), len(context), len(clauses)))
+    return [x["clause"] for x in chosen], context, seeds
+
+
+def _learn_context(writer, context_infos: List[Dict], source_type: str,
+                   doc: str) -> int:
+    """Выучить связи из заголовков-контекста (без норм и определений).
+
+    «6.2. Круглые сигналы светофора имеют следующие значения:» →
+    карточки «сигнал», «светофор» и relate «сигнал ~ светофор»
+    с провенансом пункта.
+    """
+    n = 0
+    for info in context_infos:
+        line = info["line"]
+        raw = info["raw"]
+        topic = _topic_of(line) or ""
+        parts = topic.split()
+        if len(parts) < 2:
+            # без родительного зависимого заголовок не даёт новой связи
+            # (шапка «…основные понятия и термины:» — не про новый термин)
+            continue
+        head = _lemma(parts[0])
+        if not head:
+            continue
+        writer.add_entity(head, {"kind": "entity"}, parent=None)
+        for dep_raw in parts[1:]:
+            dep = _lemma(dep_raw)
+            if not dep or dep == head:
+                continue
+            writer.add_entity(dep, {"kind": "entity"}, parent=None)
+            if _relate(writer, head, dep, raw,
+                       info["clause"].get("number", ""), source_type, doc,
+                       condition="родительный"):
+                n += 1
+    return n
+
+
+def _learn_source(writer, meta: Dict, selected_infos: List[Dict],
+                  source_type: str, doc: str) -> int:
+    """Карточка источника (название учебника) и её связь с выученным.
+
+    Название берётся из `meta.json` («Правила дорожного движения…»),
+    без списков слов: леммы названия — имя карточки, описание — title.
+    Связываем источник с теми понятиями, которые из него выучены
+    (определения и субъекты/объекты отобранных норм), чтобы в базе было
+    видно, откуда взялась связка со светофором/перекрёстком.
+    """
+    title = (meta.get("title") or "").strip()
+    if not title:
+        return 0
+    lems = ti.lemmas(title, ti._stop_words())
+    if not lems:
+        return 0
+    # имя карточки — название источника как есть (в нижнем регистре):
+    # «правила дорожного движения российской федерации»; аббревиатура из
+    # первых букв значимых слов («пддрф») — синоним, без списков слов.
+    name = " ".join(title.lower().split())
+    acronym = "".join(w[0] for w in title.split()
+                      if w and w[0].isalpha()).lower()
+    syns = [title.lower()]
+    if acronym and acronym != title.lower():
+        syns.append(acronym)
+    writer.add_entity(name, {
+        "kind": "entity", "description": title,
+        "synonyms": syns,
+        "description_quote": title,
+        "description_source": source_type,
+        "description_condition": "meta.title",
+    }, parent=None)
+    sid = writer._entity_cache[name]["id"]
+    concepts = set()
+    for info in selected_infos:
+        if info.get("def_term"):
+            concepts.add(info["def_term"])
+        cap = info.get("cap")
+        if cap and cap[1]:
+            concepts.add(cap[1])
+        for key in ("subject", "object"):
+            val = (info.get(key) or "").strip()
+            if val and len(val.split()) <= 2:
+                concepts.add(val)
+    n = 0
+    for concept in sorted(concepts):
+        canon, card = writer.find_existing(concept)
+        if card is None:
+            continue
+        cid = int(card.get("id") or 0)
+        if not cid or cid == sid:
+            continue
+        if writer.add_relate(sid, cid, weight=160, quote=title,
+                             source_type=source_type, condition="источник",
+                             origin="textbook"):
+            n += 1
+    return n
 
 
 # ── сборка ────────────────────────────────────────────────────────────
@@ -548,6 +879,11 @@ def learn(textbook_dir: str, out_path: str, text: str = "",
         ti.build_index(textbook_dir)
         clauses = ti.clauses_for_doc(textbook_dir)
     log("учебник %s: единиц %d (тип %s)" % (slug, len(clauses), source_type))
+    context_infos: List[Dict] = []
+    if text:
+        clauses, context_infos, seeds = _select_relevant_clauses(
+            textbook_dir, clauses, text, log)
+        log("   сид из текста: %s" % ", ".join(sorted(seeds)))
     dstats, def_facts = _learn_definitions(writer, clauses, source_type,
                                            slug, log)
     nstats, norm_facts, relates = _learn_norms(writer, clauses, source_type,
@@ -557,6 +893,15 @@ def learn(textbook_dir: str, out_path: str, text: str = "",
         for adj, raw, number, condition in items:
             _relate(writer, noun, adj, raw, number, source_type, slug,
                     condition=condition)
+    if context_infos:
+        n_ctx = _learn_context(writer, context_infos, source_type, slug)
+        log("   из заголовков-контекста связей: %d" % n_ctx)
+    if text:
+        n_src = _learn_source(writer, meta, [_clause_features(c)
+                                             for c in clauses],
+                              source_type, slug)
+        log("   источник «%s»: связей с понятиями %d" % (
+            meta.get("title", ""), n_src))
 
     if text:
         stats = teacher.train(text) or {}

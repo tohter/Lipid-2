@@ -39,9 +39,36 @@ def test_classify_question_forms():
         assert classify_question(q) == want, q
 
 
-def test_ask_who_is_passenger():
+def _write_temp_base(tmp_path, entities):
+    import json
+    base = {"entities": entities, "synapses": [], "quarantine": []}
+    p = tmp_path / "base.json"
+    p.write_text(json.dumps(base, ensure_ascii=False), encoding="utf-8")
+    return str(p)
+
+
+def test_ask_who_is_passenger(tmp_path):
+    """Форма «кто такой X?» — на временной базе: рабочая база собрана
+    по рассказу про автомобиль и намеренно не тащит «пассажира»."""
     import simulate
-    res = simulate.ask("Кто такой пассажир?")
+    p = _write_temp_base(tmp_path, {
+        "пассажир": {
+            "id": 1, "kind": "entity",
+            "description": "лицо, кроме водителя, находящееся в "
+                           "транспортном средстве (на нем), а также лицо, "
+                           "входящее в транспортное средство (садящееся в "
+                           "него) или выходящее из него (сходящее с него).",
+        },
+        "водитель": {"id": 2, "kind": "entity",
+                     "description": "лицо, управляющее транспортным "
+                                    "средством."},
+    })
+    old = simulate.DATA
+    try:
+        simulate.DATA = p
+        res = simulate.ask("Кто такой пассажир?")
+    finally:
+        simulate.DATA = old
     assert res["answer_status"] == "explained"
     low = res["answer"].lower()
     assert "пассажир" in low and "водител" in low
@@ -74,8 +101,10 @@ def test_ask_when_stop():
 
 
 def test_ask_find_relation_signal_movement():
+    """Связь в новой компактной базе — на составном имени правила
+    («сигнал красный» запрещает движение)."""
     import simulate
-    res = simulate.ask("Попробуй найти связь сигнал и движение")
+    res = simulate.ask("Попробуй найти связь сигнал красный и движение")
     assert res["answer_status"] == "explained"
     low = res["answer"].lower()
     assert "связаны" in low and "движение" in low

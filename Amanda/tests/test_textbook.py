@@ -176,3 +176,67 @@ def test_real_pdd_answers():
         assert "лицо" in r2["answer"].lower()
     finally:
         simulate.DATA = old
+
+
+@pytest.mark.skipif(not os.path.isdir(PDD_DIR),
+                    reason="нет textbooks/pdd_2026 (скачивается tools/textbook_fetch.py)")
+def test_relevant_learning_from_story(tmp_path):
+    """С текстом обучения учитель читает не весь учебник, а нужные пункты.
+
+    Сид — понятия рассказа («автомобиль», «перекрёсток», «остановиться»,
+    «красный»). Находятся определение перекрёстка, норма про красный
+    сигнал (п.6.2) и по заголовку пункта — связь «сигнал ~ светофор».
+    В базу не попадают чужие понятия учебника (обочина, переезд,
+    пассажир, маячок), зато появляется карточка источника (ПДД).
+    """
+    from tools import textbook_learn as tl
+    out = str(tmp_path / "relevant.json")
+    text = ("Автомобиль подъехал к перекрёстку и остановился на красный. "
+            "Почему он остановился?")
+    tl.learn(PDD_DIR, out, text=text, log=lambda *a: None)
+    base = json.load(open(out, encoding="utf-8"))
+    ents = base["entities"]
+    # компактно: не весь учебник (полный режим даёт 100+ сущностей)
+    assert len(ents) <= 30
+    assert len(base["synapses"]) <= 15
+    for name in ("автомобиль", "перекрёсток", "красный", "остановиться",
+                 "светофор", "сигнал", "сигнал красный", "движение"):
+        assert name in ents, "нет нужного понятия: %s" % name
+    for name in ("обочина", "железнодорожный переезд", "пассажир",
+                 "маячок"):
+        assert name not in ents, "в базу попало чужое понятие: %s" % name
+    id2 = {v["id"]: k for k, v in ents.items()
+           if isinstance(v, dict) and v.get("id")}
+    edges = {(id2.get(s["source"]), id2.get(s["target"]), s["rel"]): s
+             for s in base["synapses"]}
+    red = edges[("сигнал красный", "движение", "PREVENTS")]
+    assert "КРАСНЫЙ СИГНАЛ" in red["quote"]
+    assert red["condition"] == "п.6.2" and red["source_type"] == "rules"
+    assert ("перекрёсток", "место пересечение", "IS_A") in edges
+    # сигнал ~ светофор из заголовка п.6.2, с провенансом
+    sig = ents["сигнал"]
+    assert "светофор" in (sig.get("relate") or [])
+    assert (sig.get("relate_meta") or {}).get("светофор", {}).get("quote")
+    # карточка источника — название из meta.json (ПДД)
+    src = [k for k, v in ents.items() if isinstance(v, dict)
+           and "Правила дорожного движения" in (v.get("description") or "")]
+    assert src, "нет карточки источника ПДД"
+    assert any("пдд" in str(s).lower()
+               for s in ents[src[0]].get("synonyms", []))
+    # ответы по компактной базе сохраняются
+    import simulate
+    old = simulate.DATA
+    try:
+        simulate.DATA = out
+        r = simulate.ask("Почему красный сигнал светофора запрещает "
+                         "движение?")
+        assert r["answer_status"] == "explained"
+        assert "красный сигнал запрещает движение" in r["answer"].lower()
+        r2 = simulate.ask(text)
+        assert r2["answer_status"] == "explained"
+        assert "красный сигнал запрещает движение" in r2["answer"].lower()
+        r3 = simulate.ask("Что такое перекрёсток?")
+        assert r3["answer_status"] == "explained"
+        assert "место пересечения" in r3["answer"].lower()
+    finally:
+        simulate.DATA = old
