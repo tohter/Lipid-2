@@ -102,6 +102,21 @@ CAUSES) — различать «увеличить» и «вызвать».
 * Проверки: pytest 270 passed, 1 skipped; imports OK; hardcode 7;
   structure R1–R6=0. `tests/test_question_forms.py` (8 тестов).
 
+### §33.1 (22.12.2026): доработка по диалогу
+* `question_forms.py`: виды `meaning` («что означает/значит»),
+  `permission` («можно/разрешено ли …»), `property_fragment` —
+  фрагмент «на время до 5 минут» из definition (единицы времени —
+  явные словоформы, «час» ≠ «часть»).
+* `simulate.py`: property отвечает фрагментом; `_meaning_answer` —
+  цитата правила PREVENTS/REL_CAN_DO с нормализацией CAPS;
+  `_permission_answer` через `find_forbidders` → «нет: красный сигнал
+  запрещает движение». Шаблоны вынесены в `think_words.py`, рендер —
+  `speak_answer.py` (`property`, `meaning`).
+* «Где используется проблесковые маячки?» → честный отказ (сущности
+  «маячок» в базе нет).
+* Проверки: pytest 277 passed, 1 skipped; imports OK; hardcode 7;
+  structure R1–R6=0; `test_question_forms.py` — 15 тестов.
+
 ## §32 (закрыт 21.12.2026): честная база + конвергенция + онтология Wikidata
 * **Старая база выгнана** в `archive/base_hardcoded_20261221/lipid_base.json`
   (не удалена). **Новая база из ПДД** (`tools/textbook_learn.py`): 125

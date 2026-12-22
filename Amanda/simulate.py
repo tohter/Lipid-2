@@ -326,7 +326,7 @@ def _definition_or_capability_answer(qtext: str, question_ir: Optional[dict],
     # «можешь объяснить X?» — все ведут к ответу-определению из базы.
     from lang.ru.question_forms import classify_question
     qkind = classify_question(qtext)
-    definition_q = qkind in ("definition", "explain")
+    definition_q = qkind in ("definition", "explain", "meaning")
     isa_q = (not capability_q) and (
         " это " in low or low.startswith("это ") or " — это " in low
         or "— это" in low)
@@ -369,23 +369,29 @@ def _definition_or_capability_answer(qtext: str, question_ir: Optional[dict],
         return None
 
     # (1a) вопросы о количестве/времени («сколько ... X?», «когда X?»):
-    # тема — единственный сущностный участник; ответ — определение X
-    # (в нём обычно указано время/количество).
+    # тема — единственный сущностный участник; из определения X берём
+    # КОНКРЕТНЫЙ фрагмент про время/количество («на время до 5 минут»),
+    # а не весь description; если фрагмента нет — полное определение.
     if qkind == "property" and len(mentions) == 1:
         eid = int(mentions[0]["id"])
         for lem, meta in ctx.base["entities"].items():
             if not isinstance(meta, dict):
                 continue
             if int(meta.get("id") or 0) == eid and meta.get("description"):
+                from lang.ru.question_forms import property_fragment
+                frag = property_fragment(meta["description"])
+                if frag:
+                    return {"type": "property", "who": lem,
+                            "about": frag}
                 return {"type": "definition", "who": lem,
                         "about": meta["description"]}
         return None
 
     # (1) определение: один участник, нет глагола-действия.
-    # Для формы «объясни X?»/«можешь объяснить X?» глаголы объяснения —
-    # не действия, поэтому verb_pos не мешает.
+    # Для форм «объясни X?»/«что означает X?» глаголы объяснения — не
+    # действия, поэтому verb_pos не мешает.
     if definition_q and len(mentions) == 1 and (
-            not verb_pos or qkind == "explain"):
+            not verb_pos or qkind in ("explain", "meaning")):
         eid = int(mentions[0]["id"])
         for lem, meta in ctx.base["entities"].items():
             if not isinstance(meta, dict):
@@ -1042,13 +1048,112 @@ def _find_relation_answer(qtext: str, question_ir: Optional[dict],
             quotes.append(q)
     la = ctx.label(a) or ""
     lb = ctx.label(b) or ""
+    from lang.ru import think_words as _w
     quote_text = " ".join(quotes[:2])
-    text = (f"{la} и {lb} связаны: {quote_text}"
-            if quote_text else f"{la} и {lb} связаны.")
+    text = ((_w.ANSWER_RELATION_FMT % (la, lb, quote_text))
+            if quote_text else (_w.ANSWER_RELATION_PLAIN_FMT % (la, lb)))
     return {"type": "why", "text": text,
             "chain": [{"source": a, "target": b,
                        "rel": s.get("rel", "")} for s in hits],
             "quotes": quotes}
+
+
+def _meaning_answer(qtext: str, question_ir: Optional[dict],
+                    ctx: BaseContext, graph: Graph,
+                    base: Optional[dict]) -> Optional[dict]:
+    """«Что означает X?»: значение из правила (PREVENTS/REL_CAN_DO).
+
+    Ищем синапс-правило, имя источника которого целиком состоит из слов
+    вопроса («сигнал красный» ⊂ «что означает красный сигнал светофора»),
+    и отдаём цитату-значение из источника (данные, не выдумка).
+    """
+    if not base:
+        return None
+    words = set(re.findall(r"[а-яё]+", (qtext or "").lower()))
+    if not words:
+        return None
+    best = None
+    for s in base.get("synapses", []) or []:
+        rel = (s.get("rel") or "").upper()
+        if rel not in ("PREVENTS", "REL_CAN_DO"):
+            continue
+        src = int(s.get("source") or 0)
+        src_name = (ctx.label(src) or "").lower()
+        toks = set(src_name.split())
+        if not toks or not toks <= words:
+            continue
+        score = len(toks)
+        if best is None or score > best[0]:
+            best = (score, s, ctx.label(src) or "",
+                    ctx.label(int(s.get("target") or 0)) or "")
+    if best is None:
+        return None
+    _score, s, src_name, tgt_name = best
+    quote = (s.get("quote") or "").strip()
+    if quote:
+        # ПДД пишет термины капсом («КРАСНЫЙ СИГНАЛ, …») — нормализуем
+        # ведущие заглавные слова в строчные (остальной текст уже обычный).
+        m = re.match(r"^([А-ЯЁ][А-ЯЁ\s]+)", quote)
+        if m:
+            quote = m.group(1).lower() + quote[m.end():]
+        text = quote
+    else:
+        from lang.ru import think_words as _w
+        rel = (s.get("rel") or "").upper()
+        if rel == "REL_CAN_DO":
+            text = _w.ANSWER_ALLOWS_FMT % (src_name, tgt_name)
+        else:
+            text = _w.ANSWER_MEANING_PREVENTS_FMT % (src_name, tgt_name)
+    return {"type": "meaning", "text": text,
+            "quotes": [quote] if quote else []}
+
+
+def _permission_answer(qtext: str, question_ir: Optional[dict],
+                       ctx: BaseContext, graph: Graph,
+                       base: Optional[dict]) -> Optional[dict]:
+    """«Можно … X?»: если для X есть запретчик PREVENTS — ответ «нет…»."""
+    if not base or not question_ir:
+        return None
+    from lang.ru.think_why import Graph as _WhyGraph
+    from lang.ru.context_engine import find_forbidders
+    from lang.ru import think_words as _w
+    g = _WhyGraph(base)
+    mids = []
+    for clause in question_ir.get("clauses", []) or []:
+        for m in clause.get("entities", []) or []:
+            mid = int(m.get("id") or 0)
+            if mid and mid not in mids:
+                mids.append(mid)
+    qwords = set(re.findall(r"[а-яё]+", (qtext or "").lower()))
+    best = None
+    for mid in mids:
+        for cand in find_forbidders(g, mid, max_depth=3):
+            x = cand["forbidder"]
+            e = cand["edge"]
+            x_name = g.name(x) or ""
+            m_name = g.name(int(e.get("target") or 0)) or ""
+            if not x_name or not m_name:
+                continue
+            toks = set(x_name.lower().split())
+            overlap = len(toks & qwords)
+            key = (-overlap, cand.get("cost", 0), cand.get("depth", 0))
+            if best is None or key < best[0]:
+                best = (key, x_name, m_name, cand)
+    if best is None:
+        return None
+    _key, x_name, m_name, cand = best
+    parts = x_name.split()
+    subj = x_name
+    if len(parts) >= 2:
+        for p in parts:
+            if p in qwords:
+                rest = [w for w in parts if w != p]
+                subj = "%s %s" % (p, " ".join(rest))
+                break
+    return {"type": "why",
+            "text": _w.ANSWER_PERMISSION_FMT % (subj, m_name),
+            "chain": cand.get("path", []),
+            "quotes": cand.get("quotes", [])}
 
 
 def _honest_answer(qtext: str, events: list, ctx: BaseContext,
@@ -1099,6 +1204,15 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
             rel = _find_relation_answer(qtext, question_ir, ctx, graph, base)
             if rel:
                 return "explained", rel
+            return "no_event", {"reason": "no_relation"}
+        if qkind == "meaning":
+            ans = _meaning_answer(qtext, question_ir, ctx, graph, base)
+            if ans:
+                return "explained", ans
+        if qkind == "permission":
+            ans = _permission_answer(qtext, question_ir, ctx, graph, base)
+            if ans:
+                return "explained", ans
             return "no_event", {"reason": "no_relation"}
         etapa = _definition_or_capability_answer(qtext, question_ir, ctx, graph)
         if not etapa:

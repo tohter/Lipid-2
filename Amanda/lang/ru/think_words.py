@@ -27,6 +27,11 @@ ANSWER_CAUSE_CHANGE_FMT = "%s %s из-за %s"
 ANSWER_CAUSE_AGENT_FMT = "%s: %s %s"
 ANSWER_CAUSE_LINK_FMT = "потому что %s %s %s"
 ANSWER_PREVENTS_FMT = "потому что %s запрещает %s"
+ANSWER_PERMISSION_FMT = "нет: %s запрещает %s"
+ANSWER_MEANING_PREVENTS_FMT = "%s запрещает %s"
+ANSWER_ALLOWS_FMT = "%s разрешает %s"
+ANSWER_RELATION_FMT = "%s и %s связаны: %s"
+ANSWER_RELATION_PLAIN_FMT = "%s и %s связаны."
 CONDITION_SUFFIX_FMT = " (при условии: %s)"
 
 #: Родительный предлог для DEPENDS_ON («зависит от …»).
@@ -37,5 +42,8 @@ __all__ = [
     "EVAL_BAD", "EVAL_GOOD", "PRED_DECREASE", "PRED_INCREASE",
     "ANSWER_CAUSE_CHANGE_FMT", "ANSWER_CAUSE_AGENT_FMT",
     "ANSWER_CAUSE_LINK_FMT", "ANSWER_PREVENTS_FMT",
+    "ANSWER_PERMISSION_FMT", "ANSWER_MEANING_PREVENTS_FMT",
+    "ANSWER_ALLOWS_FMT", "ANSWER_RELATION_FMT",
+    "ANSWER_RELATION_PLAIN_FMT",
     "CONDITION_SUFFIX_FMT", "DEPENDS_PREP",
 ]

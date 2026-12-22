@@ -95,3 +95,63 @@ def test_ask_cause_question_is_honest():
     if res["answer_status"] == "no_event":
         low = res["answer"].lower()
         assert "не нашлось" in low or "нет связи" in low
+
+
+def test_property_extracts_time_fragment():
+    """«На какое время …?» — ответ про время, а не весь description."""
+    import simulate
+    res = simulate.ask("На какое время максимально можно сделать остановку?")
+    assert res["answer_status"] == "explained"
+    low = res["answer"].lower()
+    assert "5 минут" in low
+    assert "преднамеренное прекращение" not in low
+
+
+def test_property_fragment_unit():
+    from lang.ru.question_forms import property_fragment
+    frag = property_fragment("преднамеренное прекращение движения "
+                             "транспортного средства на время до 5 минут, "
+                             "а также на большее.")
+    assert frag is not None and "5 минут" in frag
+    assert property_fragment("элемент дороги, примыкающий к проезжей части.") is None
+
+
+def test_meaning_signal_red():
+    """«Что означает красный сигнал светофора?» → цитата правила."""
+    import simulate
+    res = simulate.ask("Что означает красный сигнал светофора?")
+    assert res["answer_status"] == "explained"
+    low = res["answer"].lower()
+    assert "красный сигнал" in low and "запрещает движение" in low
+    assert "может автомобиль" not in low
+
+
+def test_meaning_single_entity_definition():
+    import simulate
+    res = simulate.ask("Что означает остановка?")
+    assert res["answer_status"] == "explained"
+    assert "остановка" in res["answer"].lower()
+
+
+def test_permission_red_light_is_forbidden():
+    """«Можно … на красный свет?» → нет, красный сигнал запрещает движение."""
+    import simulate
+    res = simulate.ask("Можно ехать на красный свет светофора?")
+    assert res["answer_status"] == "explained"
+    low = res["answer"].lower()
+    assert "нет" in low and "красный сигнал" in low
+    assert "запрещает" in low
+
+
+def test_permission_without_data_is_honest():
+    import simulate
+    res = simulate.ask("Можно ехать по обочине?")
+    assert res["answer_status"] == "no_event"
+
+
+def test_classify_meaning_and_permission():
+    from lang.ru.question_forms import classify_question
+    assert classify_question("Что означает красный сигнал?") == "meaning"
+    assert classify_question("Что значит остановка?") == "meaning"
+    assert classify_question("Можно ехать на красный?") == "permission"
+    assert classify_question("Можно ли ехать по обочине?") == "permission"

@@ -364,6 +364,22 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
             return f"{who_sel} — это {about}"
         return f"{who_sel} — это {about}."
 
+    # ── КОЛИЧЕСТВО/ВРЕМЯ: «на какое время …?» — конкретный фрагмент
+    #    определения («остановка — на время до 5 минут.») ──
+    if struct.get("type") == "property":
+        about = struct.get("about", "") or ""
+        if about.endswith((".", "…", "!")):
+            return f"{who_sel} — {about}"
+        return f"{who_sel} — {about}."
+
+    # ── ЗНАЧЕНИЕ: «что означает X?» — цитата правила из источника ──
+    if struct.get("type") == "meaning":
+        text = (struct.get("text") or "").strip()
+        if text:
+            return text[0].upper() + text[1:] + (
+                "" if text.endswith((".", "!", "?")) else ".")
+        return "Движок не вывел ответа."
+
     # ── КОНВЕРГЕНЦИЯ: «что такое X?» без description — понятие, к
     #    которому сходится больше всего рёберных дуг (видение
     #    пользователя). Имя конвергентного понятия содержит X; вычтем
