@@ -431,7 +431,47 @@ GUI: `cd Amanda && setsid nohup ../.venv/bin/python -m ui.main_gui >
 
 ## ГДЕ ЧТО ЛЕЖИТ (ресурсы-данные)
 `data/wiki_index.sqlite` 9,1 ГБ; `data/wiktionary_index.sqlite` 444 МБ;
+`data/rusynonyms/ru_synonyms/_data/` (`synonyms.adjlist` 11 МБ, `antonyms.adjlist` 2,9 МБ -
+граф синонимов/антонимов rusynonyms, неориентированный, ё→е);
 `/mnt/nvme/wikidump/`; `data/corpus/pilot.jsonl`; `data/wiki_config.json`;
 `Amanda_old_archive.zip`; `data/memory/lipid_db.json`;
 `data/corpus_domains.json`; `Amanda/New Task/Task1/1.txt` (два текста
 «Психология» и «Кинетика»; **untracked — в коммиты не брать**).
+
+**Папка `New Task` периодически чистится.** Всё, что нужно надолго
+(ресурсы-данные вроде графа синонимов), держать в `data/`, а не в Task.
+SUMO выкинут (английский, русского перевода нет).
+
+## СБОРКА КАРТОЧЕК ПОНЯТИЙ (Task3, без модели на 90%)
+Задача — 30 карточек (`parent`/`description`/`synonyms`/`relate` с тегами
+`[slang]/[childish]/[ant]`). Разделение ролей: скрипт собирает всё, что
+можно, модель решает только спорные — **28 из 30 за 2,6 секунды** (раньше
+модель тратила 22 мин и врала/ослабляла валидатор).
+
+Инструменты (только чтение источников, без сети, без LLM):
+- `tools/cards_autobuild.py` — автосборщик: `description` из RuWordNet→
+  Викисловарь→Википедия, `parent` = гипероним синсета, `synonyms` = senses+
+  фильтр rusynonyms, `relate` = related + `[ant]`. Спорные пишет в
+  `spornye.json` с причиной. Запуск: `--word X | --words "a b" | --list f`.
+  **Защита от неверного значения**: если толкование синсета не согласуется
+  с lead статьи (близость слов ≥5 букв/основа) — слово в спорные.
+  Отсюда отловлена «остановка» (pick_synset дал «прекратить действие»).
+- `tools/cards_validate.py` — общий валидатор (9 проверок): теги, латиница,
+  родитель-заглушка (`TOO_GENERIC_PARENTS`), запрет уменьшительных форм от
+  леммы (самолётик и т.п.), `parent` подтверждён гиперонимом RuWordNet **или**
+  lead'ом (поблажки «родитель сам статья в вики» НЕТ — раньше агент так
+  протаскивал «место»), хотя бы один синоним из синсета/прямого соседа.
+  Непрошедшее — в `cards_spornye.json`, не удаляется.
+- `tools/facts_probe.py` — печать фактов по слову (rwn/wikt/wiki/
+  synonyms_graph/antonyms) для спорных случаев.
+
+**Полисемия**: слово может дать НЕСКОЛЬКО карточек (одна `lemma`, разный
+`description`) — в базе это две сущности с разными ID («остановка»:
+прекращение движения / место ожидания автобуса). Валидатор ключ —
+`(lemma, description)`, а не одно слово.
+
+**Сомнительное — в карантин**, не в догадку (§10 инструкции): запись в
+`questions` базы (`kind: "card"`, `confusion` = `sense|parent|description|synonyms`,
+`candidates` с глоссами, `attempts`); человек разбирает по одной в режиме
+учителя (`sleep_questions.py`), либо разрешает доп. источник (ПДД -
+`data/pdd_2026_base.json`). Карантин — в базе, НЕ в Task.
