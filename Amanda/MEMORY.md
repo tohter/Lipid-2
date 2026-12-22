@@ -88,6 +88,20 @@ INCREASES/DECREASES из имён смыслов — только при язы�
 создать/создавать/возникновение/появление/обретение/возбудить/вызвать →
 CAUSES) — различать «увеличить» и «вызвать».
 
+## §33 (закрыт 22.12.2026): расширенные формы вопросов
+* `lang/ru/question_forms.py` — `classify_question`: definition
+  («что такое»/«кто такой»), explain («можешь объяснить»), property
+  («сколько»/«на сколько»/«максимальное время»/«какое время»/«когда»),
+  cause («что вызвало»/«что было причиной»), find_relation («найти
+  связь A и B»).
+* `simulate.py`: definition_q через классификатор; ветка property
+  (ответ — description темы); cause → `_think_why_answer` (честный
+  отказ, если связи нет); `_find_relation_answer` — прямые синапсы
+  между двумя сущностями + цитаты; вопрос без «?» принимается, если
+  форма распознана.
+* Проверки: pytest 270 passed, 1 skipped; imports OK; hardcode 7;
+  structure R1–R6=0. `tests/test_question_forms.py` (8 тестов).
+
 ## §32 (закрыт 21.12.2026): честная база + конвергенция + онтология Wikidata
 * **Старая база выгнана** в `archive/base_hardcoded_20261221/lipid_base.json`
   (не удалена). **Новая база из ПДД** (`tools/textbook_learn.py`): 125

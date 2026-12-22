@@ -154,6 +154,12 @@ def ask(text: str) -> dict:
     finally:
         store.close()
     qtext = questions[0] if questions else (text if "?" in text else "")
+    if not qtext and text:
+        # вопрос без «?» — если форма распознана (кто такой X, найди связь
+        # A и B и т.п.), считаем весь текст вопросом (язык, не хардкод).
+        from lang.ru.question_forms import classify_question
+        if classify_question(text):
+            qtext = text
     entities = graph.meta.get("entities", {})
     question_ir = question_to_ir(qtext, entities) if qtext else {"clauses": []}
     verification = verify_question_against_text(
@@ -316,12 +322,16 @@ def _definition_or_capability_answer(qtext: str, question_ir: Optional[dict],
                                           "умел", "умела", "способен",
                                           "способна", "способно",
                                           "погасить", "гасить"))
-    definition_q = ("что такое" in low or "что это" in low
-                    or low.startswith("что "))
+    # Формы вопроса по маркерам (язык): «что такое X?», «кто такой X?»,
+    # «можешь объяснить X?» — все ведут к ответу-определению из базы.
+    from lang.ru.question_forms import classify_question
+    qkind = classify_question(qtext)
+    definition_q = qkind in ("definition", "explain")
     isa_q = (not capability_q) and (
         " это " in low or low.startswith("это ") or " — это " in low
         or "— это" in low)
-    if not capability_q and not definition_q and not isa_q:
+    if not capability_q and not definition_q and not isa_q \
+            and qkind != "property":
         return None
 
     # Участники и позиции глаголов берём ИЗ question_ir (понималка уже
@@ -358,8 +368,24 @@ def _definition_or_capability_answer(qtext: str, question_ir: Optional[dict],
         # в ветку определения (там был бы ложный ответ «X — это ...»).
         return None
 
-    # (1) определение: один участник, нет глагола-действия
-    if definition_q and len(mentions) == 1 and not verb_pos:
+    # (1a) вопросы о количестве/времени («сколько ... X?», «когда X?»):
+    # тема — единственный сущностный участник; ответ — определение X
+    # (в нём обычно указано время/количество).
+    if qkind == "property" and len(mentions) == 1:
+        eid = int(mentions[0]["id"])
+        for lem, meta in ctx.base["entities"].items():
+            if not isinstance(meta, dict):
+                continue
+            if int(meta.get("id") or 0) == eid and meta.get("description"):
+                return {"type": "definition", "who": lem,
+                        "about": meta["description"]}
+        return None
+
+    # (1) определение: один участник, нет глагола-действия.
+    # Для формы «объясни X?»/«можешь объяснить X?» глаголы объяснения —
+    # не действия, поэтому verb_pos не мешает.
+    if definition_q and len(mentions) == 1 and (
+            not verb_pos or qkind == "explain"):
         eid = int(mentions[0]["id"])
         for lem, meta in ctx.base["entities"].items():
             if not isinstance(meta, dict):
@@ -978,6 +1004,53 @@ def _change_event_answer(qtext: str, events: list, ctx: BaseContext,
     return None, seen
 
 
+def _find_relation_answer(qtext: str, question_ir: Optional[dict],
+                          ctx: BaseContext, graph: Graph,
+                          base: Optional[dict]) -> Optional[dict]:
+    """«Найди связь A и B?»: показать отношения из базы между A и B.
+
+    Участники — из question_ir (понималка уже нашла сущности); связь —
+    прямые синапсы базы между ними (в любую сторону), текст — цитаты из
+    источника (данные, без придуманных связок).
+    """
+    if not question_ir or not base:
+        return None
+    ids = []
+    for clause in question_ir.get("clauses", []) or []:
+        for m in clause.get("entities", []) or []:
+            mid = int(m.get("id") or 0)
+            if mid and mid not in ids:
+                ids.append(mid)
+    if len(ids) < 2:
+        return None
+    a, b = ids[0], ids[1]
+    pair = {a, b}
+    hits = []
+    for s in base.get("synapses", []) or []:
+        src = int(s.get("source") or 0)
+        tgt = int(s.get("target") or 0)
+        if src == tgt:
+            continue
+        if src in pair and tgt in pair:
+            hits.append(s)
+    if not hits:
+        return None
+    quotes = []
+    for s in hits:
+        q = (s.get("quote") or "").strip()
+        if q and q not in quotes:
+            quotes.append(q)
+    la = ctx.label(a) or ""
+    lb = ctx.label(b) or ""
+    quote_text = " ".join(quotes[:2])
+    text = (f"{la} и {lb} связаны: {quote_text}"
+            if quote_text else f"{la} и {lb} связаны.")
+    return {"type": "why", "text": text,
+            "chain": [{"source": a, "target": b,
+                       "rel": s.get("rel", "")} for s in hits],
+            "quotes": quotes}
+
+
 def _honest_answer(qtext: str, events: list, ctx: BaseContext,
                    thought: dict, graph: Graph,
                    question_ir: Optional[dict] = None,
@@ -1014,6 +1087,19 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
     # Этап 4: определение / способность — раньше сюжетного пути, но только
     # если вопрос НЕ про историю (не было прочитано событий-действий).
     if not events:
+        from lang.ru.question_forms import classify_question
+        qkind = classify_question(qtext)
+        if qkind == "cause":
+            why = _think_why_answer(qtext, base)
+            if why:
+                return "explained", why
+            # причина не найдена по графу — честный отказ, не проваливаемся
+            return "no_event", {"reason": "no_relation"}
+        if qkind == "find_relation":
+            rel = _find_relation_answer(qtext, question_ir, ctx, graph, base)
+            if rel:
+                return "explained", rel
+            return "no_event", {"reason": "no_relation"}
         etapa = _definition_or_capability_answer(qtext, question_ir, ctx, graph)
         if not etapa:
             # Этап 5: энциклопедический (справочный) режим без сюжета:
