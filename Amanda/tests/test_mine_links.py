@@ -143,21 +143,41 @@ def test_incident_list_lives_in_data_not_code():
 # ── полисемия: у многозначного слова соседи — сборная солянка ────────────
 
 def test_polysemous_word_gives_no_related():
-    """«станция» (30 синсетов: вокзал, космическая, электрическая, биологическая)
-    -> соседи из РАЗНЫХ значений (бензин, биология, животное). Не пишем:
+    """«сторона» (5 СВОИХ значений: мнение, ориентирование, направление…)
+    -> связи из РАЗНЫХ значений (ориентирование, мнение). Не пишем:
     такую связь не отличить от верной.
+
+    Считаются СВОИ синсеты (см. _own_synset_ids): чужие значения
+    («остановка» — кровотечения) уже отсечены, поэтому «остановка»
+    (2 своих) связи пишет.
     """
     from tools import mine_links as ml
 
-    assert ml._too_polysemous("станция") is True
+    assert ml._too_polysemous("сторона") is True
     assert ml._too_polysemous("светофор") is False
+    # после отбора «своих» синсетов «остановка» уже не полисемна
+    assert ml._too_polysemous("остановка") is False
+
+
+def test_own_synsets_cut_foreign_senses():
+    """Чужие значения отсекаются ДО связей: у «остановки» нет ни
+    «кровотечения», ни «массажа сердца» (это другие значения)."""
+    from tools import mine_links as ml
+
+    f = ml.rwn_facts("остановка")
+    related = " ".join(f["related"]).lower()
+    assert "кровотечение" not in related
+    assert "сердце" not in related
+    assert "массаж" not in related
+    assert f["own_synsets"], "свои синсеты должны быть отмечены"
 
 
 def test_polysemous_mining_is_dry_run_clean():
-    """Прогон добычи вхолостую: у полисемного слова нет ни related, ни domain."""
+    """Прогон добычи вхолостую: у слишком полисемного слова нет ни
+    related, ни domain."""
     from tools import mine_links as ml
 
-    res = ml.mine(["станция"], writer=None, dry=True, depth=1)
+    res = ml.mine(["сторона"], writer=None, dry=True, depth=1)
     st = res["stats"]
     assert st.get("related_skipped", 0) >= 1
     assert st.get("domains_skipped", 0) >= 1

@@ -51,6 +51,27 @@ from tools import link_table as lt  # noqa: E402  (он же кэширует _I
 
 # ── что говорит RWN про ОДНО понятие ───────────────────────────────────
 
+def _own_synset_ids(concept: str) -> Optional[set]:
+    """id «своих» синсетов понятия (тех, что про это слово).
+
+    У полисемного слова часть синсетов — чужие значения (у «остановки»
+    это «ОСТАНОВКА СЕРДЦА», «ОСТАНОВКА КРОВОТЕЧЕНИЯ»). Связи и домены
+    берём ТОЛЬКО из своих синсетов (§5: карточка на каждое значение).
+    Нет автоборщика/словаря — возвращает None (не мешаем старому пути).
+    """
+    try:
+        from tools import cards_autobuild as ca
+    except Exception:  # noqa: BLE001
+        return None
+    try:
+        syns = ca._rwn_synsets(concept)
+        if not syns:
+            return None
+        return {s["id"] for s in ca._synset_group(concept, syns)}
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def rwn_facts(concept: str, limit_related: int = 25) -> Dict:
     """Всё, что RuWordNet прямо говорит о понятии (все синсеты слова).
 
@@ -65,16 +86,24 @@ def rwn_facts(concept: str, limit_related: int = 25) -> Dict:
     syns = lt.synsets_of(concept)
     out: Dict = {"concept": concept, "synsets": [], "hypernyms": [],
                  "related": [], "domains": [], "definition": "",
-                 "synonyms": []}
+                 "synonyms": [], "own_synsets": []}
+    own = _own_synset_ids(concept)
+    out["own_synsets"] = sorted(own) if own else []
     seen_h, seen_r, seen_d = set(), set(), set()
     for sid, (how, syn) in syns.items():
-        out["synsets"].append({"id": sid, "title": syn.title, "how": how})
+        # связи и домены — только из СВОИХ синсетов (чужие значения
+        # полисемного слова дают «остановка → кровотечение»)
+        is_own = (own is None) or (sid in own)
+        out["synsets"].append({"id": sid, "title": syn.title, "how": how,
+                               "own": bool(is_own)})
         if not out["definition"] and (syn.definition or "").strip():
             out["definition"] = syn.definition.strip()
         for h in syn.hypernyms or []:
             if h.title not in seen_h:
                 seen_h.add(h.title)
                 out["hypernyms"].append(h.title)
+        if not is_own:
+            continue
         for r in list(syn.related or []) + list(syn.related_reverse or []):
             if r.title not in seen_r and len(out["related"]) < limit_related:
                 seen_r.add(r.title)
@@ -126,11 +155,25 @@ def _single_word(term: str) -> bool:
 # Сваливать 15 доменов в одну карточку — значит портить базу.
 # Ложная связь хуже отсутствующей.
 MAX_SYNSETS_FOR_DOMAINS = 8
+# Сколько СВОИХ значений терпит слово, чтобы его связи ещё что-то значили.
+# Проверено на данных: «сторона» (5 своих: мнение, ориентирование,
+# направление…) — солянка; «станция» (3 своих) и «остановка» (2) — связи
+# осмысленные и пишутся.
+MAX_OWN_SYNSETS = 4
 
 
 def _too_polysemous(concept: str) -> bool:
-    """У слова столько значений, что его домены ничего не говорят о нём."""
+    """Слишком много СВОИХ значений у слова — связи ничего не говорят.
+
+    Счём только «свои» синсеты (см. _own_synset_ids): у полисемного слова
+    чужие значения («остановка» — кровотечения) уже отсечены. Но если
+    своих значений всё равно много (больше MAX_OWN_SYNSETS) — связи и
+    домены — сборная солянка, не пишем.
+    """
     try:
+        own = _own_synset_ids(concept)
+        if own is not None:
+            return len(own) > MAX_OWN_SYNSETS
         return len(lt.synsets_of(concept)) > MAX_SYNSETS_FOR_DOMAINS
     except Exception:  # noqa: BLE001 - нет словаря — не мешаем
         return False
