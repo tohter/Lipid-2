@@ -45,6 +45,8 @@ def _empty_base() -> Dict:
 
 
 _LAST_QUOTES: List[str] = []
+# Спорные карточки текущей сборки (из mine_links) — уходят в карантин (§10)
+_SPORNYE_CARDS: List[Dict] = []
 
 
 def _article_is_incident(title: str) -> bool:
@@ -382,6 +384,7 @@ def build(text: str, out_path: str, depth: int = 1,
         from tools import mine_links as ml
         res = ml.mine(concepts, writer=writer, depth=depth)
         log("2. RuWordNet: %s" % json.dumps(res["stats"], ensure_ascii=False))
+        _SPORNYE_CARDS[:] = res.get("spornye") or []
     # понятия ПОСЛЕ RWN: текст + найденные соседи («светофор» и т.п.)
     rwn_concepts = [c for c in writer.draft.get("entities", {})
                     if writer.draft["entities"][c].get("kind") != "class"]
@@ -479,6 +482,15 @@ def build(text: str, out_path: str, depth: int = 1,
     from teachers.amanda_writer import merge_learned
     merge_learned(base_path=base_path, draft_path=draft_path, store=store)
     data = store.export_to_json()
+    # СПОРНЫЕ КАРТОЧКИ — в карантин базы (§10), человек разбирает их
+    # через tools/sleep_questions.py --pick/--text
+    if _SPORNYE_CARDS:
+        try:
+            from tools import cards_quarantine as cq
+            added = cq.add_questions(data, list(_SPORNYE_CARDS))
+            log("карантин карточек: %d" % added)
+        except Exception as exc:
+            log("карантин карточек не записался: %s" % exc)
     with open(base_path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
     log("итог: сущностей %d, синапсов %d" %

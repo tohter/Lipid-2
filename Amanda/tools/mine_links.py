@@ -194,11 +194,68 @@ def _relate(writer, a: str, b: str, weight: int, quote: str = "",
 
 
 def mine(concepts: List[str], writer=None, depth: int = 2,
-         dry: bool = False, max_related: int = 12) -> Dict:
-    """Добыть связи для concepts и записать их в writer (если он дан)."""
+         dry: bool = False, max_related: int = 12,
+         use_autobuild: bool = True) -> Dict:
+    """Добыть связи для concepts и записать их в writer (если он дан).
+
+    Карточки понятий собирает ОДИН сборщик — tools/cards_autobuild
+    (единый путь для учителя и для Task3): описание из RuWordNet →
+    Викисловаря → Википедии, канон-синонимы, теги стиля, полисемия
+    (по карточке на значение). Спорные карточки возвращаются в
+    результате 'spornye' — их кладут в карантин (tools/cards_quarantine).
+    """
     stats = {"concepts": len(concepts), "parents": 0, "related": 0,
-             "domains": 0, "paths": 0, "synonyms": 0, "shared_domain": 0}
+             "domains": 0, "paths": 0, "synonyms": 0, "shared_domain": 0,
+             "cards": 0, "aliases": 0, "spornye": 0}
     facts = {c: rwn_facts(c) for c in concepts}
+    spornye: List[Dict] = []
+
+    # 0. КАРТОЧКИ — через общий автосборщик (если он доступен)
+    if use_autobuild:
+        try:
+            from tools import cards_autobuild as ca
+        except Exception:
+            ca = None
+        if ca is not None:
+            for c in concepts:
+                try:
+                    cards, aliases, sp = ca.build_cards(c)
+                except Exception:
+                    continue
+                spornye.extend(sp)
+                stats["spornye"] += len(sp)
+                for a in aliases:
+                    stats["aliases"] += 1
+                    if a.get("action") == "синоним" and writer is not None \
+                            and not dry:
+                        # слово — форма существующего (канон): оно уже
+                        # в синонимах карточки канона (cards_autobuild
+                        # их прописал), в writer достаточно пометить
+                        pass
+                for card in cards:
+                    fields = {"kind": "entity"}
+                    if card.get("description"):
+                        fields["description"] = card["description"]
+                    if card.get("synonyms"):
+                        fields["synonyms"] = card["synonyms"]
+                    if card.get("relate"):
+                        fields["relate"] = card["relate"]
+                    par = card.get("parent")
+                    if par:
+                        fields["parent_source"] = "autobuild"
+                        fields["parent_quote"] = "autobuild: %s -> %s" % \
+                            (card.get("lemma"), par)
+                    if not dry and writer is not None:
+                        writer.add_entity(card.get("lemma"), fields,
+                                          parent=par)
+                        stats["cards"] += 1
+                        if par:
+                            if not ca._base_lookup(par):
+                                writer.add_entity(par, {"kind": "class"})
+                            if _syn(writer, card.get("lemma"), par, "IS_A", 255,
+                                    quote="autobuild: %s -> %s"
+                                    % (card.get("lemma"), par)):
+                                stats["parents"] += 1
 
     def _add(lemma, fields, parent=None):
         if dry or writer is None:
@@ -207,6 +264,10 @@ def mine(concepts: List[str], writer=None, depth: int = 2,
 
     # 1. Карточки: description / synonyms / гипероним-родитель
     for c, f in facts.items():
+        if use_autobuild:
+            # карточка уже сделана автосборщиком выше — второй раз
+            # не пишем (иначе пустые описания и лишние родители)
+            continue
         fields = {"kind": "entity"}
         if f["definition"]:
             fields["description"] = f["definition"][:220]
@@ -289,7 +350,7 @@ def mine(concepts: List[str], writer=None, depth: int = 2,
                            quote="общий домен: %s" % dom, source="rwn_domain",
                            condition="shared_domain"):
                     stats["relate"] = stats.get("relate", 0) + 1
-    return {"stats": stats, "facts": facts}
+    return {"stats": stats, "facts": facts, "spornye": spornye}
 
 
 def main(argv: Optional[List[str]] = None) -> int:

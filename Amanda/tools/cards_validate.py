@@ -8,7 +8,8 @@
  2. Поля на месте, типы верны (parent — строка или null).
  3. parent != lemma; нет латиницы (кроме тегов); нет само-ссылок и дублей.
  4. parent не из «слишком общих» (TOO_GENERIC_PARENTS) и не «место».
- 5. Теги только [slang]/[childish]/[ant], слитно; [ant] только в relate.
+ 5. Теги только [slang]/[coll]/[vulgar]/[childish]/[ant], слитно;
+    [ant] только в relate.
  6. Уменьшительно-ласкательные формы от леммы запрещены.
  7. parent подтверждён: гипероним RuWordNet ИЛИ есть в lead Викисловаря/
     Википедии. Поблажки «родитель сам статья в вики» НЕТ.
@@ -38,7 +39,7 @@ WIKT = os.path.join(AMANDA, "data", "wiktionary_index.sqlite")
 WIKI = os.path.join(AMANDA, "data", "wiki_index.sqlite")
 RS_DIR = os.path.join(AMANDA, "data", "rusynonyms", "ru_synonyms", "_data")
 
-ALLOWED_TAGS = ("slang", "childish", "ant")
+ALLOWED_TAGS = ("slang", "coll", "vulgar", "childish", "ant")
 TAG_RE = re.compile(r"^\[([a-z]+)\]")
 LATIN_RE = re.compile(r"[A-Za-z]")
 DIM_SUFFIX = ("ик", "чик", "ок", "очк", "ечк", "ишк", "ушк", "юшк")
@@ -213,12 +214,18 @@ def validate_card(card):
             errs.append("parent не подтверждён источником: %s" % parent)
 
     # 6. уменьшительные формы
+    # Исключение (§4): форма слова МОЖЕТ быть синонимом канона, если
+    # она есть в senses синсета канона («бант»: БАНТ, БАНТИК → бантик) —
+    # тогда она пришла не с улицы, а из словаря.
+    rwn_syn, _ = rwn_synset(lemma) if card.get("synonyms") else (set(), set())
     for f in ("synonyms", "relate"):
         for w in card.get(f) or []:
             if not isinstance(w, str):
                 continue
             _, bare = split_tag(w)
             if is_diminutive(lemma, bare):
+                if f == "synonyms" and norm(bare) in rwn_syn:
+                    continue
                 errs.append("уменьшительная форма от леммы в %s: %s" % (f, w))
 
     # 8. подтверждение хотя бы одного синонима
