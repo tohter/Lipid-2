@@ -466,13 +466,23 @@ class Store:
         return rel_id
 
     def link(self, src: int, rel: str, dst: int, weight: int = 100,
-             layer: str = "KINETIC", modality: Optional[str] = None):
-        """Добавить синапс (связь) между сущностями."""
+             layer: str = "KINETIC", modality: Optional[str] = None,
+             extra: Optional[Dict[str, Any]] = None):
+        """Добавить синапс (связь) между сущностями.
+
+        extra — провенанс ребра (quote/source_type/condition/origin/…).
+        Железное правило Amanda: каждое ребро должно быть проверяемо
+        фактом, поэтому провенанс едет в том же JSON, что и ребро.
+        """
         rel_id = self._rel_id(rel)
         data = {"source": src, "target": dst, "rel": rel,
                 "weight": weight, "layer": layer}
         if modality and modality != "must":
             data["modality"] = modality
+        if extra:
+            for k, v in dict(extra).items():
+                if v is not None and v != "":
+                    data[k] = v
         conn = self._connect()
         conn.execute(
             """INSERT OR REPLACE INTO synapse

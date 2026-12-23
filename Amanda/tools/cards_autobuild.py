@@ -275,20 +275,35 @@ def _base_lookup(word):
     """Найти слово в SQLite-базе: лемма или синоним.
 
     Возвращает {'status': 'уже в базе'|'синоним существующего',
-                'canon': каноническая лемма, 'entity_id': int} или None.
+                'canon': каноническая лемма, 'entity_id': int,
+                'empty': bool} или None.
     Поиск по индексам idx_entity_word_norm / idx_synonym_form (~10 мкс).
+    ВАЖНО: store пишет word_norm как word.lower(), т.е. С «ё» («жёлтый»),
+    а norm() делает ё→е. Поэтому ищем по ОБОИМ написаниям, иначе все
+    ё-слова (жёлтый, чёрный, зелёный) в базе «не находились».
     """
     if not os.path.exists(BASE_DB):
         return None
-    w = norm(word.strip())
+    raw = word.strip().lower()
+    variants = {norm(raw), raw}
     try:
         if "con" not in _BASE_CACHE:
             _BASE_CACHE["con"] = sqlite3.connect(
                 "file:%s?mode=ro" % BASE_DB, uri=True)
         con = _BASE_CACHE["con"]
-        row = con.execute(
-            "select id, word from entity where word_norm=? limit 1",
-            (w,)).fetchone()
+        row = None
+        for w in variants:
+            row = con.execute(
+                "select id, word from entity where word_norm=? limit 1",
+                (w,)).fetchone()
+            if row:
+                break
+        if not row:
+            # ё-независимый запасной путь («желтый» ↔ «жёлтый»)
+            row = con.execute(
+                "select id, word from entity where"
+                " lower(replace(word_norm,'ё','е'))=? limit 1",
+                (norm(raw),)).fetchone()
         if row:
             # Сущность в базе есть — но ПУСТАЯ (без описания)? Тогда не
             # «уже в базе», а дыра, которую надо заполнить: иначе «красный»
@@ -299,9 +314,18 @@ def _base_lookup(word):
             empty = not (desc and (desc[0] or "").strip())
             return {"status": "уже в базе", "canon": row[1],
                     "entity_id": int(row[0]), "empty": bool(empty)}
-        row = con.execute(
-            "select entity_id from synonym where form=? limit 1",
-            (w,)).fetchone()
+        row = None
+        for w in variants:
+            row = con.execute(
+                "select entity_id from synonym where form=? limit 1",
+                (w,)).fetchone()
+            if row:
+                break
+        if not row:
+            row = con.execute(
+                "select entity_id from synonym where"
+                " lower(replace(form,'ё','е'))=? limit 1",
+                (norm(raw),)).fetchone()
         if row:
             e = con.execute("select word from entity where id=? limit 1",
                             (row[0],)).fetchone()

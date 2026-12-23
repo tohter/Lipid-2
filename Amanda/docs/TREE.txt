@@ -1,4 +1,4 @@
-ДЕРЕВО AMANDA (на момент ночной смены, 310 passed / 1 skipped)
+ДЕРЕВО AMANDA (на момент ночной смены, 312 passed / 1 skipped)
 
 Amanda/
 ├── MEMORY.md                 память проекта (главное — здесь)
@@ -7,7 +7,7 @@ Amanda/
 ├── data/                     ДАННЫЕ И БАЗЫ
 │   ├── lipid_base.db         SQLite — ИСТОЧНИК ИСТИНЫ (entity/synonym/
 │   │                         synapse/box/questions/quarantine/draft_entity)
-│   ├── lipid_base.json       снимок (19 сущностей, 8 синапсов)
+│   ├── lipid_base.json       снимок (36 сущностей, 25 синапсов; +17 цветов)
 │   ├── pdd_2026_base.db/json ПДД-база (доп. источник для «остановки»)
 │   ├── wiki_index.sqlite     9.1 ГБ — lead+categories Википедии
 │   ├── wiktionary_index.sqlite 444 МБ — article/lemma/category

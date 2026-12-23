@@ -159,28 +159,91 @@ def test_adverb_without_definition_is_quarantined():
 
 
 # --- цвета (решение Виктора: класс «цвет», описания можно вручную) -------
-def test_colors_parent_is_class():
-    for w in ("красный", "жёлтый", "белый", "зелёный", "синий"):
-        cards, _, _ = ca.build_cards(w)
-        assert cards, w
-        assert cards[0]["parent"] == "цвет", (w, cards[0]["parent"])
+def _base_color(word):
+    """Карточка цвета в базе (внесены вручную по списку Виктора)."""
+    hit = ca._base_lookup(word)
+    assert hit is not None, word
+    return hit
+
+
+def test_colors_in_base_with_class_parent():
+    """Цвета внесены в базу и все — потомки класса «цвет»."""
+    import sqlite3
+    con = sqlite3.connect("file:%s?mode=ro" % ca.BASE_DB, uri=True)
+    for w in ("красный", "жёлтый", "белый", "зелёный", "синий",
+              "бирюзовый", "бордовый", "бежевый", "золотой",
+              "серебряный"):
+        row = con.execute(
+            "select parent, description from entity where"
+            " lower(replace(word_norm,'ё','е'))=?",
+            (ca.norm(w),)).fetchone()
+        assert row, w
+        assert row[0] == "цвет", (w, row[0])
+        assert row[1], w
+    con.close()
 
 
 def test_color_description_manual_image():
     """Описание цвета — через образ (цвет крови, снега, подсолнуха)."""
+    import sqlite3
+    con = sqlite3.connect("file:%s?mode=ro" % ca.BASE_DB, uri=True)
     for w, part in (("красный", "кров"), ("белый", "снег"),
-                    ("жёлтый", "подсолнух")):
-        cards, _, _ = ca.build_cards(w)
-        assert part in cards[0]["description"].lower(), (w, cards[0])
+                    ("жёлтый", "подсолнух"), ("синий", "васильк"),
+                    ("золотой", "пшениц")):
+        desc = con.execute(
+            "select description from entity where"
+            " lower(replace(word_norm,'ё','е'))=?",
+            (ca.norm(w),)).fetchone()
+        assert desc and part in desc[0].lower(), (w, desc)
+    con.close()
 
 
-def test_empty_base_entity_is_filled_not_skipped():
-    """Пустая сущность в базе («красный», id 6122) — дыра, а не «готово»."""
-    hit = ca._base_lookup("красный")
-    if hit is not None:
-        assert hit.get("empty") is True
-    cards, _, _ = ca.build_cards("красный")
-    assert cards, "пустая карточка в базе не должна глушить сборку"
+def test_color_variants_are_synonyms():
+    """«золотистый»/«серебристый» — синонимы, не отдельные сущности."""
+    for var, canon in (("золотистый", "золотой"),
+                       ("серебристый", "серебряный")):
+        hit = ca._base_lookup(var)
+        assert hit and hit["canon"] == canon, (var, hit)
+
+
+def test_color_synset_still_maps_to_class():
+    """Синсет «X ЦВЕТ» → класс «цвет» (правило сборщика)."""
+    syn = {"title": "КРАСНЫЙ ЦВЕТ", "hypernyms": ["ЦВЕТ, ОКРАСКА"]}
+    assert ca._is_color_synset(syn)
+    assert not ca._is_color_synset({"title": "АВТОМОБИЛЬ",
+                                    "hypernyms": ["ТРАНСПОРТ"]})
+
+
+def test_empty_base_entity_is_a_hole(tmp_path):
+    """Сущность без описания — дыра: сборщик не считает её готовой.
+
+    Правка на живой базе невозможна (цвета уже заполнены), поэтому
+    проверяем на временной базе-копии с пустой записью.
+    """
+    import sqlite3
+    db = tmp_path / "base.db"
+    con = sqlite3.connect(db)
+    con.execute("create table entity (id integer primary key, word text,"
+                " word_norm text, kind text, description text)")
+    con.execute("create table synonym (entity_id integer, form text)")
+    con.execute("insert into entity values (1, 'пустышка', 'пустышка',"
+                " 'entity', '')")
+    con.execute("insert into entity values (2, 'полная', 'полная',"
+                " 'entity', 'есть описание')")
+    con.commit()
+    con.close()
+    old_db, old_cache = ca.BASE_DB, dict(ca._BASE_CACHE)
+    try:
+        ca.BASE_DB = str(db)
+        ca._BASE_CACHE.clear()
+        hole = ca._base_lookup("пустышка")
+        assert hole and hole.get("empty") is True
+        full = ca._base_lookup("полная")
+        assert full and full.get("empty") is False
+    finally:
+        ca.BASE_DB = old_db
+        ca._BASE_CACHE.clear()
+        ca._BASE_CACHE.update(old_cache)
 
 
 # --- полисемия по умолчанию (решение Виктора) ---------------------------

@@ -110,7 +110,11 @@
    "id": 6122,
    "synonyms": [
     "красноватый"
-   ]
+   ],
+   "description": "цвет крови, мака, спелого помидора, рубина",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual"
   },
   "правила дорожного движения российской федерации": {
    "kind": "entity",
@@ -251,6 +255,144 @@
     "подробно остановиться"
    ],
    "id": 6128
+  },
+  "цвет": {
+   "kind": "class",
+   "id": 6129
+  },
+  "оранжевый": {
+   "kind": "entity",
+   "description": "цвет апельсина, моркови, тыквы, пламени костра",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6130
+  },
+  "жёлтый": {
+   "kind": "entity",
+   "description": "цвет лепестков подсолнуха, лимона, яичного желтка, одуванчика",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6131
+  },
+  "зелёный": {
+   "kind": "entity",
+   "description": "цвет травы, листвы, изумруда, хвои",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6132
+  },
+  "голубой": {
+   "kind": "entity",
+   "description": "цвет ясного дневного неба, незабудки, чистого льда (в толще)",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6133
+  },
+  "синий": {
+   "kind": "entity",
+   "description": "цвет василька, сапфира, глубокого моря, ночного неба перед закатом",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6134
+  },
+  "фиолетовый": {
+   "kind": "entity",
+   "description": "цвет фиалки, сирени, баклажана, аметиста",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6135
+  },
+  "белый": {
+   "kind": "entity",
+   "description": "цвет снега, мела, молока, облаков в солнечный день",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6136
+  },
+  "чёрный": {
+   "kind": "entity",
+   "description": "цвет угля, сажи, ночи без луны, вороньего крыла",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6137
+  },
+  "серый": {
+   "kind": "entity",
+   "description": "цвет пепла, свинца, пасмурного неба, бетона",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6138
+  },
+  "коричневый": {
+   "kind": "entity",
+   "description": "цвет древесной коры, земли, шоколада, каштана",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6139
+  },
+  "розовый": {
+   "kind": "entity",
+   "description": "цвет фламинго, бутона розы, цветущей сакуры",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6140
+  },
+  "бирюзовый": {
+   "kind": "entity",
+   "description": "цвет камня бирюзы, мелководья в тропическом море",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6141
+  },
+  "бордовый": {
+   "kind": "entity",
+   "description": "цвет красного вина, спелой вишни, свёклы",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6142
+  },
+  "бежевый": {
+   "kind": "entity",
+   "description": "цвет сухого песка, неотбелённого льна, кофе с молоком",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "id": 6143
+  },
+  "золотой": {
+   "kind": "entity",
+   "description": "цвет золота, спелой пшеницы, мёда",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "synonyms": [
+    "золотистый"
+   ],
+   "id": 6144
+  },
+  "серебряный": {
+   "kind": "entity",
+   "description": "цвет серебра, ртути, отполированной стали",
+   "parent": "цвет",
+   "parent_confidence": 1.0,
+   "parent_source": "manual",
+   "synonyms": [
+    "серебристый"
+   ],
+   "id": 6145
   }
  },
  "synapses": [
@@ -353,6 +495,210 @@
    "confidence": 0.95,
    "origin": "textbook",
    "document": "pdd_2026"
+  },
+  {
+   "source": 6122,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет крови, мака, спелого помидора, рубина",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6130,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет апельсина, моркови, тыквы, пламени костра",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6131,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет лепестков подсолнуха, лимона, яичного желтка, одуванчика",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6132,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет травы, листвы, изумруда, хвои",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6133,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет ясного дневного неба, незабудки, чистого льда (в толще)",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6134,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет василька, сапфира, глубокого моря, ночного неба перед закатом",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6135,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет фиалки, сирени, баклажана, аметиста",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6136,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет снега, мела, молока, облаков в солнечный день",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6137,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет угля, сажи, ночи без луны, вороньего крыла",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6138,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет пепла, свинца, пасмурного неба, бетона",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6139,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет древесной коры, земли, шоколада, каштана",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6140,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет фламинго, бутона розы, цветущей сакуры",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6141,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет камня бирюзы, мелководья в тропическом море",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6142,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет красного вина, спелой вишни, свёклы",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6143,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет сухого песка, неотбелённого льна, кофе с молоком",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6144,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет золота, спелой пшеницы, мёда",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
+  },
+  {
+   "source": 6145,
+   "target": 6129,
+   "rel": "IS_A",
+   "weight": 255,
+   "layer": "KINETIC",
+   "quote": "цвет серебра, ртути, отполированной стали",
+   "source_type": "manual",
+   "condition": "список цветов (задание Виктора)",
+   "origin": "manual",
+   "confidence": 1.0
   }
  ],
  "boxes": {},
