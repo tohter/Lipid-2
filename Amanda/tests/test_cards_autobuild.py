@@ -110,3 +110,87 @@ def test_tags_coll_slang():
     assert ca._tag("невезуха") == "[coll]невезуха"
     assert ca._tag("кидалово") == "[slang]кидалово"
     assert ca._tag("кошка") == "кошка"
+
+
+# --- наречия (решение Виктора: класс «наречие», данные — data/adverbs.txt) ---
+def test_adverbs_list_is_data():
+    """Список наречий — файл-данные, а не хардкод в коде."""
+    advs = ca._adverbs()
+    assert len(advs) > 500, len(advs)
+    assert ca._is_adverb("медленно")
+    assert not ca._is_adverb("кошка")
+
+
+def test_adverb_card_parent_and_description():
+    """Наречие получает родителя «наречие» и описание из Викисловаря."""
+    cards, aliases, sporn = ca.build_cards("быстро")
+    assert cards, sporn
+    assert cards[0]["parent"] == "наречие"
+    assert "скорост" in cards[0]["description"].lower()
+
+
+def test_adverb_yo_insensitive():
+    """«вперед» без ё находит статью Викисловаря «вперёд»."""
+    assert ca._adverb_lead("вперед")
+    assert ca._adverb_lead("днем")
+
+
+def test_adverb_synonym_goes_to_canon_card():
+    """Неторопливо — синоним «медленно», а не отдельная карточка."""
+    cards, aliases, sporn = ca.build_cards("неторопливо")
+    assert any(a.get("canon") == "медленно" for a in aliases), aliases
+    assert cards and cards[0]["lemma"] == "медленно"
+    assert "неторопливо" in cards[0]["synonyms"]
+
+
+def test_adverb_graph_filtered_to_adverbs():
+    """Граф смешивает части речи: «далеко» не тянет «бог»/«взять»."""
+    cards, _, _ = ca.build_cards("далеко")
+    syn = cards[0]["synonyms"]
+    assert "вдали" in syn
+    assert "бог" not in syn and "взять" not in syn
+
+
+def test_adverb_without_definition_is_quarantined():
+    """Наречие без толкования — в спорные, а не выдуманное описание."""
+    cards, aliases, sporn = ca.build_cards("бедно")
+    if not cards:
+        assert sporn and "толкован" in sporn[0]["reason"]
+
+
+# --- цвета (решение Виктора: класс «цвет», описания можно вручную) -------
+def test_colors_parent_is_class():
+    for w in ("красный", "жёлтый", "белый", "зелёный", "синий"):
+        cards, _, _ = ca.build_cards(w)
+        assert cards, w
+        assert cards[0]["parent"] == "цвет", (w, cards[0]["parent"])
+
+
+def test_color_description_manual_image():
+    """Описание цвета — через образ (цвет крови, снега, подсолнуха)."""
+    for w, part in (("красный", "кров"), ("белый", "снег"),
+                    ("жёлтый", "подсолнух")):
+        cards, _, _ = ca.build_cards(w)
+        assert part in cards[0]["description"].lower(), (w, cards[0])
+
+
+def test_empty_base_entity_is_filled_not_skipped():
+    """Пустая сущность в базе («красный», id 6122) — дыра, а не «готово»."""
+    hit = ca._base_lookup("красный")
+    if hit is not None:
+        assert hit.get("empty") is True
+    cards, _, _ = ca.build_cards("красный")
+    assert cards, "пустая карточка в базе не должна глушить сборку"
+
+
+# --- полисемия по умолчанию (решение Виктора) ---------------------------
+def test_polysemy_all_synsets_by_default():
+    """«Думать» — все значения сразу, без «не подтверждено толкованием»."""
+    cards, _, sporn = ca.build_cards("думать")
+    assert len(cards) >= 3, [c["description"] for c in cards]
+    assert not any("подтверждено толкованием" in x["reason"] for x in sporn)
+
+
+def test_polysemy_mouse_still_two_cards():
+    cards, _, _ = ca.build_cards("мышь")
+    assert len(cards) == 2

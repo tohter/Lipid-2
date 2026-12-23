@@ -1,4 +1,4 @@
-ДЕРЕВО AMANDA (на момент ночной смены, 298 passed / 1 skipped)
+ДЕРЕВО AMANDA (на момент ночной смены, 310 passed / 1 skipped)
 
 Amanda/
 ├── MEMORY.md                 память проекта (главное — здесь)
@@ -12,7 +12,10 @@ Amanda/
 │   ├── wiki_index.sqlite     9.1 ГБ — lead+categories Википедии
 │   ├── wiktionary_index.sqlite 444 МБ — article/lemma/category
 │   ├── rusynonyms/ru_synonyms/_data/{synonyms,antonyms}.adjlist
-│   ├── classes.json, knowledge_template.json, ontology_seed.txt,
+│   ├── adverbs.txt           1000 наречий (список Виктора, данные)
+│   ├── colors_manual.json    ручные описания цветов (цвет крови…)
+│   ├── classes.json (14 классов: + «наречие», + «цвет»)
+│   ├── knowledge_template.json, ontology_seed.txt,
 │   │   manual_notes.json, sleep_config.json, paths.json, corpus/
 ├── engine/                   ЯДРО (без языка)
 │   ├── store.py              хранилище, export_to_json
@@ -47,14 +50,18 @@ Amanda/
 │   ├── link_table.py, mine_wiki.py, wiki_*.py, build_*_index.py
 │   ├── check_imports.py, audit_hardcode.py, audit_structure.py
 │   └── rwn_check.py, source_probe.py, train_probe.py, ...
-├── lang/ru/ + tests/         33 файла тестов
+├── lang/ru/ + tests/         33 файла тестов (test_cards_autobuild.py — 23)
 └── New Task/Task3/
     └── INSTRUKCIYA_KARTOCHKI.md  инструкция (§1–§11, включая §4.6 канон
                                     и §10 карантин карточек)
 
 ПОТОК ДАННЫХ (карточки понятий):
   слово → cards_autobuild.build_cards
-        → RuWordNet senses (канон? полисемия? потомок?)
+        → пусто в базе? («красный» в базе без описания = ДЫРА)
+        → наречие (data/adverbs.txt)? → parent «наречие» + Викисловарь
+        → цвет (синсет «X ЦВЕТ» или гипероним «ЦВЕТ, ОКРАСКА»)?
+              → parent «цвет» + data/colors_manual.json
+        → RuWordNet senses (канон? полисемия по умолчанию? потомок?)
         → Викисловарь/Википедия (описание, родитель, канон)
         → rusynonyms (синонимы, с тегами [slang]/[coll]/[childish])
         → готово: карточка(и) | алиас | спорное → questions (карантин)

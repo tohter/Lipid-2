@@ -79,6 +79,31 @@ def _sqlite_lead(path, title):
     return str(row[0])[:MAX_TEXT]
 
 
+def sqlite_lead_yo(path, title):
+    """То же, что _sqlite_lead, но НЕЗАВИСИМО от «ё».
+
+    Викисловарь различает «вперёд»/«вперед»: точный запрос молча
+    промахивался. Сначала точный, потом поиск по lower(replace('ё','е')).
+    """
+    lead = _sqlite_lead(path, title)
+    if lead:
+        return lead
+    if not os.path.exists(path):
+        return None
+    try:
+        conn = sqlite3.connect("file:%s?mode=ro" % path, uri=True)
+        key = title.lower().replace("ё", "е")
+        row = conn.execute(
+            "select lead from article where lower(replace(title,'ё','е'))=?"
+            " limit 1", (key,)).fetchone()
+        conn.close()
+    except Exception:
+        return None
+    if not row or not row[0]:
+        return None
+    return str(row[0])[:MAX_TEXT]
+
+
 def facts(word):
     """Собрать все доступные факты об одном слове."""
     out = {"lemma": word}

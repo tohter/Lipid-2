@@ -52,10 +52,95 @@ if ROOT not in sys.path:
 
 from teachers import lexicon as lex  # noqa: E402
 from tools.facts_probe import (  # noqa: E402
-    _SYN, _ANT, _sqlite_lead, WIKT, WIKI, _clean_graph)
+    _SYN, _ANT, _sqlite_lead, sqlite_lead_yo, WIKT, WIKI, _clean_graph)
 
 MAX_GRAPH = 25
 BASE_DB = os.path.join(AMANDA, "data", "lipid_base.db")
+
+# --- классы-родители, которых нет в RuWordNet -----------------------------
+# Наречия: RuWordNet их не знает вовсе (у синсета только N/Adj/V), поэтому
+# родитель у всех наречий — класс «наречие» (решение Виктора). Список слов —
+# данные, не код: Amanda/data/adverbs.txt (1000 наречий, по одному в строке).
+ADVERBS_FILE = os.path.join(AMANDA, "data", "adverbs.txt")
+ADVERB_PARENT = "наречие"
+_ADVERBS_CACHE = None
+
+
+def _adverbs():
+    """Множество наречий из data/adverbs.txt (читается один раз).
+
+    Список — ДАННЫЕ (решение: «создать класс наречия вручную»), а не хардкод
+    в коде. Файла нет — множество пустое (правило просто не работает).
+    """
+    global _ADVERBS_CACHE
+    if _ADVERBS_CACHE is not None:
+        return _ADVERBS_CACHE
+    out = set()
+    try:
+        with open(ADVERBS_FILE, encoding="utf-8") as f:
+            for line in f:
+                w = line.strip().lower()
+                if w:
+                    out.add(norm(w))
+    except OSError:
+        pass
+    _ADVERBS_CACHE = out
+    return out
+
+
+def _is_adverb(word):
+    """Слово — наречие из нашего списка (data/adverbs.txt)?"""
+    return norm(word) in _adverbs()
+
+# --- цвета ----------------------------------------------------------------
+# Решение Виктора: у всех цветов родитель — класс «цвет», а в описании
+# хорошо бы сказать, чей это цвет (красный — цвет крови, белый — снега).
+# Признак — по СИНСЕТУ, а не по списку слов: заголовок «X ЦВЕТ» или
+# гипероним «ЦВЕТ, ОКРАСКА». Работает и для оттенков (алый, палевый…).
+COLOR_PARENT = "цвет"
+COLOR_HYPERNYM = "цвет, окраска"
+# Ручные описания для цветов, у которых источник молчит или даёт мусор
+# ({{значение, «относящийся к дереву апельсина»). Данные, не код: файл
+# Amanda/data/colors_manual.json; правится человеком, цвета — их немного.
+COLORS_MANUAL_FILE = os.path.join(AMANDA, "data", "colors_manual.json")
+_COLORS_MANUAL_CACHE = None
+
+
+def _colors_manual():
+    global _COLORS_MANUAL_CACHE
+    if _COLORS_MANUAL_CACHE is not None:
+        return _COLORS_MANUAL_CACHE
+    try:
+        with open(COLORS_MANUAL_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        data = {}
+    _COLORS_MANUAL_CACHE = {norm(k): v for k, v in data.items()}
+    return _COLORS_MANUAL_CACHE
+
+
+def _is_color_synset(synset):
+    """Синсет — про цвет? Заголовок «X ЦВЕТ» или гипероним «ЦВЕТ, ОКРАСКА»."""
+    title = (synset.get("title") or "").upper().strip()
+    if title.endswith(" ЦВЕТ") or title.endswith(" ЦВЕТА"):
+        return True
+    for h in (synset.get("hypernyms") or []):
+        if norm(h) == norm(COLOR_HYPERNYM):
+            return True
+    return False
+
+
+def _clean_definition(text):
+    """Убрать мусор шаблонов Викисловаря из толкования."""
+    t = (text or "").strip()
+    if "{{" in t:
+        t = t.split("{{")[0].strip()
+    t = t.strip(" ;;,.")
+    # «; с малой скоростью» — ведущая точка с запятой из шаблона
+    t = t.lstrip("; ").strip()
+    if len(t) < 3 or t == "значение":
+        return ""
+    return t
 
 # --- теги -----------------------------------------------------------------
 # Сленг (жаргон): «тачка», «байк».
@@ -205,8 +290,15 @@ def _base_lookup(word):
             "select id, word from entity where word_norm=? limit 1",
             (w,)).fetchone()
         if row:
+            # Сущность в базе есть — но ПУСТАЯ (без описания)? Тогда не
+            # «уже в базе», а дыра, которую надо заполнить: иначе «красный»
+            # молча выпадает (entity 6122: только синоним «красноватый»).
+            desc = con.execute(
+                "select description from entity where id=? limit 1",
+                (row[0],)).fetchone()
+            empty = not (desc and (desc[0] or "").strip())
             return {"status": "уже в базе", "canon": row[1],
-                    "entity_id": int(row[0])}
+                    "entity_id": int(row[0]), "empty": bool(empty)}
         row = con.execute(
             "select entity_id from synonym where form=? limit 1",
             (w,)).fetchone()
@@ -285,13 +377,23 @@ def _synset_group(word, synsets):
     # («НОЖНИЦЫ» в синсете «ВИЛКА, ПРОПАСТЬ, РАЗРЫВ») заголовок НЕ из ряда,
     # а senses содержат чужие однословные леммы.
     with_def = [s for s in keep if s.get("definition")]
-    # «свой» синсет: лемма в заголовке ИЛИ senses — одиночная лемма
+    # «свой» синсет: лемма в заголовке ИЛИ заголовок — ряд синонимов из
+    # senses («СОБРАТЬСЯ, ВОЗНАМЕРИТЬСЯ») ИЛИ заголовок есть в senses
+    # («БЕСПОКОИТЬСЯ» для «думать»), и — если заголовок ни то ни другое —
+    # он всё равно свой при наличии глоссы (определения): «МЫСЛИТЕЛЬНЫЙ
+    # ПРОЦЕСС» — законное значение глагола «думать». Не своим остаётся
+    # stick-hub-мусор без глоссы («РАЗРЫВ (НЕСООТВЕТСТВИЕ)» у ножниц).
     def _own_synset(s):
         t = norm(s.get("title", ""))
         sens = {norm(x) for x in s["senses"]}
         if not t:
             return True
         if w in t or t in sens:
+            return True
+        parts = [x.strip() for x in t.split(",") if x.strip()]
+        if parts and all(p in sens for p in parts):
+            return True
+        if s.get("definition") and w in sens:
             return True
         return False
     if len(keep) > 1:
@@ -470,8 +572,16 @@ def _parent_lookup(word):
 # --- сборка ---------------------------------------------------------------
 def _fill(synset, lem, card, reasons):
     """Заполнить карточку из одного синсета."""
-    card["description"] = synset["definition"]
-    if synset["hypernyms"]:
+    card["description"] = _clean_definition(synset["definition"])
+    if _is_color_synset(synset):
+        # все цвета — потомки класса «цвет» (решение Виктора)
+        card["parent"] = COLOR_PARENT
+        # человек просил описание через образ («цвет снега, крови») —
+        # оно точнее и понятнее, чем сухая дефиниция синсета
+        man = _colors_manual().get(norm(lem))
+        if man:
+            card["description"] = man
+    elif synset["hypernyms"]:
         card["parent"] = synset["hypernyms"][0].lower()
     for s in synset["senses"]:
         cw = _clean_word(s, lem)
@@ -485,10 +595,15 @@ def _fill(synset, lem, card, reasons):
 
 
 def _fallback_description(card, lem, reasons):
-    """Описание, если синсет молчал: Викисловарь, потом Википедия."""
+    """Описание, если синсет молчал: ручное (цвета), Викисловарь, Википедия."""
     if card["description"]:
         return True
-    w = _sqlite_lead(WIKT, lem)
+    # ручное описание цвета (Виктор: цвета — вручную, их немного)
+    man = _colors_manual().get(norm(lem))
+    if man:
+        card["description"] = man
+        return True
+    w = sqlite_lead_yo(WIKT, lem)
     if not w:
         w = _sqlite_lead(WIKI, lem.capitalize()) or _sqlite_lead(WIKI, lem)
     if w:
@@ -592,6 +707,130 @@ def _make_card(lem):
             "synonyms": [], "relate": []}
 
 
+def _adverb_lead(word):
+    """Толкование наречия из Викисловаря (чистое, без мусора).
+
+    Викисловарь различает «ё» и «е» («вперёд» есть, «вперед» пусто),
+    поэтому пробуем все варианты написания, как и для существительных.
+    """
+    lead = sqlite_lead_yo(WIKT, word) or ""
+    lead = lead.strip().strip(";,.").strip()
+    # служебный хвост-шаблон Викисловаря
+    lead = lead.split("{{семантика")[0].strip()
+    return lead.strip(" ;,.")
+
+
+def _adverb_canon(word):
+    """Канон наречия — по толкованию-ПЕРЕЧИСЛЕНИЮ синонимов.
+
+    «неторопливо: медленно, не торопясь» → канон «медленно» (толкование
+    состоит из наречий-синонимов, а не описывает смысл).
+    «медленно: с малой скоростью, плавно» → НЕ перечисление (есть «с»,
+    «малой», «скоростью» — описание) → «медленно» само себе канон.
+    Защита от цикла: толкование кандидата не должно отсылать назад.
+    """
+    w = norm(word)
+    if not _is_adverb(word):
+        return None
+    lead = _adverb_lead(word).lower()
+    if not lead:
+        return None
+    # только перечисление: каждое слово толкования (после чистки скобок и
+    # пунктуации) — либо наречие, либо деепричастие («не торопясь»)
+    raw = lead.replace("(", " ").replace(")", " ").replace(";", ",")
+    parts = [x.strip() for x in raw.split(",") if x.strip()]
+    if not parts:
+        return None
+    cand_words = []
+    for p in parts:
+        toks = p.split()
+        # слово-перечисление: короткое (1–2 слова) и без служебных слов
+        if len(toks) > 2:
+            return None
+        for t in toks:
+            # «не» разрешено (деепричастие «не торопясь»)
+            if t in ("о", "в", "с", "на", "и", "по", "к", "для",
+                     "при", "без", "из", "от", "до", "за"):
+                return None
+        if len(toks) == 1 and _is_adverb(toks[0]):
+            cand_words.append(toks[0])
+    if not cand_words:
+        return None
+    for c in cand_words[:3]:
+        if norm(c) == w:
+            continue
+        cl = _adverb_lead(c)
+        if not cl:
+            continue
+        # не циклимся: толкование кандидата не отсылает обратно к слову
+        back = {norm(t) for t in re.findall(r"[\wё-]+", cl.lower())}
+        if w in back:
+            continue
+        return c
+    return None
+
+
+def _build_adverb_cards(lem):
+    """Карточка наречия: parent = «наречие», описание — Викисловарь.
+
+    Синонимы — из графа rusynonyms; форма-синоним (неторопливо → медленно)
+    карточку НЕ плодит, а становится синонимом в карточке канона (старое
+    правило §4.6).
+    """
+    cards, aliases, sporn = [], [], []
+    canon = _adverb_canon(lem)
+    target = canon or lem
+    target = canon or lem
+    if canon:
+        aliases.append({"lemma": lem, "action": "синоним", "canon": canon,
+                        "reason": "синоним наречия"})
+
+    card = _make_card(target)
+    desc = _adverb_lead(target) or _adverb_lead(lem)
+    card["description"] = desc
+    card["parent"] = ADVERB_PARENT
+
+    # синонимы — из графа rusynonyms, но ТОЛЬКО наречия (список data/adverbs.txt):
+    # граф смешивает части речи, без фильтра «далеко» → бог, взять, витать.
+    # Соседи вне списка не теряются — они получат свои карточки, когда
+    # дойдёт очередь (канон/синоним).
+    graph = _SYN.get(norm(target)) or set()
+    for g in _clean_graph(graph, MAX_GRAPH):
+        if not _is_adverb(g):
+            continue
+        cw = _clean_word(g, target)
+        if not cw:
+            continue
+        nw = norm(cw)
+        if nw == norm(target):
+            continue
+        if nw not in {norm(split_tag(x)[1]) for x in card["synonyms"]}:
+            card["synonyms"].append(_tag(cw, target))
+    # сама форма-синоним — в синонимы канона
+    if canon and norm(lem) not in {norm(split_tag(x)[1])
+                                   for x in card["synonyms"]}:
+        card["synonyms"].append(_tag(lem, target))
+
+    # антонимы — из графа, только наречия, в relate, с тегом [ant]
+    for a in _clean_graph(_ANT.get(norm(target)) or set(), 10):
+        if not _is_adverb(a):
+            continue
+        tagged = "[ant]" + a
+        if tagged not in card["relate"]:
+            card["relate"].append(tagged)
+    if len(card["relate"]) > 8:
+        card["relate"] = card["relate"][:8]
+
+    if not card["description"]:
+        sporn.append({"card": card, "reason": "наречие: нет толкования"})
+        return cards, aliases, sporn
+    if not card["synonyms"]:
+        # синонимов нет — карточка всё равно годна (класс-родитель известен)
+        pass
+    cards.append(card)
+    return cards, aliases, sporn
+
+
 def build_cards(word):
     """Все карточки по слову. Возвращает (cards, aliases, spornye).
 
@@ -608,6 +847,11 @@ def build_cards(word):
     #    неё самой (техническое устройство) есть своё значение — оно даёт
     #    карточку (§5, полисемия).
     hit = _base_lookup(lem)
+    # Пустая сущность в базе (без описания) — не «готово», а дыра: собираем
+    # карточку, чтобы дополнить её (команда Виктора: «красный» не должен
+    # пропадать из-за пустой записи).
+    if hit and hit.get("empty"):
+        hit = None
     if hit and not _rwn_synsets(lem):
         aliases.append({"lemma": lem, "action": "синоним",
                         "canon": hit["canon"],
@@ -634,6 +878,12 @@ def build_cards(word):
         lem_for_cards = lem
         return _cards_from_synsets(lem_for_cards, synsets, aliases, sporn,
                                    canon=None)
+
+    # 1б. НАРЕЧИЯ: RuWordNet их не знает (у синсета только N/Adj/V), поэтому
+    #      родитель — класс «наречие» (решение Виктора), описание — Викисловарь,
+    #      синонимы — граф rusynonyms. Слово в списке — данные (data/adverbs.txt).
+    if _is_adverb(lem):
+        return _build_adverb_cards(lem)
 
     synsets = _synset_group(lem, _rwn_synsets(lem))
 
@@ -715,26 +965,11 @@ def _cards_from_synsets(target, synsets, aliases, sporn, canon=None,
     for s in synsets:
         card = _make_card(target)
         reasons = []
-        # Проверка согласия толкований — если толкование есть и значение
-        # ОДНО. При полисемии (мышь — грызун / компьютерная мышь) Викисловарь
-        # описывает лишь одно из них — сверить нельзя, получим ложную
-        # спорность. Все такие значения берём как есть (§5).
-        lead_check = ""
-        if len(synsets) == 1:
-            lead_check = (_sqlite_lead(WIKT, target)
-                          or _sqlite_lead(WIKI, target.capitalize())
-                          or _sqlite_lead(WIKI, target) or "")
-        if s["definition"] and lead_check and not _agrees(s["definition"],
-                                                          lead_check):
-            # расхождение — не всегда ошибка: Викисловарь часто даёт
-            # краткое определение («узел со свободно выпущенными петлями»
-            # для банта) и слов не пересекает. Спорность ставим только
-            # если у слова есть ДРУГОЙ синсет с определением — значит,
-            # могло быть выбрано не то значение (остановка!)
-            multi_def = sum(1 for x in _rwn_synsets(word or target)
-                            if x["definition"]) > 1
-            if multi_def:
-                reasons.append("значение не подтверждено толкованием")
+        # МНОГОЗНАЧНОСТЬ (решение Виктора): собираем ВСЕ синсеты по умолчанию,
+        # как с «мышью»/«машиной» — без «значение не подтверждено толкованием».
+        # Викисловарь описывает лишь одно значение, сверять по нему все
+        # остальные — значит терять законные карточки («думать»: 4 значения).
+        # Значение потом выберет симулятор, а не сборщик (§5).
         _fill(s, target, card, reasons)
         _fallback_description(card, target, reasons)
         _finish(card, target, reasons)
