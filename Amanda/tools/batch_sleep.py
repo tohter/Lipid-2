@@ -18,7 +18,7 @@
      прошедшие порог уходят в synapses.
 
 Запуск:
-  python tools/batch_sleep.py --corpus data/corpus/pilot.jsonl --limit 20 \\
+  python tools/batch_sleep.py --corpus textbooks/corpus_pilot/pilot.jsonl --limit 20 \\
          --out /tmp/opencode/batch_base.json
 """
 from __future__ import annotations

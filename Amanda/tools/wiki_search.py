@@ -34,7 +34,7 @@ ROOT = os.path.dirname(_HERE)
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-INDEX = os.path.join(ROOT, "data", "wiki_index.sqlite")
+INDEX = os.path.join(ROOT, "textbooks", "wiki", "wiki_index.sqlite")
 
 
 def _path(name: str, default: str = "") -> str:

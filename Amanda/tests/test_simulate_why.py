@@ -10,6 +10,8 @@ import inspect
 import os
 import sys
 
+import pytest
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
@@ -26,8 +28,16 @@ def test_ask_uses_think_why_for_why_question():
     Ключевое звено новой базы (ПДД) — «сигнал красный», а не «светофор»
     (старая база из Википедии): п.6.2 «КРАСНЫЙ СИГНАЛ ... запрещает движение».
     """
+    if not os.path.exists(BASE):
+        pytest.skip("нет рабочей базы %s" % BASE)
     import simulate
-    res = simulate.ask(CASE)
+    # база фиксируется явно: тест не должен зависеть от AMANDA_BASE в окружении
+    old = simulate.DATA
+    try:
+        simulate.DATA = BASE
+        res = simulate.ask(CASE)
+    finally:
+        simulate.DATA = old
     assert res["answer_status"] == "explained"
     low = res["answer"].lower()
     assert "сигнал" in low and "движение" in low

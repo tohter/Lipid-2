@@ -10,6 +10,7 @@
   * потомок: утёнок — своя карточка с родителем «утка»;
   * справка по базе: слово, уже сущее в SQLite, не даёт дубль.
 """
+import json
 import os
 import sys
 
@@ -17,10 +18,21 @@ import pytest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 AMANDA = os.path.dirname(HERE)
+ROOT = AMANDA
 if AMANDA not in sys.path:
     sys.path.insert(0, AMANDA)
 
 from tools import cards_autobuild as ca  # noqa: E402
+
+def _need_base():
+    """Тест требует существующей рабочей базы; базы нет — пропускаем.
+
+    Рабочую базу (data/lipid_base.db) сознательно удаляют при пересборке
+    (решение Виктора: испытывать сборщик на одиночных словах).
+    """
+    if not os.path.exists(ca.BASE_DB):
+        pytest.skip("нет рабочей базы %s" % ca.BASE_DB)
+
 
 
 def test_polysemy_gives_two_cards_for_machine():
@@ -84,6 +96,7 @@ def test_slang_words_by_wikt():
 
 def test_base_lookup_does_not_duplicate_known_word():
     """Слово, уже сущее в базе, не собирается заново (дубль)."""
+    _need_base()
     hit = ca._base_lookup("автомобиль")
     assert hit is not None
     assert hit["status"] == "уже в базе"
@@ -94,6 +107,7 @@ def test_base_lookup_does_not_duplicate_known_word():
 
 def test_base_lookup_synonym():
     """Синоним существующего — не новая карточка."""
+    _need_base()
     hit = ca._base_lookup("машинка")
     assert hit is not None, hit
     assert hit["status"] in ("синоним существующего", "уже в базе")
@@ -112,7 +126,7 @@ def test_tags_coll_slang():
     assert ca._tag("кошка") == "кошка"
 
 
-# --- наречия (решение Виктора: класс «наречие», данные — data/adverbs.txt) ---
+# --- наречия (решение Виктора: класс «наречие», данные — textbooks/lists/adverbs.txt) ---
 def test_adverbs_list_is_data():
     """Список наречий — файл-данные, а не хардкод в коде."""
     advs = ca._adverbs()
@@ -168,6 +182,7 @@ def _base_color(word):
 
 def test_colors_in_base_with_class_parent():
     """Цвета внесены в базу и все — потомки класса «цвет»."""
+    _need_base()
     import sqlite3
     con = sqlite3.connect("file:%s?mode=ro" % ca.BASE_DB, uri=True)
     for w in ("красный", "жёлтый", "белый", "зелёный", "синий",
@@ -185,6 +200,7 @@ def test_colors_in_base_with_class_parent():
 
 def test_color_description_manual_image():
     """Описание цвета — через образ (цвет крови, снега, подсолнуха)."""
+    _need_base()
     import sqlite3
     con = sqlite3.connect("file:%s?mode=ro" % ca.BASE_DB, uri=True)
     for w, part in (("красный", "кров"), ("белый", "снег"),
@@ -200,6 +216,7 @@ def test_color_description_manual_image():
 
 def test_color_variants_are_synonyms():
     """«золотистый»/«серебристый» — синонимы, не отдельные сущности."""
+    _need_base()
     for var, canon in (("золотистый", "золотой"),
                        ("серебристый", "серебряный")):
         hit = ca._base_lookup(var)
@@ -257,3 +274,163 @@ def test_polysemy_all_synsets_by_default():
 def test_polysemy_mouse_still_two_cards():
     cards, _, _ = ca.build_cards("мышь")
     assert len(cards) == 2
+
+
+# --- тональность слова: [sem:neg]/[sem:pos] (решение Виктора) -----------
+def test_sem_tag_neg_for_abuse():
+    """Ругательство получает sem:neg весом 50 (единая инициализация)."""
+    assert ca.sem_fields("дура") == {"sem:neg": 50}
+    assert ca.sem_fields("идиот") == {"sem:neg": 50}
+    assert ca.sem_fields("хам") == {"sem:neg": 50}
+
+
+def test_sem_tag_pos_for_praise():
+    """Похвала/комплимент получает sem:pos весом 50."""
+    assert ca.sem_fields("умница") == {"sem:pos": 50}
+    assert ca.sem_fields("гений") == {"sem:pos": 50}
+
+
+def test_sem_tag_not_for_verbs_and_neutral():
+    """Действия и нейтральные слова тег НЕ получают.
+
+    Глаголы («обидеться», «отомстить») в RuSentiLex тоже negative, но это
+    действие, а не оценка-обращение.
+    """
+    assert ca.sem_fields("обидеться") == {}
+    assert ca.sem_fields("отомстить") == {}
+    assert ca.sem_fields("сказать") == {}
+    assert ca.sem_fields("самолёт") == {}
+
+
+def _cards_by_synsets(word):
+    """Карточки в обход проверки базы: для уже внесённых слов."""
+    synsets = ca._synset_group(word, ca._rwn_synsets(word))
+    cards, _, _ = ca._cards_from_synsets(word, synsets, [], [])
+    return cards
+
+
+def test_sem_tag_by_sense_not_by_word():
+    """Многозначное слово: тег по ЗНАЧЕНИЮ, а не на всё слово.
+
+    «скотина»: НЕГОДЯЙ = negative (opinion) → тег у значения-человека;
+    СЕЛЬСКОХОЗЯЙСТВЕННОЕ ЖИВОТНОЕ = neutral (fact) → тега нет.
+    Связка идёт по синсету RuWordNet (понятие РуТез «НЕГОДЯЙ» = синсет
+    111273-N, тот же, что у «скотины»-оценки и «свиньи»-оценки).
+    """
+    assert ca.sem_fields("скотина") == {}   # на слово целиком — нельзя
+    cards = _cards_by_synsets("скотина")
+    tagged = [c for c in cards if (c.get("properties") or {}).get("sem:neg")]
+    assert len(tagged) == 1, [c["description"] for c in cards]
+    assert "нравственном" in tagged[0]["description"]
+    animals = [c for c in cards if "животн" in c["description"]]
+    assert animals and not (animals[0].get("properties") or {}).get("sem:neg")
+
+
+def test_sem_tag_polysemous_pig_three_senses():
+    """«Свинья»: неряха и негодяй — с тегом, животное — без."""
+    cards = _cards_by_synsets("свинья")
+    tagged = [c["description"] for c in cards
+              if (c.get("properties") or {}).get("sem:neg")]
+    assert len(tagged) == 2, tagged
+    clean = [c["description"] for c in cards
+             if not (c.get("properties") or {}).get("sem:neg")]
+    assert len(clean) == 1 and "млекопит" in clean[0]
+
+
+def test_sem_tag_follows_meaning_on_polysemous():
+    """«Корова»: значение «пузатый человек» — с тегом, животное — без.
+
+    Это не ложная связь: RuSentiLex даёт negative именно этому значению.
+    """
+    cards = _cards_by_synsets("корова")
+    tagged = [c["description"] for c in cards
+              if (c.get("properties") or {}).get("sem:neg")]
+    assert len(tagged) == 1 and "человек" in tagged[0], tagged
+
+
+def test_sem_tag_lands_in_card_properties():
+    """Карточка-оценка несёт тег в properties (данные, не код).
+
+    «Дура» уже внесена в базу (решение Виктора) — поэтому проверяем на
+    `_finish` для свежего словаря: тег кладётся в properties карточки.
+    """
+    card = ca._make_card("дура")
+    card["description"] = "неумная, глупая женщина"
+    card["parent"] = "человек по способностям"
+    card["synonyms"] = ["дурёха"]
+    reasons = []
+    ca._finish(card, "дура", reasons)
+    props = card.get("properties") or {}
+    assert props.get("sem:neg") == 50, props
+    assert props.get("anim") == 1, props   # «дура» — одушевлённое
+
+
+def test_dura_is_in_base_with_sem_tag():
+    """«Дура» внесена в базу с тегом sem:neg (проверено по JSON базы)."""
+    path = os.path.join(ROOT, "data", "lipid_base.json")
+    if not os.path.exists(path):
+        pytest.skip("нет data/lipid_base.json")
+    base = json.load(open(path, encoding="utf-8"))
+    ent = base["entities"].get("дура")
+    assert ent, "«дура» не в базе"
+    assert ent.get("properties", {}).get("sem:neg") == 50
+
+
+# --- род: синоним согласуется с леммой --------------------------------
+def test_synonyms_agree_with_gender_fem():
+    """«Дура» (женщина) не получает мужских синонимов.
+
+    RuWordNet не различает род в синсете: «ГЛУПЫЙ ЧЕЛОВЕК» содержит и
+    «дурак», и «идиотка». Карточка «дура» — только женские.
+    """
+    cards, _, _ = ca._cards_from_synsets(
+        "дура", ca._synset_group("дура", ca._rwn_synsets("дура")), [], [])
+    syns = cards[0]["synonyms"]
+    assert "идиотка" in syns and "кретинка" in syns
+    for male in ("дурак", "идиот", "глупец", "болван", "олух", "дуралей"):
+        assert male not in syns, male
+    assert len(syns) <= 10
+
+
+def test_synonyms_agree_with_gender_masc():
+    """«Дурак» (мужчина) не получает женских синонимов."""
+    cards, _, _ = ca._cards_from_synsets(
+        "дурак", ca._synset_group("дурак", ca._rwn_synsets("дурак")), [], [])
+    syns = cards[0]["synonyms"]
+    assert "идиот" in syns
+    for fem in ("идиотка", "кретинка", "дура", "дуреха"):
+        assert fem not in syns, fem
+
+
+def test_gender_filter_keeps_common_gender():
+    """Слова общего рода (балда, глупышка) не отсекаются — род не определён."""
+    assert ca._same_gender("дура", "балда")
+    assert ca._same_gender("дура", "глупышка")
+    assert not ca._same_gender("дура", "дурак")
+
+
+def test_description_has_no_leading_punctuation():
+    """Мусор-пунктуация в начале толкования срезается («дура» из Викисловаря)."""
+    assert ca._clean_definition(", ; неумная, глупая женщина") == \
+        "неумная, глупая женщина"
+
+
+# --- [anim]: род фильтруется только у одушевлённых ---------------------
+def test_anim_tag_marks_animate_word():
+    """Одушевлённое слово получает тег [anim] в properties (решение Виктора)."""
+    cards, _, _ = ca._cards_from_synsets(
+        "дура", ca._synset_group("дура", ca._rwn_synsets("дура")), [], [])
+    assert (cards[0].get("properties") or {}).get("anim") == 1
+    assert ca.anim_field("кошка") == {"anim": 1}
+    assert ca.anim_field("автомобиль") == {}
+    assert ca.anim_field("ножницы") == {}
+
+
+def test_gender_filter_applies_only_to_animate():
+    """Гипотеза «род» не касается неодушевлённого: у «машины» синоним
+    «техническое устройство» остаётся, хотя оно среднего рода."""
+    cards, _, _ = ca._cards_from_synsets(
+        "машина", ca._synset_group("машина", ca._rwn_synsets("машина")), [], [])
+    for c in cards:
+        assert not (c.get("properties") or {}).get("anim")
+    assert any("техническое устройство" in c["synonyms"] for c in cards)

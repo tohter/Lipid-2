@@ -1313,6 +1313,10 @@ def open_store_for_base(base_path: str, db_path: Optional[str] = None,
         return Store(base_path)
 
     db_path = db_path_for(base_path, db_path)
+    # Ни JSON, ни SQLite нет — отдаём ПУСТОЙ Store в памяти, не создавая
+    # файл базы (иначе любой вызов писала бы пустую lipid_base.db на диске).
+    if not os.path.exists(base_path) and not os.path.exists(db_path):
+        return Store(":memory:")
     store = Store(db_path)
     if not os.path.exists(base_path):
         return store

@@ -158,6 +158,18 @@ class BaseContext:
         attribute_words = {lem: int(meta["id"]) for lem, meta in
                            self.base["entities"].items()
                            if meta.get("kind") == "attribute" and meta.get("id")}
+        # Оценочные слова (тег [sem:neg]/[sem:pos] в `properties` карточки) —
+        # тоже предметы-оценки в событии («сказал, что она дура»): понималка
+        # кладёт их в `attribute`. Оценочность — ДАННЫЕ карточки, движок не
+        # знает слов «дура»/«умница».
+        for lem, meta in self.base["entities"].items():
+            if not meta.get("id"):
+                continue
+            props = meta.get("properties") or {}
+            if isinstance(props, dict) and props.get("sem:neg") is not None:
+                attribute_words.setdefault(lem, int(meta["id"]))
+            elif isinstance(props, dict) and props.get("sem:pos") is not None:
+                attribute_words.setdefault(lem, int(meta["id"]))
         # Контекстная канонизация действия по числовому признаку аудитории.
         # Сами леммы и соответствия хранятся только в карточках сущностей.
         audience_canon = {lem: dict(meta.get("audience_canon", {}))

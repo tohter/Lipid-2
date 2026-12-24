@@ -1,22 +1,23 @@
-ДЕРЕВО AMANDA (на момент ночной смены, 312 passed / 1 skipped)
+ДЕРЕВО AMANDA (учебники вынесены в textbooks/, data/ — только рабочие базы; 314 passed / 27 skipped)
 
 Amanda/
 ├── MEMORY.md                 память проекта (главное — здесь)
 ├── README.md, TASK_LOG.md
 ├── simulate.py, trace_stand.py, conftest.py
-├── data/                     ДАННЫЕ И БАЗЫ
-│   ├── lipid_base.db         SQLite — ИСТОЧНИК ИСТИНЫ (entity/synonym/
-│   │                         synapse/box/questions/quarantine/draft_entity)
-│   ├── lipid_base.json       снимок (36 сущностей, 25 синапсов; +17 цветов)
-│   ├── pdd_2026_base.db/json ПДД-база (доп. источник для «остановки»)
-│   ├── wiki_index.sqlite     9.1 ГБ — lead+categories Википедии
-│   ├── wiktionary_index.sqlite 444 МБ — article/lemma/category
-│   ├── rusynonyms/ru_synonyms/_data/{synonyms,antonyms}.adjlist
-│   ├── adverbs.txt           1000 наречий (список Виктора, данные)
-│   ├── colors_manual.json    ручные описания цветов (цвет крови…)
+├── data/                     ТОЛЬКО РАБОЧИЕ БАЗЫ (после уборки 24.12 — пусто;
+│   │                         lipid_base.db пересобирается с нуля)
 │   ├── classes.json (14 классов: + «наречие», + «цвет»)
-│   ├── knowledge_template.json, ontology_seed.txt,
-│   │   manual_notes.json, sleep_config.json, paths.json, corpus/
+│   ├── knowledge_template.json, ontology_seed.txt, manual_notes.json,
+│   │   sleep_config.json, paths.json, corpus_domains.json, lang_tables.json,
+│   │   structure_baseline.json, wiki_config.json
+├── textbooks/                БИБЛИОТЕКА-ИСТОЧНИК ДЛЯ УЧИТЕЛЯ
+│   ├── pdd_2026/            ПДД (index.sqlite + chapters/)
+│   ├── services/rusentilex/rulex.txt   RuSentiLex 2017 (16 057 строк)
+│   ├── services/rusynonyms/ граф синонимов/антонимов
+│   ├── lists/adverbs.txt (1000 наречий), colors_manual.json
+│   ├── lessons/             дневниковые тексты (story_mary и др.)
+│   ├── corpus_pilot/pilot.jsonl
+│   └── wiki/               wiki_index.sqlite (9.1 ГБ) + wiktionary_index.sqlite
 ├── engine/                   ЯДРО (без языка)
 │   ├── store.py              хранилище, export_to_json
 │   ├── graph.py, paths.py    граф и пути
@@ -44,23 +45,29 @@ Amanda/
 │   ├── cards_validate.py     ★ ВАЛИДАТОР (9 проверок, ключ (lemma,desc))
 │   ├── cards_quarantine.py   ★ НОВОЕ: спорные карточки → questions базы
 │   ├── facts_probe.py        ★ проба фактов по слову (rwn/wikt/wiki/граф)
+│   ├── sem_probe.py          ★ НОВОЕ: тональность слова (RuSentiLex 2017)+
+│   │                           помета «бранное слово» (kartaslov, online)
 │   ├── sleep_questions.py    ★ очередь вопросов; --pick/--text для карточек
 │   ├── mine_links.py         RWN→writer (теперь зовёт cards_autobuild)
 │   ├── build_base.py         сборка базы: текст + RWN + Вики (+ карантин)
 │   ├── link_table.py, mine_wiki.py, wiki_*.py, build_*_index.py
 │   ├── check_imports.py, audit_hardcode.py, audit_structure.py
 │   └── rwn_check.py, source_probe.py, train_probe.py, ...
-├── lang/ru/ + tests/         33 файла тестов (test_cards_autobuild.py — 23)
-└── New Task/Task3/
-    └── INSTRUKCIYA_KARTOCHKI.md  инструкция (§1–§11, включая §4.6 канон
+├── lang/ru/ + tests/         33 файла тестов (test_cards_autobuild.py — 25,
+│                             test_sem_probe.py — 10; test_cards_autobuild —
+│                             31 (+6 про тональность),
+│                             test_sem_insult_chain.py — 4: цепочка
+│                             [sem:neg] → bad → обида → отомстить → «почему»)
+└── docs/INSTRUKCIYA_KARTOCHKI.md  инструкция (§1–§11, включая §4.6
+                                    канон и §10 карантин карточек)
                                     и §10 карантин карточек)
 
 ПОТОК ДАННЫХ (карточки понятий):
   слово → cards_autobuild.build_cards
         → пусто в базе? («красный» в базе без описания = ДЫРА)
-        → наречие (data/adverbs.txt)? → parent «наречие» + Викисловарь
+        → наречие (textbooks/lists/adverbs.txt)? → parent «наречие» + Викисловарь
         → цвет (синсет «X ЦВЕТ» или гипероним «ЦВЕТ, ОКРАСКА»)?
-              → parent «цвет» + data/colors_manual.json
+              → parent «цвет» + textbooks/lists/colors_manual.json
         → RuWordNet senses (канон? полисемия по умолчанию? потомок?)
         → Викисловарь/Википедия (описание, родитель, канон)
         → rusynonyms (синонимы, с тегами [slang]/[coll]/[childish])

@@ -30,7 +30,8 @@ from tools.build_wiki_index import (  # noqa: E402
     _lemmatizer, clean_markup, config, get_progress, hash_text, lemmas_of,
     open_index, set_progress, store_article, world_of)
 
-DEFAULT_INDEX = os.path.join(ROOT, "data", "wiktionary_index.sqlite")
+DEFAULT_INDEX = os.path.join(ROOT, "textbooks", "wiki",
+                             "wiktionary_index.sqlite")
 
 # Заголовок раздела «Значение» в словарной статье.
 VALUE_HEADING = re.compile(r"^\s*====\s*Значение\s*====\s*$", re.MULTILINE)
@@ -143,7 +144,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dump", help="путь к дампу ruwiktionary ...xml.bz2")
     parser.add_argument("--index", default=DEFAULT_INDEX,
-                        help="путь к индексу (по умолчанию data/wiktionary_index.sqlite)")
+                        help="путь к индексу (по умолчанию textbooks/wiki/wiktionary_index.sqlite)")
     parser.add_argument("--limit", type=int, default=None,
                         help="сколько статей прочитать (для пробного прогона)")
     parser.add_argument("--quiet", action="store_true")

@@ -25,6 +25,12 @@ import sys
 if os.environ.get("AMANDA_OFFLINE", "1").strip() not in ("0", "false", "no"):
     os.environ["AMANDA_OFFLINE"] = "1"
 
+# 1b. Тесты герметичны к выбору рабочей базы: фоновый AMANDA_BASE из
+# оболочки не должен протекать в simulate.DATA (иначе тесты, привязанные
+# к дефолтной базе, начнут падать при запуске pytest с этой переменной).
+# Тестам, которым нужна другая база, она выставляется явно через simulate.DATA.
+os.environ.pop("AMANDA_BASE", None)
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)

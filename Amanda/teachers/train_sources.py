@@ -110,7 +110,7 @@ def rwn_votes(child: str, parent: str, depth: int = 3) -> List[Dict]:
 
 def wikt_votes(lemma: str, token: str) -> List[Dict]:
     """Слово и его сосед встречаются в одном определении Викисловаря."""
-    path = os.path.join(ROOT, "data", "wiktionary_index.sqlite")
+    path = os.path.join(ROOT, "textbooks", "wiki", "wiktionary_index.sqlite")
     if not os.path.exists(path):
         return []
     import sqlite3

@@ -33,8 +33,13 @@ def test_registry_and_ir_agree():
 def test_all_base_relations_are_registered():
     """Ни одного ребра базы с незарегистрированным именем отношения."""
     import json
+    import os
+    import pytest
     from engine.relations import REGISTRY
-    with open(ROOT + "/data/lipid_base.json", encoding="utf-8") as fh:
+    path = ROOT + "/data/lipid_base.json"
+    if not os.path.exists(path):
+        pytest.skip("нет рабочей базы %s" % path)
+    with open(path, encoding="utf-8") as fh:
         base = json.load(fh)
     for syn in base.get("synapses", []):
         rel = syn.get("rel")

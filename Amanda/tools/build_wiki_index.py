@@ -5,7 +5,7 @@
     python tools/build_wiki_index.py --dump Wiki/ruwiki-...xml.bz2 \
         --index Wiki/ruwiki-...-index.txt.bz2 --limit 5000
 
-Что кладём в `data/wiki_index.sqlite` (по заданию):
+Что кладём в `textbooks/wiki/wiki_index.sqlite` (по заданию):
   * заголовок статьи;
   * ПЕРВЫЙ АБЗАДЦ (лид) — остальной текст не храним;
   * список категорий;
@@ -36,7 +36,7 @@ sys.path.insert(0, _HERE)
 
 import wiki_dump  # noqa: E402
 
-DEFAULT_DB = os.path.join(ROOT, "data", "wiki_index.sqlite")
+DEFAULT_DB = os.path.join(ROOT, "textbooks", "wiki", "wiki_index.sqlite")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS article (

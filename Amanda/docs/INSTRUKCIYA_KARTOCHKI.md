@@ -295,7 +295,7 @@ cd /home/tohter/LipidQwen && .venv/bin/python Amanda/tools/cards_autobuild.py --
 
 ```bash
 cd /home/tohter/LipidQwen && .venv/bin/python Amanda/tools/cards_autobuild.py \
-    --words "автомобиль велосипед ..." --out "Amanda/New Task/Task3/cards_ready.json"
+    --words "автомобиль велосипед ..." --out "/tmp/cards_ready.json"
 ```
 
 Пишет две вещи: готовые карточки и `spornye.json` (список слов с причиной,
@@ -444,9 +444,9 @@ python tools/sleep_questions.py --text 2 "украшение из ленты"
 
 Карточки, ушедшие в карантин, ждут очереди: человек разбирает их по одной
 в режиме учителя (или их разрешает дополнительный источник — например,
-ПДД для «остановки»). Карантин хранится **в базе** (`data/lipid_base.json`,
-ключ `questions`), а не в папке задачи: папка `New Task` периодически
-чистится.
+ПДД для «остановки»). Карантин хранится **в базе** (`data/lipid_base.db`,
+таблица `questions`), а не в папке задачи: папки задач больше нет —
+учебные материалы живут в `textbooks/`.
 
 ## 12. Наречия, цвета, полисемия по умолчанию (решения Виктора)
 

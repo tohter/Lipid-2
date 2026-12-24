@@ -6,7 +6,7 @@
 весь дамп целиком:
 
   1. По `data/corpus_domains.json` берём по названиям категорий пул статей из
-     уже построенного индекса `data/wiki_index.sqlite` (таблицы `category`
+     уже построенного индекса `textbooks/wiki/wiki_index.sqlite` (таблицы `category`
      и `article`). Из пула каждого домена случайно с фиксированным seed
      выбираем `articles_per_domain` статей.
   2. Названия выбранных статей ищем в multistream-индексе дампа
@@ -22,7 +22,7 @@
      неоднозначностей пропускаем.
   6. Дедупликация по нормализованному хэшу абзаца и по набору предложений
      (шаблонные фразы, повторяющиеся в разных статьях, считаются один раз).
-  7. Пишем `data/corpus/pilot.jsonl`.
+  7. Пишем `textbooks/corpus_pilot/pilot.jsonl`.
 
 Всё, что можно положить в данные, лежит в `data/corpus_domains.json`;
 здесь только механика чтения и чистки.
@@ -48,7 +48,7 @@ from tools import wiki_dump  # noqa: E402
 from tools import build_wiki_index as bwi  # noqa: E402
 
 DOMAINS = os.path.join(ROOT, "data", "corpus_domains.json")
-INDEX = os.path.join(ROOT, "data", "wiki_index.sqlite")
+INDEX = os.path.join(ROOT, "textbooks", "wiki", "wiki_index.sqlite")
 
 
 def _path(name: str, default: str = "") -> str:
@@ -65,7 +65,7 @@ def _path(name: str, default: str = "") -> str:
 
 DUMP = _path("wiki_dump")
 DUMP_IDX = _path("wiki_dump_index")
-OUT = os.path.join(ROOT, "data", "corpus", "pilot.jsonl")
+OUT = os.path.join(ROOT, "textbooks", "corpus_pilot", "pilot.jsonl")
 
 SENTENCE_SPLIT = re.compile(r"(?<=[.!?…])\s+")
 WORD_ONLY = re.compile(r"[А-Яа-яЁёA-Za-z]+")

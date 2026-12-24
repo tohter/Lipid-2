@@ -60,14 +60,14 @@ BASE_DB = os.path.join(AMANDA, "data", "lipid_base.db")
 # --- классы-родители, которых нет в RuWordNet -----------------------------
 # Наречия: RuWordNet их не знает вовсе (у синсета только N/Adj/V), поэтому
 # родитель у всех наречий — класс «наречие» (решение Виктора). Список слов —
-# данные, не код: Amanda/data/adverbs.txt (1000 наречий, по одному в строке).
-ADVERBS_FILE = os.path.join(AMANDA, "data", "adverbs.txt")
+# данные, не код: Amanda/textbooks/lists/adverbs.txt (1000 наречий, по одному в строке).
+ADVERBS_FILE = os.path.join(AMANDA, "textbooks", "lists", "adverbs.txt")
 ADVERB_PARENT = "наречие"
 _ADVERBS_CACHE = None
 
 
 def _adverbs():
-    """Множество наречий из data/adverbs.txt (читается один раз).
+    """Множество наречий из textbooks/lists/adverbs.txt (читается один раз).
 
     Список — ДАННЫЕ (решение: «создать класс наречия вручную»), а не хардкод
     в коде. Файла нет — множество пустое (правило просто не работает).
@@ -89,7 +89,7 @@ def _adverbs():
 
 
 def _is_adverb(word):
-    """Слово — наречие из нашего списка (data/adverbs.txt)?"""
+    """Слово — наречие из нашего списка (textbooks/lists/adverbs.txt)?"""
     return norm(word) in _adverbs()
 
 # --- цвета ----------------------------------------------------------------
@@ -101,8 +101,9 @@ COLOR_PARENT = "цвет"
 COLOR_HYPERNYM = "цвет, окраска"
 # Ручные описания для цветов, у которых источник молчит или даёт мусор
 # ({{значение, «относящийся к дереву апельсина»). Данные, не код: файл
-# Amanda/data/colors_manual.json; правится человеком, цвета — их немного.
-COLORS_MANUAL_FILE = os.path.join(AMANDA, "data", "colors_manual.json")
+# Amanda/textbooks/lists/colors_manual.json; правится человеком, цвета — их немного.
+COLORS_MANUAL_FILE = os.path.join(AMANDA, "textbooks", "lists",
+                                   "colors_manual.json")
 _COLORS_MANUAL_CACHE = None
 
 
@@ -138,6 +139,8 @@ def _clean_definition(text):
     t = t.strip(" ;;,.")
     # «; с малой скоростью» — ведущая точка с запятой из шаблона
     t = t.lstrip("; ").strip()
+    # мусор-пунктуация в начале («дура»: «, ; неумная, глупая женщина»)
+    t = t.lstrip(",;:—- ").strip()
     if len(t) < 3 or t == "значение":
         return ""
     return t
@@ -185,6 +188,170 @@ GRAPH_BLACKLIST = {
 }
 
 TAG_RE = re.compile(r"^\[([a-z]+)\]")
+
+#: Вес тега тональности — единая инициализация (решение Виктора).
+#: Дальше он корректируется обучением по учебным текстам.
+SEM_WEIGHT = 50
+
+#: Теги-поля карточки: имя в `properties` → что значит.
+#: `sem:neg` — слово может быть ругательством (оценка «плохо»);
+#: `sem:pos` — похвалой/комплиментом (оценка «хорошо»);
+#: `anim` — одушевлённое (живое существо): только для него синонимы
+#: обязаны совпадать по роду (Виктор).
+SEM_TAGS = ("sem:neg", "sem:pos")
+ANIM_TAG = "anim"
+
+
+def sem_fields(word):
+    """Тональность ОДНОЗНАЧНОГО слова → `{"sem:neg": 50}` / `sem:pos`.
+
+    Источник — RuSentiLex 2017 (`tools/sem_probe.py`). РУГАТЕЛЬСТВО или
+    КОМПЛИМЕНТ — это ОЦЕНКА ЧЕЛОВЕКА: существительное/прилагательное с
+    источником `opinion` («дура», «умница», «хам»). Глаголы тоже бывают
+    negative, но это действие, а не оценка — тег НЕ ставится.
+
+    Многозначное слово сюда НЕ попадает (у «скотины» «негодяй» = negative,
+    «животное» = neutral) — для него `sem_fields_for(word, description)`.
+    """
+    return _sem_by_rows(word, rows_filter=None)
+
+
+def sem_fields_for(word, description, synset_id=None):
+    """Тональность ЗНАЧЕНИЯ: синсет карточки ↔ понятие РуТез из словаря.
+
+    У многозначных RuSentiLex даёт оценку ПО ЗНАЧЕНИЯМ, а имя значения —
+    понятие РуТез в 6-м поле («скотина»: НЕГОДЯЙ = negative,
+    СЕЛЬСКОХОЗЯЙСТВЕННОЕ ЖИВОТНОЕ = neutral).
+
+    Как связываем: слово из понятия РуТез («негодяй») ищем в RuWordNet и
+    берём его СИНСЕТ. Если этот синсет — тот же, что у карточки (synset_id),
+    оценка наша. Это надёжнее сверки слов толкования: у «скотины»
+    толкование «низкий в нравственном отношении человек…» слова «негодяй»
+    не содержит, а синсет — тот же (111273-N).
+    """
+    w = (word or "").strip().lower()
+    desc = (description or "").strip().lower()
+    if not w:
+        return {}
+    try:
+        from tools import sem_probe
+    except Exception:
+        return {}
+    info = sem_probe.sentiment_of(w)
+    if not info:
+        return {}
+    rows = [r for r in (info.get("all") or [])
+            if (r.get("pos") or "") in ("Noun", "Adj")
+            and (r.get("source") or "") == "opinion"]
+    if not rows:
+        return {}
+    # 1. точная связка по синсету RuWordNet
+    if synset_id:
+        own_ids = _concept_synset_ids(rows)
+        if synset_id in own_ids:
+            return _sem_of_row(own_ids[synset_id])
+        # синсет не совпал ни с одним понятием — оценку не берём
+        if own_ids:
+            return {}
+    # 2. запасной путь: слова толкования ↔ имя понятия РуТез
+    if not desc:
+        return {}
+    desc_stems = {_stem(x) for x in re.findall(r"[а-яё-]+", desc)
+                  if len(x) >= 3}
+    if not desc_stems:
+        return {}
+    for row in rows:
+        concept = (row.get("concept") or "").strip('"').lower()
+        if not concept:
+            continue
+        cw = {_stem(x) for x in re.findall(r"[а-яё-]+", concept)
+              if len(x) >= 3}
+        if cw & desc_stems:
+            return _sem_of_row(row)
+    return {}
+
+
+def _sem_of_row(row):
+    sent = (row or {}).get("sentiment") or ""
+    if sent == "negative":
+        return {"sem:neg": SEM_WEIGHT}
+    if sent == "positive":
+        return {"sem:pos": SEM_WEIGHT}
+    return {}
+
+
+def _concept_synset_ids(rows):
+    """Синсеты RuWordNet для понятий РуТез: {synset_id: row}.
+
+    «НЕГОДЯЙ» → синсет 111273-N (тот же, что у «скотины»-оценки и
+    «свиньи»-оценки). Одно понятие — может дать несколько синсетов.
+    """
+    out = {}
+    try:
+        from teachers import lexicon as lex
+        wn = lex._rwn()
+    except Exception:
+        return out
+    for row in rows:
+        concept = (row.get("concept") or "").strip('"').strip().lower()
+        if not concept:
+            continue
+        words = [concept] + re.findall(r"[а-яё-]+", concept)
+        for cw in words:
+            if not cw:
+                continue
+            try:
+                senses = wn.get_senses(cw)
+            except Exception:
+                senses = []
+            for s in senses:
+                sid = str(getattr(s.synset, "id", ""))
+                if sid:
+                    out.setdefault(sid, row)
+            if senses:
+                break
+    return out
+
+
+def _sem_by_rows(word, rows_filter=None):
+    """Общий разбор: оценка-обращение среди строк RuSentiLex.
+
+    Многозначное слово (есть opinion-строка со своим понятием РуТез и
+    ДРУГИЕ значения — не-opinion или другое понятие) не получает тег
+    на слово целиком: значение выбирает `sem_fields_for` по толкованию.
+    """
+    try:
+        from tools import sem_probe
+    except Exception:
+        return {}
+    w = (word or "").strip().lower()
+    if not w:
+        return {}
+    info = sem_probe.sentiment_of(w)
+    if not info:
+        return {}
+    rows = info.get("all") or []
+    # оценка-обращение: сущ./прил. + opinion
+    eval_rows = [r for r in rows
+                 if (r.get("pos") or "") in ("Noun", "Adj")
+                 and (r.get("source") or "") == "opinion"]
+    if not eval_rows:
+        return {}
+    # многозначное: есть значение БЕЗ оценки (или с другим понятием) —
+    # тег на слово целиком не ставим (тег пойдёт по толкованию)
+    if len(rows) > len(eval_rows):
+        return {}
+    if len({(r.get("concept") or "") for r in rows}) > 1:
+        return {}
+    sentiments = {r.get("sentiment") for r in eval_rows}
+    if len(sentiments) > 1:
+        return {}
+    sent = next(iter(sentiments)) or ""
+    if sent == "negative":
+        return {"sem:neg": SEM_WEIGHT}
+    if sent == "positive":
+        return {"sem:pos": SEM_WEIGHT}
+    return {}
 
 
 def split_tag(word):
@@ -264,7 +431,101 @@ def _clean_word(w, lem):
         return None  # латиница / цифры — нельзя (§6.7)
     if _is_diminutive(lem, w):
         return None  # уменьшительная форма — не синоним (§2.1)
+    # род согласуется ТОЛЬКО у одушевлённых (Виктор): у «машины»
+    # синоним «техническое устройство» остаётся, хотя оно другого рода
+    if anim_field(lem) and not _same_gender(lem, w):
+        return None
     return w
+
+
+# --- род: синоним должен согласовываться с леммой ------------------------
+_MORPH = None
+
+
+def _morph():
+    global _MORPH
+    if _MORPH is None:
+        try:
+            from pymorphy3 import MorphAnalyzer
+            _MORPH = MorphAnalyzer()
+        except Exception:
+            _MORPH = False
+    return _MORPH or None
+
+
+def _gender_of(word):
+    """Род слова по pymorphy3: 'masc'/'femn'/'neut' или None.
+
+    Для словосочетания («дурак набитый», «олух царя небесного») берём
+    род ПЕРВОЙ ГОЛОВЫ-существительного: pymorphy разбирает всё выражение
+    как прилагательное/причастие и даёт мужской род без POS=NOUN.
+    None — род не определяется (несогласуемое, общий род «балда»,
+    «глупышка»): такие НЕ фильтруем.
+    """
+    m = _morph()
+    if not m:
+        return None
+    w = word.strip().lower()
+    if not w:
+        return None
+    try:
+        ps = m.parse(w)
+    except Exception:
+        return None
+    if not ps:
+        return None
+    tag = ps[0].tag
+    # существительное целиком — род прямо в разборе
+    if tag.POS == "NOUN" and tag.gender in ("masc", "femn", "neut"):
+        return tag.gender
+    # словосочетание/нестандартный разбор — смотрим первую голову
+    if " " in w:
+        head = w.split()[0]
+        try:
+            hp = m.parse(head)
+        except Exception:
+            return None
+        for p in hp:
+            if p.tag.POS == "NOUN" and p.tag.gender in ("masc", "femn", "neut"):
+                return p.tag.gender
+    return None
+
+
+def anim_field(word):
+    """Одушевлённость слова → `{"anim": 1}` либо `{}`.
+
+    Решение Виктора: не отдельное поле, а тег `[anim]` в `properties`.
+    Род синонимов применяется ТОЛЬКО к одушевлённым: у «машины»
+    (неодушевлённой) синоним «техническое устройство» остаётся,
+    хотя опо другого рода. У «дуры» — отсекается «дурак».
+    """
+    m = _morph()
+    if not m:
+        return {}
+    try:
+        ps = m.parse(word.strip().lower())
+    except Exception:
+        return {}
+    if not ps:
+        return {}
+    tag = ps[0].tag
+    if tag.POS == "NOUN" and "anim" in tag:
+        return {ANIM_TAG: 1}
+    return {}
+
+
+def _same_gender(lem, word, mon_accused=False):
+    """Согласуется ли синоним с леммой по роду.
+
+    RuWordNet не различает род в синсете: «ГЛУПЫЙ ЧЕЛОВЕК» содержит и
+    «дурак» (муж.), и «идиотка» (жен.). Карточка «дура» (женщина) не
+    должна получать мужские синонимы. Если род хотя бы одного из двух
+    не определён — не мешаем (фильтруем только явное расхождение).
+    """
+    gl, gw = _gender_of(lem), _gender_of(word)
+    if gl is None or gw is None:
+        return True
+    return gl == gw
 
 
 # --- база: что уже есть (§6) ---------------------------------------------
@@ -596,6 +857,10 @@ def _parent_lookup(word):
 # --- сборка ---------------------------------------------------------------
 def _fill(synset, lem, card, reasons):
     """Заполнить карточку из одного синсета."""
+    if synset.get("id"):
+        # служебное: к какому синсету относится карточка (нужен для
+        # сверки тональности значения с понятием РуТез); в базу не пишется
+        card["_synset_id"] = str(synset["id"])
     card["description"] = _clean_definition(synset["definition"])
     if _is_color_synset(synset):
         # все цвета — потомки класса «цвет» (решение Виктора)
@@ -631,8 +896,11 @@ def _fallback_description(card, lem, reasons):
     if not w:
         w = _sqlite_lead(WIKI, lem.capitalize()) or _sqlite_lead(WIKI, lem)
     if w:
-        card["description"] = w
-        return True
+        # чистка та же, что для синсетов: в Викисловаре бывают
+        # ведущие знаки («дура»: «, ; неумная, глупая женщина»)
+        card["description"] = _clean_definition(w)
+        if card["description"]:
+            return True
     reasons.append("нет толкования")
     return False
 
@@ -723,6 +991,29 @@ def _finish(card, lem, reasons):
         reasons.append("нет синонимов")
     if len(card["relate"]) > 8:
         card["relate"] = card["relate"][:8]
+
+    # ТОНАЛЬНОСТЬ: слово может быть ругательством (`sem:neg`) или
+    # похвалой (`sem:pos`) — оценка из RuSentiLex. Пишется в properties
+    # с единым весом SEM_WEIGHT (50); у многозначных с разными оценками
+    # тег НЕ ставится («ложная связь хуже пропущенной»).
+    # Для многозначных сверяем с толкованием: если оно есть в словаре
+    # как имя понятия РуТез — берём оценку именно этого значения.
+    sem = sem_fields(lem)
+    if not sem and (card.get("description") or card.get("_synset_id")):
+        sem = sem_fields_for(lem, card.get("description"),
+                             card.get("_synset_id"))
+    if sem:
+        props = card.setdefault("properties", {})
+        props.update(sem)
+    # ОДУШЕВЛЁННОСТЬ: тег `[anim]` в properties (решение Виктора).
+    # Не отдельное поле: `animated` в базе остаётся, но автосборщик
+    # помечает тегом — он же включает фильтр синонимов по роду.
+    an = anim_field(lem)
+    if an:
+        card.setdefault("properties", {}).update(an)
+    # служебный синсет-код нужен был только для сверки — в карточку
+    # (и тем более в базу) не идёт
+    card.pop("_synset_id", None)
     return card
 
 
@@ -814,7 +1105,7 @@ def _build_adverb_cards(lem):
     card["description"] = desc
     card["parent"] = ADVERB_PARENT
 
-    # синонимы — из графа rusynonyms, но ТОЛЬКО наречия (список data/adverbs.txt):
+    # синонимы — из графа rusynonyms, но ТОЛЬКО наречия (список textbooks/lists/adverbs.txt):
     # граф смешивает части речи, без фильтра «далеко» → бог, взять, витать.
     # Соседи вне списка не теряются — они получат свои карточки, когда
     # дойдёт очередь (канон/синоним).
@@ -905,7 +1196,7 @@ def build_cards(word):
 
     # 1б. НАРЕЧИЯ: RuWordNet их не знает (у синсета только N/Adj/V), поэтому
     #      родитель — класс «наречие» (решение Виктора), описание — Викисловарь,
-    #      синонимы — граф rusynonyms. Слово в списке — данные (data/adverbs.txt).
+    #      синонимы — граф rusynonyms. Слово в списке — данные (textbooks/lists/adverbs.txt).
     if _is_adverb(lem):
         return _build_adverb_cards(lem)
 
@@ -1045,8 +1336,8 @@ def main(argv):
     ap.add_argument("--word")
     ap.add_argument("--words")
     ap.add_argument("--list", help="файл со словами (по одному в строке)")
-    ap.add_argument("--out", default=os.path.join(HERE, "..", "New Task",
-                                                  "Task3", "cards_ready.json"))
+    ap.add_argument("--out", default=os.path.join("/tmp",
+                                                  "cards_ready.json"))
     args = ap.parse_args(argv[1:])
 
     words = []

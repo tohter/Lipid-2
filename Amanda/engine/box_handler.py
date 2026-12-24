@@ -34,6 +34,33 @@ class BoxHandler:
                 mw = syn.get("match", {}).get("mood_word")
                 if mw:
                     self._emotion_mood_ids.add(int(mw))
+        # ТОНАЛЬНОСТЬ СЛОВА (тег [sem:neg]/[sem:pos] из карточки, поле
+        # `properties`): id сущности -> вес. Движок НЕ знает слов «дура»
+        # или «умница» — он видит только число, которое поставлено в
+        # карточке (данные). Вес — заготовка (сейчас 50 у всех), позже
+        # уточняется обучением по текстам.
+        self.sem_weight: Dict[int, int] = {}
+        self.sem_polarity: Dict[int, str] = {}
+        for meta in self.entities.values():
+            if not isinstance(meta, dict) or not meta.get("id"):
+                continue
+            props = meta.get("properties") or {}
+            if not isinstance(props, dict):
+                continue
+            for key, polarity in (("sem:neg", "neg"), ("sem:pos", "pos")):
+                if key in props:
+                    try:
+                        w = int(props[key])
+                    except (TypeError, ValueError):
+                        continue
+                    self.sem_weight[int(meta["id"])] = w
+                    self.sem_polarity[int(meta["id"])] = polarity
+
+    def sem_of(self, eid: int) -> tuple:
+        """(вес, знак) тональности слова или (0, "") если тега нет."""
+        eid = int(eid or 0)
+        return (int(self.sem_weight.get(eid, 0)),
+                str(self.sem_polarity.get(eid, "")))
 
     def emotion_scale(self) -> dict:
         """Шкала «число -> слово» из базы (kind='emotion'). Движок не знает
@@ -145,6 +172,30 @@ class BoxHandler:
                                "passed": ok})
                 if not ok:
                     return False, 0, checks
+        # ТОНАЛЬНОСТЬ ПРЕДМЕТА СОБЫТИЯ (тег [sem:neg]/[sem:pos] в карточке).
+        # Условие — ДАННЫЕ: какие роли события считаются предметом
+        # (`sem_roles`, по умолчанию object, attribute, about) и какой
+        # знак требуется (`sem_polarity`: "neg"/"pos", "" — любой).
+        # Вес тега движок берёт из карточки (sem_weight), а не из правила.
+        if "sem_polarity" in pattern or "sem_roles" in pattern:
+            want = str(pattern.get("sem_polarity", "") or "")
+            roles = pattern.get("sem_roles") or [
+                "object", "attribute", "about"]
+            hits = []
+            for r in roles:
+                eid = int(event.get(r, 0) or 0)
+                if not eid:
+                    continue
+                w, pol = self.sem_of(eid)
+                if w and (not want or pol == want):
+                    hits.append({"role": r, "entity": eid,
+                                 "weight": w, "polarity": pol})
+            ok = bool(hits)
+            checks.append({"field": "sem", "want": want,
+                           "roles": list(roles), "hits": hits,
+                           "passed": ok})
+            if not ok:
+                return False, 0, checks
         partner = 0
         roles = pattern.get("partner_roles", [])
         for role in roles:
@@ -278,8 +329,20 @@ class BoxHandler:
             participants = {int(v) for ev in events for v in
                             (ev.get("subject"), ev.get("recipient"),
                              ev.get("obj")) if v}
-            emotions = {eid: {"entity": eid, "good": 0, "bad": 0}
-                        for eid in sorted(self.animated_ids & participants)}
+            # Стартовые значения переменных — из карточки ящика (`initial`
+            # словарём по переменным, если задан; иначе 0). Так шкала
+            # «качество» может стартовать с нейтрали (100), а good/bad — с 0.
+            emo_init = (self.emotion_box or {}).get("initial") or {}
+            if not isinstance(emo_init, dict):
+                emo_init = {}
+            emo_default = (emo_init.get("default", 0)
+                           if isinstance(emo_init, dict) else 0)
+            emotions = {
+                eid: {"entity": eid,
+                      **{v: int(emo_init.get(v, emo_default))
+                         for v in (self.emotion_box or {}).get(
+                             "variables", ["good", "bad"])}}
+                for eid in sorted(self.animated_ids & participants)}
             journal = []
             # Единый числовой след всех изменений: и непосредственных, и выведенных
             # позже из знаний. Он нужен для поиска причины по before/after, а не по
@@ -328,6 +391,29 @@ class BoxHandler:
                             mw = match.get("mood_word")
                             if mw and int(mw) not in mood_ids:
                                 continue
+                            # ТОНАЛЬНОСТЬ ПРЕДМЕТА СОБЫТИЯ (тег [sem:neg]/[sem:pos]
+                            # из карточки). Правило ссылается на ЗНАК (данные), а вес
+                            # берёт из карточки слова (`weight_from: "sem"`) — чтобы
+                            # тег был ОДНИМ числом на слово, а не числом в каждом правиле.
+                            sem_hits = []
+                            if "sem_polarity" in match or "sem_roles" in match \
+                                    or rule.get("weight_from") == "sem":
+                                want = str(match.get("sem_polarity", "") or "")
+                                sroles = match.get("sem_roles") or [
+                                    "object", "attribute", "about"]
+                                for r in sroles:
+                                    eid = int(event.get(r, 0) or 0)
+                                    if not eid:
+                                        continue
+                                    w, pol = self.sem_of(eid)
+                                    if w and (not want or pol == want):
+                                        sem_hits.append({"role": r,
+                                                         "entity": eid,
+                                                         "weight": w})
+                                if not sem_hits:
+                                    continue
+                                if rule.get("weight_from") == "sem":
+                                    weight = int(sem_hits[0]["weight"])
                             # на кого действует: оба / субъект / партнёр
                             if eff.get("entity") == "both":
                                 targets = [int(event.get("subject", 0)),
@@ -337,6 +423,17 @@ class BoxHandler:
                             elif eff.get("entity") == "partner":
                                 p = int(event.get("recipient", event.get("obj", 0)))
                                 targets = [p] if p in self.animated_ids else []
+                            elif eff.get("entity") == "sem_subject":
+                                # субъект, сказавший слово с тегом (говорящий)
+                                targets = [int(event.get("subject", 0))]
+                            elif eff.get("entity") in ("recipient", "object"):
+                                # адресат/объект события (тот, о ком сказано)
+                                role = eff.get("entity")
+                                tgt = int(event.get(role, 0) or 0)
+                                if not tgt:
+                                    tgt = int(event.get("object", 0) or 0)
+                                if tgt in self.animated_ids:
+                                    targets = [tgt]
                         for tgt in targets:
                             if tgt not in emotions or variable not in emo_vars:
                                 continue
@@ -359,6 +456,16 @@ class BoxHandler:
                                     "event_index": index,
                                     "before": old, "after": new,
                                 })
+                                # РОЖДЕНИЕ ЭМОЦИИ-СУЩНОСТИ ОТ СИНАПСА (не только
+                                # от знания): переменная пересекла СТУПЕНЬ шкалы
+                                # (напр. bad 0->50 при пороге обиды 50) — рождается
+                                # сущность-ступень и её REL_AGGRESSION-рёбра
+                                # (возможные проявления: отомстить, ударить...).
+                                # Пороги и слова — в данных (scales), движок слов
+                                # не знает.
+                                if variable == "bad":
+                                    self._birth_emotion_entity(
+                                        eid, new, variable, emo_max)
                     journal.append({
                         "event_index": index,
                         "before": list(before),

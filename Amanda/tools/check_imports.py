@@ -38,7 +38,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PARENT = os.path.dirname(ROOT)
 
 # Папки, которые не содержат кода проекта.
-# rusynonyms — сторонний распакованный архив-источник (data/rusynonyms, там же,
+# rusynonyms — сторонний распакованный архив-источник (textbooks/services/
+# rusynonyms, там же,
 # где дампы вики): его импорты к проекту отношения не имеют.
 SKIP_DIRS = {".git", "__pycache__", ".venv", "venv", "node_modules",
              "Wiki", ".mypy_cache", ".pytest_cache", "rusynonyms"}

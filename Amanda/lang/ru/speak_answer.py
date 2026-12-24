@@ -184,10 +184,17 @@ _VERB_OBJ_CASE = {
 }
 
 
-def _obj_case_for(verb: str) -> str:
-    """Падеж объекта по глаголу; по умолчанию винительный."""
+def _obj_case_for(verb: str, entities: Optional[dict] = None) -> str:
+    """Падеж объекта по глаголу; по умолчанию винительный.
+
+    Управление читается из карточки действия (поле `object_case`),
+    если учитель/словарь его дал; иначе — малый словарь ниже.
+    """
     if not verb:
         return "accs"
+    meta = (entities or {}).get(verb)
+    if isinstance(meta, dict) and meta.get("object_case"):
+        return meta["object_case"]
     # прямое действие обычно винительный; держим малый словарь переходных
     return _VERB_OBJ_CASE.get(verb, "accs")
 
@@ -251,7 +258,7 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
     if struct.get("type") == "composite":
         # глагол из данных согласуем по роду субъекта; объект склоняем.
         ate = _verb_past(verb, g)
-        what_a = _obj_word(what, _obj_case_for(verb)) if what else ""
+        what_a = _obj_word(what, _obj_case_for(verb, entities)) if what else ""
         open_ = f"{who_sel} {ate}".strip()
         if what_a:
             open_ += f" {what_a}"
@@ -282,7 +289,7 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
                                  else _pick_name(factor, entities))
                     fg = _name_gender(actor_sel, factor, entities)
                     fv = _verb_past(faction, fg)
-                    object_word = _obj_word(fabout, _obj_case_for(faction))
+                    object_word = _obj_word(fabout, _obj_case_for(faction, entities))
                     owner_sel = (who_sel if fowner == who
                                  else _pick_name(fowner, entities))
                     owner_word = (_noun_gent(owner_sel) if fowner and fabout
@@ -305,6 +312,36 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
                 clause = (f"у {_noun_gent(fwho)} {femo}" if fwho else femo)
                 clause += f" (сила {fbad})" if fbad else ""
                 side_parts.append(clause)
+            elif kind == "emotion_change":
+                # причина-эмоция: кто/что подняло шкалу -> эмоция -> действие
+                factor = f.get("actor", "") or ""
+                faction = f.get("actor_action", "") or ""
+                fabout = f.get("said_about", "") or ""
+                if factor and faction:
+                    actor_sel = (who_sel if factor == who
+                                 else _pick_name(factor, entities))
+                    fg = _name_gender(actor_sel, factor, entities)
+                    fv = _verb_past(faction, fg)
+                    # сказанное — СОДЕРЖАНИЕ (attribute), не объект управления.
+                    # Связка придаточного («что») — из карточки действия
+                    # (content_joiner); нет — просто ставим содержание.
+                    joiner = ""
+                    fmeta = (entities or {}).get(faction)
+                    if isinstance(fmeta, dict):
+                        joiner = fmeta.get("content_joiner", "") or ""
+                    about_word = (f"{joiner} {fabout}" if fabout and joiner
+                                  else (fabout if fabout else ""))
+                    clause = " ".join(
+                        part for part in (actor_sel, fv)
+                        if part) + about_word
+                    if role == "причина":
+                        cause_parts.append(clause)
+                    else:
+                        side_parts.append(clause)
+                else:
+                    side_parts.append(
+                        f"{fwho}: {f.get('variable', '')} "
+                        f"{f.get('from', 0)}->{f.get('to', 0)}")
             elif kind == "can_do":
                 fact = f.get("action", "") or ""
                 fvia = f.get("via", "") or ""
@@ -455,17 +492,17 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
         if mod == "may":
             if struct.get("yes"):
                 if o:
-                    return f"скорее да: {who_sel} может {v} {_obj_word(o, _obj_case_for(v))}."
+                    return f"скорее да: {who_sel} может {v} {_obj_word(o, _obj_case_for(v, entities))}."
                 return f"скорее да: {who_sel} может {v}."
             if o:
-                return f"скорее нет: {who_sel} не может {v} {_obj_word(o, _obj_case_for(v))}."
+                return f"скорее нет: {who_sel} не может {v} {_obj_word(o, _obj_case_for(v, entities))}."
             return f"скорее нет: {who_sel} не может {v}."
         if struct.get("yes"):
             if o:
-                return f"да, {who_sel} может {v} {_obj_word(o, _obj_case_for(v))}."
+                return f"да, {who_sel} может {v} {_obj_word(o, _obj_case_for(v, entities))}."
             return f"да, {who_sel} может {v}."
         if o:
-            return f"нет, {who_sel} не может {v} {_obj_word(o, _obj_case_for(v))}."
+            return f"нет, {who_sel} не может {v} {_obj_word(o, _obj_case_for(v, entities))}."
         return f"нет, {who_sel} не может {v}."
 
     # ── ЭНЦИКЛОПЕДИЧЕСКИЙ (справочная база, без сюжета) ──
@@ -550,7 +587,7 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
         ag = _name_gender(agent_sel, agent, entities)
         cause = f"{agent_sel} {_verb_past(verb, ag)}".strip()
         if what:
-            cause += f" {_obj_word(what, _obj_case_for(verb))}"
+            cause += f" {_obj_word(what, _obj_case_for(verb, entities))}"
         prefix = "" if mod == "must" else "возможно, "
         text = f"{head}, потому что {prefix}{cause}."
         return text[0].upper() + text[1:]
@@ -569,5 +606,5 @@ def speak_answer(struct: Optional[dict], verb_lem: str,
 
     # ── общий случай: who verb what ──
     ate = _verb_past(verb, g)
-    what_a = _obj_word(what, _obj_case_for(verb)) if what else ""
+    what_a = _obj_word(what, _obj_case_for(verb, entities)) if what else ""
     return f"{who_sel} {ate} {what_a}".strip()

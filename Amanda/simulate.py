@@ -19,7 +19,7 @@ from engine.compiler import compile_to_binary
 from engine.meta import BaseContext
 from engine.graph import Graph
 from engine.box_handler import BoxHandler
-from engine.store import open_store_for_base
+from engine.store import open_store_for_base, Store
 from engine.ir import REL, REL_BY_CODE
 from lang.ru.understand import (understand, lemmas_of, resolve_anaphora, resolve_action_relate, whats_going_on)
 from lang.ru.split import split_hist_question
@@ -28,8 +28,19 @@ from lang.ru.question_verify import verify_question_against_text
 from lang.ru.frames import (is_link_verb, link_type, link_obj_case,
                             is_origin_verb, is_necessity_question)
 
-DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                    "data", "lipid_base.json")
+def _working_base() -> str:
+    """Путь к рабочей базе. Переменная окружения AMANDA_BASE переключает
+    базу БЕЗ правки кода — например, на базу, собранную из учебника:
+    ``AMANDA_BASE=data/pdd_2026_base.json``. Относительный путь отсчитывается
+    от каталога проекта; дефолт — прежняя рабочая база."""
+    root = os.path.dirname(os.path.abspath(__file__))
+    env = os.environ.get("AMANDA_BASE")
+    if env:
+        return env if os.path.isabs(env) else os.path.join(root, env)
+    return os.path.join(root, "data", "lipid_base.json")
+
+
+DATA = _working_base()
 
 
 def _build_engine():
@@ -41,7 +52,7 @@ def _build_engine():
     handler — BoxHandler: современный числовой движок.
     graph — бинарный граф (нужен BoxHandler и вопросному IR).
     """
-    store = open_store_for_base(DATA)
+    store = _open_store(DATA)
     try:
         data = store.export_to_json()
         g = Graph()
@@ -138,6 +149,22 @@ def run(text: str) -> dict:
             "thought": thought}
 
 
+def _open_store(base_path):
+    """Store для базы; если базы нет — не создаём пустой файл базы.
+
+    `open_store_for_base` создаёт SQLite-файл даже когда ни JSON, ни
+    SQLite ещё нет (побочный эффект: пустая база на диске). Наш вызов
+    только ЧИТАЕТ базу, поэтому при отсутствии файлов отдаём пустой Store
+    в памяти.
+    """
+    from engine.store import db_path_for
+    json_ok = os.path.exists(base_path)
+    db_ok = os.path.exists(db_path_for(base_path))
+    if not json_ok and not db_ok:
+        return Store(":memory:")
+    return open_store_for_base(base_path)
+
+
 def ask(text: str) -> dict:
     """Разделить текст на историю и вопрос, прогнать историю, честно ответить.
 
@@ -148,7 +175,7 @@ def ask(text: str) -> dict:
     """
     history, questions = split_hist_question(text)
     ctx, handler, graph = _build_engine()
-    store = open_store_for_base(DATA)
+    store = _open_store(DATA)
     try:
         full_base = store.export_to_json()
     finally:
@@ -1289,6 +1316,38 @@ def _honest_answer(qtext: str, events: list, ctx: BaseContext,
     # движком, а леммы вопроса про это не знают.
     who_id = int(thought.get("focus_id") or 0)
     what_id = int(thought.get("target_id") or 0)
+    # Если в САМОМ вопросе назван субъект действия («Почему Надя отомстила
+    # Васе?»), берём участников из вопросного IR: focus истории — вася (он
+    # сказал), а действовала надя. IR уже разобрал падежи (субъект в
+    # именительном, объект — в дательном/винительном).
+    qev = None
+    for clause in (question_ir or {}).get("clauses", []) or []:
+        for ev in clause.get("events", []) or []:
+            if ev.get("subject") and ev.get("action"):
+                qev = ev
+                break
+        if qev:
+            break
+    if qev:
+        subj = int(qev.get("subject") or 0)
+        obj = int(qev.get("object") or qev.get("recipient") or 0)
+        # если объект не распознан как роль (бывает при «ему» без объекта),
+        # берём второго анимированного участника из сущностей вопроса
+        # («Надя … Васе»: 6221, 6220)
+        if not obj:
+            for clause in (question_ir or {}).get("clauses", []) or []:
+                for ent in clause.get("entities", []) or []:
+                    eid = int(ent.get("id") or 0)
+                    if eid and eid != subj and eid in ctx.animated:
+                        obj = eid
+                        break
+                if obj:
+                    break
+        # подменяем только если субъект вопроса — анимированный участник
+        if subj and subj in ctx.animated:
+            who_id = subj
+            if obj and obj in ctx.animated:
+                what_id = obj
     who = ctx.label(who_id) if who_id else None
     what = ctx.label(what_id) if what_id else None
 
@@ -1468,6 +1527,66 @@ def _can_do(graph: Graph, agent_id: int, action_id: int):
     return None
 
 
+def _emotion_manifestation_cause(events: list, ctx: BaseContext,
+                                 thought: dict, who_id: int, what_id: int,
+                                 action_id: int) -> Optional[dict]:
+    """Причина-ЭМОЦИЯ: переменная выросла -> родилась эмоция -> действие.
+
+    Не требует ящика доверия/knowledge: работает по числовому следу
+    состояний. Цепочка:
+      1. в dynamic_synapses есть проявление: source=who_id, target=action_id,
+         маркер emotion и variable;
+      2. до действия было изменение той же переменной у who_id
+         (kind=variable, origin=event), которое ПЕРЕСЕКЛО СТУПЕНЬ шкалы
+         (after == weight проявления — то же число);
+      3. между причинным событием и действием есть третье событие
+         (обида: «сказал, что дура» -> «обиделась» -> «решила») —
+         само действие эмоции считаем проявлением, не причиной.
+    Слов движок не знает: имена шагов читаются из базы (данные).
+    """
+    manifestations = [
+        d for d in thought.get("dynamic_synapses", [])
+        if d.get("source") == who_id and d.get("target") == action_id
+        and d.get("emotion") and d.get("variable")
+    ]
+    if not manifestations:
+        return None
+    steps = [i for i, ev in enumerate(events)
+             if int(ev.get("action", 0)) == action_id
+             and int(ev.get("subject", 0)) == who_id]
+    if not steps:
+        return None
+    action_step = max(steps)
+    changes = thought.get("state_changes", [])
+    for manifestation in reversed(manifestations):
+        var = manifestation.get("variable")
+        weight = int(manifestation.get("weight", -1))
+        cands = [c for c in changes
+                 if c.get("kind") == "variable"
+                 and int(c.get("entity", 0)) == who_id
+                 and c.get("variable") == var
+                 and int(c.get("after", -1)) == weight
+                 and 0 <= int(c.get("event_index", -1)) < action_step]
+        cands.sort(key=lambda c: int(c.get("event_index", -1)), reverse=True)
+        for change in cands:
+            ei = int(change.get("event_index", -1))
+            ev = events[ei] if 0 <= ei < len(events) else {}
+            actor = int(ev.get("subject", 0)) or 0
+            return {
+                "emotion": manifestation.get("emotion", ""),
+                "variable": var,
+                "from": int(change.get("before", 0)),
+                "to": int(change.get("after", 0)),
+                "event_index": ei,
+                "event_action": int(ev.get("action", 0)),
+                "actor": ctx.label(actor) if actor else "",
+                "actor_id": actor,
+                "said_about": int(ev.get("attribute", 0)
+                                  or ev.get("object", 0) or 0),
+            }
+    return None
+
+
 def _last_state_cause(events: list, ctx: BaseContext, thought: dict,
                       who_id: int, what_id: int, action_id: int) -> Optional[dict]:
     """Последняя подтверждённая причина действия в числовом следе состояний.
@@ -1570,6 +1689,32 @@ def _composite_answer(qtext: str, events: list, ctx: BaseContext, thought: dict,
 
     cause = _last_state_cause(events, ctx, thought, who_id, what_id, action_id)
     if not cause:
+        # второй путь причины — ЭМОЦИЯ (переменная -> ступень шкалы ->
+        # рождённая эмоция -> её REL_AGGRESSION-проявление = действие вопроса)
+        emo = _emotion_manifestation_cause(events, ctx, thought, who_id,
+                                           what_id, action_id)
+        if emo:
+            said_by = emo["actor"]
+            said_about = (ctx.label(emo["said_about"])
+                          if emo["said_about"] else "")
+            facts = [{"kind": "emotion_change", "role": "причина",
+                      "who": who, "variable": emo["variable"],
+                      "from": emo["from"], "to": emo["to"],
+                      "emotion": emo["emotion"],
+                      "event_index": emo["event_index"],
+                      "actor": said_by,
+                      "actor_action": ctx.label(emo["event_action"]),
+                      "said_about": said_about},
+                     {"kind": "emotion", "role": "эмоция", "who": who,
+                      "emotion": emo["emotion"], "bad": emo["to"]}]
+            owner_id = _can_do(graph, who_id, action_id)
+            if owner_id:
+                facts.append({"kind": "can_do", "role": "способность",
+                              "who": who, "action": verb_lem,
+                              "via": ctx.label(owner_id)})
+            return "explained", {"type": "composite", "who": who,
+                                  "what": what, "verb": verb_lem,
+                                  "facts": facts}
         return "no_reason", {"reason": "no_reason", "who": who,
                               "what": what, "verb": verb_lem}
     facts = [

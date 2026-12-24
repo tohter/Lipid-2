@@ -219,7 +219,7 @@ def _link_cooccur(mw, concepts, quotes, writer, log, min_count: int = 2):
 
 def _link_wikt(writer, concepts, log):
     """Локальный Викисловарь: толкования и упоминания понятий в них -> relate."""
-    path = os.path.join(_ROOT, "data", "wiktionary_index.sqlite")
+    path = os.path.join(_ROOT, "textbooks", "wiki", "wiktionary_index.sqlite")
     if not os.path.exists(path):
         return 0
     import sqlite3

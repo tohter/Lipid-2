@@ -22,7 +22,7 @@
 
 Запуск:
   cd /home/tohter/LipidQwen && .venv/bin/python Amanda/tools/cards_validate.py \
-      "Amanda/New Task/Task3/cards.json"
+      путь/к/карточкам.json
 """
 import json
 import os
@@ -35,9 +35,10 @@ AMANDA = os.path.dirname(HERE)
 if AMANDA not in sys.path:
     sys.path.insert(0, AMANDA)
 
-WIKT = os.path.join(AMANDA, "data", "wiktionary_index.sqlite")
-WIKI = os.path.join(AMANDA, "data", "wiki_index.sqlite")
-RS_DIR = os.path.join(AMANDA, "data", "rusynonyms", "ru_synonyms", "_data")
+WIKT = os.path.join(AMANDA, "textbooks", "wiki", "wiktionary_index.sqlite")
+WIKI = os.path.join(AMANDA, "textbooks", "wiki", "wiki_index.sqlite")
+RS_DIR = os.path.join(AMANDA, "textbooks", "services", "rusynonyms",
+                      "ru_synonyms", "_data")
 
 ALLOWED_TAGS = ("slang", "coll", "vulgar", "childish", "ant")
 TAG_RE = re.compile(r"^\[([a-z]+)\]")

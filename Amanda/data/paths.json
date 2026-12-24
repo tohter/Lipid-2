@@ -2,7 +2,7 @@
  "_comment": "Пути к большим данным (аудит 19.12.2026, R4: пути — в конфиг, не в код). Переменная окружения сильнее: AMANDA_WIKI_DUMP, AMANDA_WIKI_DUMP_INDEX, AMANDA_WIKI_INDEX, AMANDA_WIKTIONARY_INDEX, AMANDA_WIKT_CACHE. \"<tmp>/имя\" = файл во временном каталоге системы.",
  "wiki_dump": "/mnt/nvme/wikidump/ruwiki-latest-pages-articles-multistream.xml.bz2",
  "wiki_dump_index": "/mnt/nvme/wikidump/ruwiki-latest-pages-articles-multistream-index.txt.bz2",
- "wiki_index": "data/wiki_index.sqlite",
- "wiktionary_index": "data/wiktionary_index.sqlite",
+ "wiki_index": "textbooks/wiki/wiki_index.sqlite",
+ "wiktionary_index": "textbooks/wiki/wiktionary_index.sqlite",
  "wikt_cache": "<tmp>/amanda_wikt_cache.json"
 }

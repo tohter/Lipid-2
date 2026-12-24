@@ -7,7 +7,7 @@
 `tools/textbook_fetch.py`) и читается здесь как факт.
 
 Что строим: `textbooks/<slug>/index.sqlite` — тот же принцип, что у
-`data/wiki_index.sqlite`:
+`textbooks/wiki/wiki_index.sqlite`:
   * `clause(id, doc, chapter, number, line_no, text, sha1)` — каждая
     единица (абзац/пункт) с точной цитатой и местом;
   * `lemma(lemma, clause_id, doc)` — мешок лемм единицы (поиск);
