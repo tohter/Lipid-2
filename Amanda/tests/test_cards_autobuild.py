@@ -456,3 +456,27 @@ def test_canon_does_not_take_adjective_for_noun():
     # и прежние законные каноны целы
     assert ca._canon_by_wikt_plain("пруха") == "удача"
     assert ca._canon_by_wikt_plain("кидалово") == "обман"
+
+
+# --- одушевлённость по описанию (pymorphy молчит) ----------------------
+def test_anim_from_description_when_morphology_silent():
+    """«трус»/«ссыкло»: pymorphy3 НЕ ставит anim — берём из описания.
+
+    Решение Виктора: `[anim]` — тег в properties. У «труса» описание
+    «человек, легко поддающийся чувству страха…», родитель «человек по
+    характеру» — значит одушевлённое, и «трусиха» (жен.) в синонимы
+    к «трусу» (муж.) не идёт.
+    """
+    assert ca.anim_field("трус") == {}          # морфология молчит
+    assert ca.anim_field("трус", "человек, легко поддающийся страху") == \
+        {"anim": 1}
+    assert ca.anim_field("трус", None, "человек по характеру") == {"anim": 1}
+
+    cards, aliases, sporn = ca.build_cards("ссыкло")
+    assert cards and not sporn
+    card = cards[0]
+    assert card["lemma"] == "трус"
+    assert (card.get("properties") or {}).get("anim") == 1
+    assert "трусиха" not in card["synonyms"]     # женский род отсечён
+    assert "ссыкло" in card["synonyms"]          # слово-канон вписано
+    assert any(a.get("canon") == "трус" for a in aliases)

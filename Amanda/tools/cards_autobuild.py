@@ -418,7 +418,7 @@ def _tag(word, lem=None):
     return w
 
 
-def _clean_word(w, lem):
+def _clean_word(w, lem, description=None, parent=None):
     """Отсеять слова, которые не должны попасть в synonyms/relate."""
     w = w.strip().lower()
     if len(w) < 2 or "?" in w or w.startswith("-"):
@@ -432,8 +432,11 @@ def _clean_word(w, lem):
     if _is_diminutive(lem, w):
         return None  # уменьшительная форма — не синоним (§2.1)
     # род согласуется ТОЛЬКО у одушевлённых (Виктор): у «машины»
-    # синоним «техническое устройство» остаётся, хотя оно другого рода
-    if anim_field(lem) and not _same_gender(lem, w):
+    # синоним «техническое устройство» остаётся, хотя оно другого рода.
+    # Одушевлённость — по морфологии, а если она молчит («трус», «ссыкло»)
+    # — по описанию/родителю: «человек, легко поддающийся…» → «трусиха»
+    # (жен.) к «трусу» (муж.) НЕ идёт.
+    if anim_field(lem, description, parent) and not _same_gender(lem, w):
         return None
     return w
 
@@ -491,26 +494,44 @@ def _gender_of(word):
     return None
 
 
-def anim_field(word):
+#: Слова-признаки одушевлённости в описании/родителе. pymorphy не всегда
+#: знает anim («трус», «ссыкло» — NOUN без anim), а толкование прямо
+#: говорит: «человек, легко поддающийся…», родитель — «человек по характеру».
+ANIM_HINTS = ("человек", "люди", "животное", "птица", "зверь", "рыба",
+              "насекомое", "млекопитающее", "существо")
+
+
+def anim_field(word, description=None, parent=None):
     """Одушевлённость слова → `{"anim": 1}` либо `{}`.
 
     Решение Виктора: не отдельное поле, а тег `[anim]` в `properties`.
     Род синонимов применяется ТОЛЬКО к одушевлённым: у «машины»
     (неодушевлённой) синоним «техническое устройство» остаётся,
     хотя опо другого рода. У «дуры» — отсекается «дурак».
+
+    Сначала пробуем морфологию (pymorphy3). У части слов она НЕ помечает
+    одушевлённость («трус», «ссыкло») — тогда смотрим описание и родителя:
+    толкование «человек, легко поддающийся чувству страха…» и родитель
+    «человек по характеру» прямо называют живое существо.
     """
     m = _morph()
-    if not m:
-        return {}
-    try:
-        ps = m.parse(word.strip().lower())
-    except Exception:
-        return {}
-    if not ps:
-        return {}
-    tag = ps[0].tag
-    if tag.POS == "NOUN" and "anim" in tag:
-        return {ANIM_TAG: 1}
+    if m:
+        try:
+            ps = m.parse(word.strip().lower())
+        except Exception:
+            ps = []
+        if ps:
+            tag = ps[0].tag
+            if tag.POS == "NOUN" and "anim" in tag:
+                return {ANIM_TAG: 1}
+    # морфология не знает — смотрим описание/родителя
+    for text in (description, parent):
+        t = (text or "").strip().lower()
+        if not t:
+            continue
+        for hint in ANIM_HINTS:
+            if t.startswith(hint) or (" " + hint) in t or (hint + " ") in t:
+                return {ANIM_TAG: 1}
     return {}
 
 
@@ -898,13 +919,29 @@ def _fill(synset, lem, card, reasons):
             card["description"] = man
     elif synset["hypernyms"]:
         card["parent"] = synset["hypernyms"][0].lower()
+    # ОДУШЕВЛЁННОСТЬ нужна УЖЕ ЗДЕСЬ (фильтр синонимов по роду). Определение
+    # синсета часто пустое («трус»), а описание приходит из Викисловаря
+    # позже (_fallback_description) — поэтому тянем его сейчас, до фильтра:
+    # описание «человек, легко поддающийся…» делает «трус» одушевлённым,
+    # и «трусиха» (жен.) в синонимы не идёт.
+    if not card["description"]:
+        w = sqlite_lead_yo(WIKT, lem)
+        if w:
+            card["description"] = _clean_definition(w)
+    had_senses = False
     for s in synset["senses"]:
-        cw = _clean_word(s, lem)
+        cw = _clean_word(s, lem, card.get("description"), card.get("parent"))
         if cw and cw not in card["synonyms"]:
             card["synonyms"].append(_tag(cw, lem))
+        if cw is not None or norm(s) != norm(lem):
+            had_senses = True
+    # синсет синонимы ДАЛ (даже если род их отсеял: у «труса» отсеклась
+    # «трусиха») — это НЕ «синсет однолеммный», подпорка графом тут не
+    # нужна: иначе в карточку лезет шум из графа («буря», «душа», «кровь»).
+    card["_had_senses"] = had_senses
     for r in synset["related"]:
         first = r.split(",")[0].split("(")[0].strip()
-        cw = _clean_word(first, lem)
+        cw = _clean_word(first, lem, card.get("description"), card.get("parent"))
         if cw and cw not in card["relate"]:
             card["relate"].append(_tag(cw, lem))
 
@@ -950,7 +987,7 @@ def _finish(card, lem, reasons):
     # «чистой» части графа (не чёрный список, не уменьшительные).
     graph = _SYN.get(norm(lem)) or set()
     known = {norm(split_tag(x)[1]) for x in card["synonyms"]}
-    need_fill = not card["synonyms"]
+    need_fill = not card["synonyms"] and not card.get("_had_senses")
     # Подпорка графом (нужна однолеммным синсетам: самолёт, тротуар,
     # пешеход) — берём только «чистые» соседи: НЕ из чёрного списка и
     # подтверждённые толкованием (lead) самого слова — иначе граф тащит
@@ -1013,7 +1050,11 @@ def _finish(card, lem, reasons):
             continue
         card["relate"].append(tagged)
 
-    if not card["synonyms"]:
+    # «нет синонимов» — это повод для спора, ТОЛЬКО когда синсет вообще
+    # не дал senses (однолеммный синсет). Если senses были, но их отсёк
+    # фильтр по роду («трус»: осталась одна «трусиха») — карточка честная,
+    # без синонимов, спорить не о чем.
+    if not card["synonyms"] and not card.get("_had_senses"):
         reasons.append("нет синонимов")
     if len(card["relate"]) > 8:
         card["relate"] = card["relate"][:8]
@@ -1034,12 +1075,13 @@ def _finish(card, lem, reasons):
     # ОДУШЕВЛЁННОСТЬ: тег `[anim]` в properties (решение Виктора).
     # Не отдельное поле: `animated` в базе остаётся, но автосборщик
     # помечает тегом — он же включает фильтр синонимов по роду.
-    an = anim_field(lem)
+    an = anim_field(lem, card.get("description"), card.get("parent"))
     if an:
         card.setdefault("properties", {}).update(an)
     # служебный синсет-код нужен был только для сверки — в карточку
     # (и тем более в базу) не идёт
     card.pop("_synset_id", None)
+    card.pop("_had_senses", None)
     return card
 
 
