@@ -784,7 +784,12 @@ def _canon_by_wikt(word, synset):
             hits.append(x)
     if len(words) <= 4 and len(hits) == 1:
         return hits[0]
-    # длинное толкование: искать конструкцию «X; Y»/«, Y» в самом конце
+    # длинное толкование: искать конструкцию «X; Y»/«, Y» в самом конце.
+    # Но только когда слово и впрямь ФОРМА (уменьшительное/просторечное):
+    # иначе «автомобиль» сводился бы к «машине» (слово стоит в конце его
+    # длинного толкования) — а это равноправный синоним, не форма.
+    if not _is_form_word(word):
+        return None
     tail = re.split(r"[,;]", lead.strip(" ."))[-1].strip()
     if tail and norm(tail) != w and norm(tail) in senses and \
             len(tail.split()) <= 2:
@@ -820,6 +825,25 @@ def _parent_from_wikt(word):
     return None
 
 
+
+def _pos_of(word):
+    """Часть речи слова по морфологии (pymorphy3) или None."""
+    m = _morph()
+    if not m:
+        return None
+    try:
+        return m.parse(word)[0].tag.POS
+    except Exception:
+        return None
+
+
+def _same_pos(lemma, word):
+    """Слово и кандидат одной части речи? None у любого — не проверяем."""
+    a, b = _pos_of(lemma), _pos_of(word)
+    if not a or not b:
+        return True
+    return a == b
+
 def _canon_by_wikt_plain(word):
     """Канон по одному толкованию Викисловаря (когда RuWordNet молчит).
 
@@ -841,7 +865,9 @@ def _canon_by_wikt_plain(word):
         if not all("а" <= c <= "я" or c == "ё" or c == "-" for c in x):
             continue
         # кандидат годится только если у него есть синсет RuWordNet
-        if _rwn_synsets(x):
+        # и он той же части речи: «мудак: подлый, низкий человек» — канон
+        # НЕ «подлый» (прилагательное у существительного).
+        if _rwn_synsets(x) and _same_pos(word, x):
             cands.append(x)
     return cands[0] if cands else None
 

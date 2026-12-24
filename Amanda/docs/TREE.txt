@@ -1,4 +1,4 @@
-ДЕРЕВО AMANDA (учебники вынесены в textbooks/, data/ — только рабочие базы; 314 passed / 27 skipped)
+ДЕРЕВО AMANDA (учебники вынесены в textbooks/, data/ — только рабочие базы; 316 passed / 27 skipped)
 
 Amanda/
 ├── MEMORY.md                 память проекта (главное — здесь)

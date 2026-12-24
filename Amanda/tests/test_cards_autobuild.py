@@ -434,3 +434,25 @@ def test_gender_filter_applies_only_to_animate():
     for c in cards:
         assert not (c.get("properties") or {}).get("anim")
     assert any("техническое устройство" in c["synonyms"] for c in cards)
+
+
+# --- канон не путает равноправный синоним с формой ---------------------
+def test_car_is_not_canon_of_avtomobil():
+    """«автомобиль» — полноправное имя, а не форма «машины».
+
+    Викисловарь кончает длинное толкование «автомобиля» словом «машина»,
+    и канон ловил его (вторая ветка _canon_by_wikt). Теперь «автомобиль»
+    собирает СВОЮ карточку, а «машина» идёт к нему в синонимы.
+    """
+    cards, aliases, sporn = ca.build_cards("автомобиль")
+    assert cards, sporn
+    assert cards[0]["lemma"] == "автомобиль"
+    assert not aliases, aliases
+
+
+def test_canon_does_not_take_adjective_for_noun():
+    """«мудак: подлый, низкий человек» — канон НЕ прилагательное «подлый»."""
+    assert ca._canon_by_wikt_plain("мудак") is None
+    # и прежние законные каноны целы
+    assert ca._canon_by_wikt_plain("пруха") == "удача"
+    assert ca._canon_by_wikt_plain("кидалово") == "обман"
