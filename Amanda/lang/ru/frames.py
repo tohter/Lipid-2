@@ -292,6 +292,19 @@ class FramesTable:
                 description=f"«{verb} чему» → CAUSES"
             ))
 
+        # «X следует из Y» → DEPENDS_ON (следование, НЕ причинность:
+        # причинность не утверждаем — прецедент «коррелирует с»). Сторож:
+        # только с предлогом «из» — «следует отметить/учитывать» модальность,
+        # ребра не даёт (разбор — _analyze_follows_from).
+        self._add(Frame(
+            pattern="следовать",
+            rel="DEPENDS_ON",
+            obj_case="gent",
+            direction="dst<-src",
+            frame_type=FrameType.DEPENDS,
+            description="«X следует из Y» → X DEPENDS_ON Y"
+        ))
+
         # «X коррелирует с Y» / «связан с Y» (твор.) → DEPENDS_ON
         # (явление сопутствует фактору; не утверждаем причинность).
         for verb in ("коррелировать", "связывать", "связать"):
@@ -312,6 +325,17 @@ class FramesTable:
             direction="dst<-src",
             frame_type=FrameType.LOCATION,
             description="«X проявляется в Y» → HAS_PROPERTY"
+        ))
+
+        # «X выражается в Y» (предл.) → HAS_PROPERTY — паритет с
+        # «проявляться в» (решение Виктора, §38 задания).
+        self._add(Frame(
+            pattern="выражаться",
+            rel="HAS_PROPERTY",
+            obj_case="loct",
+            direction="dst<-src",
+            frame_type=FrameType.LOCATION,
+            description="«X выражается в Y» → HAS_PROPERTY"
         ))
 
         # «X характеризуется Y» (твор.) → HAS_PROPERTY

@@ -1487,6 +1487,14 @@ class TextTeacher:
                         break
             if not subj or not obj:
                 continue
+            # СТОРОЖ: объект из именных причинных существительных
+            # («причина», «следствие», «результат», «последствие») — это НЕ
+            # IS_A и не другая связка общей рамки: разбирается своим
+            # анализатором _analyze_cause_noun («курение является причиной
+            # рака» → курение CAUSES рак, а не курение IS_A причина).
+            if rel == "IS_A" and _lemma(obj) in {
+                    _lemma(x) for x in self._CAUSE_NOUNS + self._EFFECT_NOUNS}:
+                continue
             # «в/на + винительный» — направление, а не часть:
             # «заготовка входила в паз» (куда?) не даёт HAS_PART.
             if rel == "HAS_PART" and self._is_direction_object(toks, obj_idx):
@@ -1595,6 +1603,8 @@ class TextTeacher:
     _NAUKA_PASSIVE = _tw._NAUKA_PASSIVE
     _NAUKA_REQUIRE_PREDS = _tw._NAUKA_REQUIRE_PREDS
     _NAUKA_MADE_FROM = _tw._NAUKA_MADE_FROM
+    _CAUSE_NOUNS = _tw._CAUSE_NOUNS
+    _EFFECT_NOUNS = _tw._EFFECT_NOUNS
 
     def _noun_chain_lead(self, chunk: str):
         """Главное существительное фрагмента: убираем меры-слова и прилагательные,
@@ -1701,6 +1711,73 @@ class TextTeacher:
 
     def _teach_passive_cause(self, source, target, stats):
         self.writer.cur_pattern = "passive_cause"
+        self.writer.add_entity(source, {"kind": "entity"}, parent=None)
+        self.writer.add_entity(target, {"kind": "entity"}, parent=None)
+        self._link_causes(source, target)
+        stats["entities"] += 2
+
+    # ── ИМЕННЫЕ ПРИЧИННЫЕ СВЯЗКИ: «X является причиной Y» ──────────
+    # «X является причиной Y» → CAUSES (X → Y).
+    # «X является следствием/результатом/последствием Y» → CAUSES (Y → X).
+    # Именные группы разбираются ДО общей рамки «являться + твор. → IS_A»
+    # (иначе вырожденное «курение IS_A причина», см. ШАГ 0 задания).
+    def _analyze_cause_noun(self, sent: str):
+        """Именная причина: «X является причиной/следствием Y».
+
+        Возвращает (источник, цель) — направление уже развёрнуто так, что
+        источник ПРИЧИНА. Без объекта («X является причиной») — None.
+        """
+        sent_l = sent.lower()
+        # сначала обратная связка (следствие/результат/последствие):
+        # формулировки не пересекаются с «причиной», но порядок важен
+        bases = "|".join(b.rstrip("аяоеёиы") for b in self._EFFECT_NOUNS)
+        m = re.search(_tp.EFFECT_NOUN_FMT % bases, sent_l)
+        if m:
+            subj = self._noun_chain_lead(m.group(1).strip())
+            obj = self._noun_chain_lead(m.group(3).strip())
+            if not subj or not obj or subj == obj:
+                return None
+            return obj, subj          # X — следствие Y ⇒ Y CAUSES X
+        bases = "|".join(b.rstrip("аяоеёиы") for b in self._CAUSE_NOUNS)
+        m = re.search(_tp.CAUSE_NOUN_FMT % bases, sent_l)
+        if m:
+            subj = self._noun_chain_lead(m.group(1).strip())
+            obj = self._noun_chain_lead(m.group(3).strip())
+            if not subj or not obj or subj == obj:
+                return None
+            return subj, obj
+        return None
+
+    # ── СЛЕДОВАНИЕ: «X следует из Y» / «Из Y следует X» → DEPENDS_ON ──
+    # НЕ CAUSES: причинность не утверждаем (прецедент «коррелирует с»).
+    # Сторож: только с предлогом «из» — «следует отметить/учитывать»
+    # (модальность) рёбер не даёт.
+    def _analyze_follows_from(self, sent: str):
+        """«X следует из Y» → (X, Y); «Из Y следует X» → (X, Y)."""
+        sent_l = sent.lower()
+        m = re.search(_tp.FOLLOWS_FROM_FMT, sent_l)
+        if m:
+            subj = self._noun_chain_lead(m.group(1).strip())
+            base = self._noun_chain_lead(m.group(2).strip())
+        else:
+            m = re.search(_tp.FOLLOWS_FROM_INV_FMT, sent_l)
+            if not m:
+                return None
+            base = self._noun_chain_lead(m.group(1).strip())
+            subj = self._noun_chain_lead(m.group(2).strip())
+        if not subj or not base or subj == base:
+            return None
+        return subj, base
+
+    def _teach_follows_from(self, subj, base, stats):
+        self.writer.cur_pattern = "follows_from"
+        self.writer.add_entity(subj, {"kind": "entity"}, parent=None)
+        self.writer.add_entity(base, {"kind": "entity"}, parent=None)
+        self._link(subj, base, "DEPENDS_ON")
+        stats["entities"] += 2
+
+    def _teach_cause_noun(self, source, target, stats):
+        self.writer.cur_pattern = "cause_noun"
         self.writer.add_entity(source, {"kind": "entity"}, parent=None)
         self.writer.add_entity(target, {"kind": "entity"}, parent=None)
         self._link_causes(source, target)
@@ -3451,6 +3528,19 @@ class TextTeacher:
             target, items = rq
             stats["requires_list"] = stats.get("requires_list", 0) + 1
             self._teach_requires_list(target, items, stats)
+        # именная причинная связка «X является причиной Y» / «X является
+        # следствием Y»: разбирается ДО общей рамки «являться → IS_A»
+        cn = self._analyze_cause_noun(sent)
+        if cn:
+            source, target = cn
+            stats["cause_noun"] = stats.get("cause_noun", 0) + 1
+            self._teach_cause_noun(source, target, stats)
+        # «X следует из Y» / «Из Y следует X» -> X DEPENDS_ON Y (следование)
+        ff = self._analyze_follows_from(sent)
+        if ff:
+            subj, base = ff
+            stats["follows_from"] = stats.get("follows_from", 0) + 1
+            self._teach_follows_from(subj, base, stats)
         # пассивная причина «Y обусловлено/вызвано X» -> источник CAUSES Y
         pc = self._analyze_passive_cause(sent)
         if pc:
