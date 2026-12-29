@@ -1,4 +1,4 @@
-ДЕРЕВО AMANDA (учебники вынесены в textbooks/, data/ — только рабочие базы; 316 passed / 27 skipped)
+ДЕРЕВО AMANDA (учебники вынесены в textbooks/, data/ — только рабочие базы; 336 passed / 27 skipped)
 
 Amanda/
 ├── MEMORY.md                 память проекта (главное — здесь)
@@ -53,7 +53,9 @@ Amanda/
 │   ├── link_table.py, mine_wiki.py, wiki_*.py, build_*_index.py
 │   ├── check_imports.py, audit_hardcode.py, audit_structure.py
 │   └── rwn_check.py, source_probe.py, train_probe.py, ...
-├── lang/ru/ + tests/         33 файла тестов (test_cards_autobuild.py — 25,
+├── lang/ru/ + tests/         34 файла тестов (test_cards_autobuild.py — 25,
+│                             test_cause_copula.py — 16: §38 именные
+│                             причинные связки, «выражаться в», «следовать из»,
 │                             test_sem_probe.py — 10; test_cards_autobuild —
 │                             31 (+6 про тональность),
 │                             test_sem_insult_chain.py — 4: цепочка
